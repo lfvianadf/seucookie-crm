@@ -149,6 +149,30 @@ export interface Database {
           },
         ];
       };
+      pedido_embalagens: {
+        Row: { id: number; pedido_id: string; lote_id: string; insumo_id: string; nome: string; quantidade: number; preco_unitario: number; };
+        Insert: never;
+        Update: never;
+        Relationships: [{
+          foreignKeyName: "pedido_embalagens_pedido_id_fkey";
+          columns: ["pedido_id"];
+          isOneToOne: false;
+          referencedRelation: "pedidos";
+          referencedColumns: ["id"];
+        }];
+      };
+      pedido_custos_receita: {
+        Row: { pedido_id: string; produto_id: string; custo_unitario: number; };
+        Insert: never;
+        Update: never;
+        Relationships: [{
+          foreignKeyName: "pedido_custos_receita_pedido_id_fkey";
+          columns: ["pedido_id"];
+          isOneToOne: false;
+          referencedRelation: "pedidos";
+          referencedColumns: ["id"];
+        }];
+      };
       pedido_itens: {
         Row: {
           id: string;
@@ -418,6 +442,7 @@ export interface Database {
           competencia: string;
           tipo: TipoCusto;
           parcelas: number | null;
+          unidades_maquinario: number | null;
           /** @deprecated substituído por `tipo` */
           recorrente: boolean;
           encerrado_em: string | null;
@@ -431,6 +456,7 @@ export interface Database {
           competencia: string;
           tipo?: TipoCusto;
           parcelas?: number | null;
+          unidades_maquinario?: number | null;
           recorrente?: boolean;
           encerrado_em?: string | null;
           created_at?: string;
@@ -764,6 +790,16 @@ export interface Database {
     Functions: {
       salvar_receita_crm: {
         Args: { p_id: string | null; p_nome: string; p_rendimento: number; p_itens: { insumo_id: string; quantidade: number }[] };
+        Returns: string;
+      };
+      definir_embalagens_pedido: {
+        Args: { p_pedido: string; p_embalagens: { insumo_id: string; quantidade: number }[] };
+        Returns: undefined;
+      };
+      criar_pedido_com_embalagens: {
+        Args: Database["public"]["Functions"]["criar_pedido_crm"]["Args"] & {
+          p_embalagens: { insumo_id: string; quantidade: number }[];
+        };
         Returns: string;
       };
       criar_pedido_crm: {

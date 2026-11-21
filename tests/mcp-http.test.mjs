@@ -13,6 +13,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const insumoId = randomUUID(), pedidoId = randomUUID(), itemId = randomUUID(), clienteId = randomUUID(), notaId = randomUUID(), notaItemId = randomUUID(), okrId = randomUUID(), resultadoId = randomUUID(), loteId = randomUUID();
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
+  let incluirAcerto = false;
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -42,11 +43,18 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       receita_insumos: [{ receita_id: receitaId, insumo_id: insumoId, quantidade: 1000 }],
       producoes: [{ id: randomUUID(), quantidade_produzida: 20, data: '2026-11-01T12:00:00Z' }],
       pedidos: [{ id: pedidoId, status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
+        pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
+        pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
         pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9, produtos: { tipo_produto: 'cookie' } }] }],
       pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9 }],
       clientes: [{ id: clienteId, nome: 'Pedro', telefone: '85999999999', endereco: 'Rua teste' }],
       insumo_lotes: [{ id: loteId, insumo_id: insumoId, quantidade: 1000, preco_unitario: 0.04, data: '2026-10-10T12:00:00Z' }],
-      perdas: [], encomenda_acertos: [], encomenda_acerto_itens: [],
+      perdas: [], encomenda_acertos: incluirAcerto ? [{
+        pedido_id: pedidoId, valor_recebido: 30,
+        pedidos: { status: 'entregue', pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
+          pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.75 }] },
+        encomenda_acerto_itens: [{ produto_id: produtoId, qtd_entregue: 4, qtd_sobra: 1 }],
+      }] : [], encomenda_acerto_itens: [],
       custos_mensais: [{ id: randomUUID(), descricao: 'Aluguel', valor: 80, competencia: '2026-11-01', tipo: 'recorrente', parcelas: null, encerrado_em: null }],
       okrs: [{ id: okrId, objetivo: 'Crescer', okr_resultados: [{ id: resultadoId, descricao: 'Venda', metrica: 'vendas', alvo: 109, progresso_manual: 0 }] }],
       okr_resultados: [{ id: resultadoId, okr_id: okrId, metrica: automatico ? 'vendas' : 'manual', progresso_manual: 0 }],
@@ -147,8 +155,14 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     await reject('atualizar_progresso_okr', { resultadoId, progresso: 4 });
     await reject('atualizar_okr', { id: okrId, objetivo: 'Teste', resultados: [{ id: randomUUID(), descricao: 'Inválido', metrica: 'manual', alvo: 10 }] });
     const financeiro = await call('consultar_financeiro', { mes: '2026-11' });
-    assert.equal(financeiro.vendas, 10.9); assert.equal(financeiro.custoDosVendidos, 4); assert.equal(financeiro.custosFixos, 80);
-    assert.ok(Math.abs(financeiro.lucro - (10.9 - 4 - 80)) < 0.000001);
+    assert.equal(financeiro.vendas, 10.9); assert.equal(financeiro.custoDosVendidos, 4.5); assert.equal(financeiro.custosFixos, 80);
+    assert.ok(Math.abs(financeiro.lucro - (10.9 - 4.5 - 80)) < 0.000001);
+    incluirAcerto = true;
+    const comAcerto = await call('consultar_financeiro', { mes: '2026-11' });
+    assert.equal(comAcerto.encomenda.custoDosVendidos, 10.5);
+    assert.equal(comAcerto.encomenda.lucroBruto, 19.5);
+    assert.equal(comAcerto.encomenda.margemBruta, 65);
+    incluirAcerto = false;
     assert.equal((await call('consultar_okrs', { mes: '2026-11' })).objetivos[0].okr_resultados[0].atual, 10.9);
     assert.equal((await call('consultar_custo_receita', { receitaId })).custoPorCookie, 4);
     assert.equal((await call('consultar_dashboard', { mes: '2026-11' })).cookiesProduzidos, 20);

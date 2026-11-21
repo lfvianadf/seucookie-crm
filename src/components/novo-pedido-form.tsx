@@ -2,11 +2,14 @@
 
 import { useRef, useState, useTransition } from "react";
 import { X, AlertCircle, CheckCircle2, Minus, Plus, Search } from "lucide-react";
-import { criarPedidoManual, type ItemCarrinho } from "@/lib/actions/pedidos";
+import { enviarPedidoFormulario, type ItemCarrinho } from "@/lib/actions/pedidos";
 import {
   buscarClientePorTelefone,
   buscarClientesPorNome,
 } from "@/lib/actions/clientes";
+import { SelecionarEmbalagens } from "@/components/embalagens-pedido";
+import { listaEmbalagens, type EmbalagemDisponivel } from "@/lib/embalagens";
+import { formatarMoeda } from "@/lib/formatacao";
 import { Label, Input, Textarea } from "@/components/ui/field";
 import { InputTelefone } from "@/components/ui/input-telefone";
 import { Button } from "@/components/ui/button";
@@ -46,11 +49,13 @@ type CaixaCarrinho = {
 export function NovoPedidoForm({
   produtos,
   boxCookies,
+  embalagens,
   tipoVenda = "varejo",
   onSuccess,
 }: {
   produtos: Produto[];
   boxCookies: BoxCookies;
+  embalagens: EmbalagemDisponivel[];
   /** encomenda mostra o campo de data prevista e muda o texto do botão */
   tipoVenda?: PedidoTipoVenda;
   onSuccess?: () => void;
@@ -65,6 +70,7 @@ export function NovoPedidoForm({
   const [origem, setOrigem] = useState<PedidoOrigem>("manual");
   const [valorLiquidoRecebido, setValorLiquidoRecebido] = useState("");
   const [carrinho, setCarrinho] = useState<Record<string, number>>({});
+  const [quantidadesEmbalagens, setQuantidadesEmbalagens] = useState<Record<string, number>>({});
   const [caixas, setCaixas] = useState<CaixaCarrinho[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -274,7 +280,8 @@ export function NovoPedidoForm({
 
     startTransition(async () => {
       try {
-        await criarPedidoManual({
+        const resultado = await enviarPedidoFormulario({
+          embalagens: listaEmbalagens(quantidadesEmbalagens),
           clienteNome: nomeCliente.trim(),
           clienteTelefone: telefone.trim(),
           clienteEndereco: enderecoCliente.trim() || undefined,
@@ -290,6 +297,7 @@ export function NovoPedidoForm({
               ? Number(valorLiquidoRecebido)
               : undefined,
         });
+        if (resultado.erro) { setErro(resultado.erro); return; }
         onSuccess?.();
       } catch {
         setErro("Não foi possível salvar o pedido. Tente novamente.");
@@ -648,6 +656,17 @@ export function NovoPedidoForm({
             ))}
           </ul>
 
+          <details className="mb-4 rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-medium text-berinjela">
+              Embalagens do pedido ({Object.values(quantidadesEmbalagens).reduce((s, q) => s + q, 0)})
+            </summary>
+            <div className="mt-3">
+              <SelecionarEmbalagens opcoes={embalagens} quantidades={quantidadesEmbalagens} onChange={setQuantidadesEmbalagens} />
+              <p className="mt-2 text-xs text-neutro-500">Custo estimado de {formatarMoeda(embalagens.reduce(
+                (soma, e) => soma + (quantidadesEmbalagens[e.id] ?? 0) * e.custo_medio_por_unidade, 0
+              ))}. A baixa usa o preço dos lotes consumidos.</p>
+            </div>
+          </details>
           <div className="mb-4">
             <Label htmlFor="pedido-observacoes">Observações (opcional)</Label>
             <Textarea

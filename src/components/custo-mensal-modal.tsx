@@ -21,16 +21,19 @@ type CustoExistente = {
   descricao: string;
   valor: number;
   tipo: TipoCusto;
-  parcela: { numero: number; total: number | null } | null;
+  parcelas: number | null;
+  unidades_maquinario: number | null;
 };
 
 export function CustoMensalModal({
   mes,
   custoExistente,
+  maquinario = false,
   trigger,
 }: {
   mes: string;
   custoExistente?: CustoExistente;
+  maquinario?: boolean;
   trigger: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -67,42 +70,56 @@ export function CustoMensalModal({
 
   return (
     <>
-      <span onClick={() => setOpen(true)}>{trigger}</span>
+      <span onClick={() => {
+        setTipo(custoExistente?.tipo ?? "unica");
+        setErro(null);
+        setOpen(true);
+      }}>{trigger}</span>
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={custoExistente ? "Editar custo" : "Novo custo"}
+        title={maquinario
+          ? (custoExistente ? "Editar equipamento" : "Cadastrar equipamento")
+          : (custoExistente ? "Editar custo" : "Novo custo")}
         description={
-          custoExistente ? undefined : `Lançamento em ${rotuloMes(mes)}.`
+          maquinario ? "O valor desta compra também aparece nos custos do Financeiro."
+            : custoExistente ? undefined : `Lançamento em ${rotuloMes(mes)}.`
         }
         maxWidth="max-w-md"
       >
         <form ref={formRef} onSubmit={handleSubmit}>
-          <input type="hidden" name="mes" value={mes} />
+          {(!maquinario || custoExistente) && <input type="hidden" name="mes" value={mes} />}
           <FieldGroup className="mb-6">
             <div>
-              <Label htmlFor="custo-descricao">Descrição</Label>
+              <Label htmlFor="custo-descricao">{maquinario ? "Equipamento" : "Descrição"}</Label>
               <Input
                 id="custo-descricao"
                 name="descricao"
                 defaultValue={custoExistente?.descricao}
-                placeholder="ex: Energia, Aluguel, Taxa da maquininha"
+                placeholder={maquinario ? "Ex. Forno elétrico" : "ex: Energia, Aluguel, Taxa da maquininha"}
                 required
                 autoFocus
               />
             </div>
 
+            {maquinario && !custoExistente && (
+              <div>
+                <Label htmlFor="custo-mes">Mês da compra</Label>
+                <Input id="custo-mes" name="mes" type="month" defaultValue={mes} required />
+              </div>
+            )}
+
             <div>
               <Label htmlFor="custo-valor">
-                {tipo === "parcelado" ? "Valor da parcela (R$)" : "Valor (R$)"}
+                {tipo === "parcelado" ? "Valor da parcela (R$)" : maquinario ? "Valor total da compra (R$)" : "Valor (R$)"}
               </Label>
               <Input
                 id="custo-valor"
                 name="valor"
                 type="number"
                 step="0.01"
-                min={0}
+                min={maquinario ? 0.01 : 0}
                 inputMode="decimal"
                 defaultValue={custoExistente?.valor}
                 required
@@ -110,22 +127,23 @@ export function CustoMensalModal({
             </div>
 
             <div>
-              <Label>Como se repete</Label>
+              <Label>{maquinario ? "Pagamento" : "Como se repete"}</Label>
               {/* botões em vez de select: são três opções e a escolha muda o
                   resto do formulário, então precisa estar toda à vista */}
               <div className="flex gap-2">
-                {(Object.keys(TIPO_LABEL) as TipoCusto[]).map((valor) => (
+                {(Object.keys(TIPO_LABEL) as TipoCusto[]).filter((valor) => !maquinario || valor !== "recorrente").map((valor) => (
                   <button
                     key={valor}
                     type="button"
                     onClick={() => setTipo(valor)}
+                    aria-pressed={tipo === valor}
                     className={`min-h-11 flex-1 cursor-pointer rounded-lg border px-2 text-sm font-medium transition-colors duration-150 ${
                       tipo === valor
                         ? "border-rosa bg-rosa/10 text-berinjela"
                         : "border-border-strong text-neutro-500 hover:bg-berinjela-50"
                     }`}
                   >
-                    {TIPO_LABEL[valor]}
+                    {maquinario && valor === "unica" ? "À vista" : TIPO_LABEL[valor]}
                   </button>
                 ))}
               </div>
@@ -148,16 +166,32 @@ export function CustoMensalModal({
                   type="number"
                   min={2}
                   inputMode="numeric"
-                  defaultValue={custoExistente?.parcela?.total ?? ""}
+                  defaultValue={custoExistente?.parcelas ?? ""}
                   placeholder="ex: 10"
                   required
                 />
               </div>
             )}
+            {tipo !== "recorrente" ? (
+              <div>
+                <Label htmlFor="custo-unidades">
+                  {maquinario ? "Quantidade de equipamentos" : "Unidades no maquinário (opcional)"}
+                </Label>
+                <Input id="custo-unidades" name="unidades_maquinario" type="number" min={1}
+                  inputMode="numeric" required={maquinario}
+                  defaultValue={custoExistente?.unidades_maquinario ?? (maquinario ? 1 : "")}
+                  aria-describedby="custo-unidades-ajuda" />
+                <p id="custo-unidades-ajuda" className="mt-1 text-xs text-neutro-500">
+                  {maquinario ? "Unidades incluídas no valor da compra." : "Preencha para incluir esta compra no patrimônio. Deixe vazio para mantê-la apenas no Financeiro."}
+                </p>
+              </div>
+            ) : (
+              <input type="hidden" name="unidades_maquinario" value="" />
+            )}
           </FieldGroup>
 
           {erro && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
+            <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
               <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               {erro}
             </div>

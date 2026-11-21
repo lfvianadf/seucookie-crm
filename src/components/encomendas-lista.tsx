@@ -1,5 +1,7 @@
 "use client";
 
+import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+
 import { useState, useTransition } from "react";
 import { MapPin, Calendar, Receipt, Package } from "lucide-react";
 import { atualizarStatusPedido, excluirPedido } from "@/lib/actions/pedidos";
@@ -33,6 +35,7 @@ type Item = {
   produto_id: string;
   quantidade: number;
   preco_unitario: number;
+  pedido_item_composicao: { quantidade: number }[];
   produtos: { nome: string } | null;
 };
 
@@ -61,6 +64,7 @@ type Encomenda = {
   data_pedido: string;
   data_entrega_prevista: string | null;
   clientes: { nome: string; telefone: string; endereco: string | null } | null;
+  pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
   // pode vir objeto, array vazio/cheio ou null a depender do schema cache
   // do PostgREST — normalizado por temAcertoRegistrado/primeiroAcerto,
@@ -99,8 +103,10 @@ const FILTRO_LABEL: Record<"todas" | SituacaoEncomenda, string> = {
 export function EncomendasLista({
   encomendasIniciais,
   produtos,
+  embalagens,
 }: {
   encomendasIniciais: Encomenda[];
+  embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
 }) {
   const [encomendas, setEncomendas] = useState(encomendasIniciais);
@@ -121,11 +127,19 @@ export function EncomendasLista({
   const selecionada = encomendas.find((e) => e.id === selecionadaId) ?? null;
 
   function moverStatus(id: string, status: PedidoStatus) {
-    setEncomendas((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
-    startTransition(() => {
-      atualizarStatusPedido(id, status).then(() => {
+    const anterior = encomendas.find((p) => p.id === id)?.status;
+    setEncomendas((prev) => prev.map((p) => p.id === id ? { ...p, status } : p));
+    startTransition(async () => {
+      try {
+        await atualizarStatusPedido(id, status);
         toast(`Encomenda movida para "${STATUS_LABEL[status]}"`);
-      });
+      } catch {
+        if (anterior) setEncomendas((prev) => prev.map((p) =>
+          p.id === id && p.status === status ? { ...p, status: anterior } : p));
+        toast(anterior === "cancelado"
+          ? "Não foi possível reabrir. Confira o estoque das embalagens."
+          : "Não foi possível alterar o status.", "error");
+      }
     });
   }
 
@@ -241,6 +255,7 @@ export function EncomendasLista({
       )}
 
       <EncomendaDetalheModal
+        embalagens={embalagens}
         encomenda={
           selecionada
             ? {
@@ -251,6 +266,7 @@ export function EncomendasLista({
                 data_pedido: selecionada.data_pedido,
                 data_entrega_prevista: selecionada.data_entrega_prevista,
                 clientes: selecionada.clientes,
+                pedido_embalagens: selecionada.pedido_embalagens,
                 pedido_itens: selecionada.pedido_itens,
                 acerto: acertoSelecionado
                   ? {

@@ -15,6 +15,7 @@ import {
   Wallet,
   Target,
   PackageCheck,
+  Wrench,
   X,
 } from "lucide-react";
 import { logout } from "@/lib/actions/auth";
@@ -47,6 +48,7 @@ const SECOES = [
     titulo: "Gestão",
     links: [
       { href: "/financeiro", label: "Financeiro", icon: Wallet },
+      { href: "/maquinario", label: "Maquinário", icon: Wrench },
       { href: "/okrs", label: "Metas", icon: Target },
     ],
   },

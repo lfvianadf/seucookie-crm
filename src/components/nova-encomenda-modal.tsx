@@ -1,5 +1,7 @@
 "use client";
 
+import type { EmbalagemDisponivel } from "@/lib/embalagens";
+
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Modal } from "@/components/modal";
@@ -24,8 +26,10 @@ type BoxCookies = Record<
 
 export function NovaEncomendaModal({
   produtos,
+  embalagens,
   boxCookies,
 }: {
+  embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
   boxCookies: BoxCookies;
 }) {
@@ -47,6 +51,7 @@ export function NovaEncomendaModal({
         maxWidth="max-w-3xl"
       >
         <NovoPedidoForm
+          embalagens={embalagens}
           produtos={produtos}
           boxCookies={boxCookies}
           tipoVenda="encomenda"

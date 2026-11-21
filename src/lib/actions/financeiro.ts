@@ -9,10 +9,24 @@ import type { TipoCusto } from "@/lib/types/database";
 function lerParcelas(formData: FormData, tipo: TipoCusto) {
   if (tipo !== "parcelado") return null;
   const parcelas = Number(formData.get("parcelas") ?? 0);
-  if (!parcelas || parcelas < 2) {
+  if (!Number.isInteger(parcelas) || parcelas < 2) {
     throw new Error("Informe em quantas parcelas, no mínimo 2.");
   }
   return parcelas;
+}
+
+function lerUnidadesMaquinario(formData: FormData, tipo: TipoCusto, valor: number) {
+  const campo = formData.get("unidades_maquinario");
+  if (campo === null) return undefined;
+  if (campo === "") return null;
+  const unidades = Number(campo);
+  if (!Number.isSafeInteger(unidades) || unidades < 1 || unidades > 2147483647) {
+    throw new Error("Informe um número inteiro positivo de equipamentos.");
+  }
+  if (tipo === "recorrente" || valor <= 0) {
+    throw new Error("Informe um valor de compra positivo, à vista ou parcelado.");
+  }
+  return unidades;
 }
 
 export async function criarCustoMensal(formData: FormData) {
@@ -22,7 +36,7 @@ export async function criarCustoMensal(formData: FormData) {
   const tipo = (String(formData.get("tipo") ?? "unica") || "unica") as TipoCusto;
   const parcelas = lerParcelas(formData, tipo);
 
-  if (!descricao || Number.isNaN(valor) || valor < 0 || !mes) {
+  if (!descricao || !Number.isFinite(valor) || valor < 0 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
     throw new Error("Descrição, valor e mês são obrigatórios.");
   }
 
@@ -33,12 +47,14 @@ export async function criarCustoMensal(formData: FormData) {
     competencia: competenciaDe(mes),
     tipo,
     parcelas,
+    unidades_maquinario: lerUnidadesMaquinario(formData, tipo, valor),
     // coluna legada, mantida em sincronia enquanto existir
     recorrente: tipo === "recorrente",
   }).select("id").single();
 
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
+  revalidatePath("/maquinario");
   return data;
 }
 
@@ -48,7 +64,7 @@ export async function atualizarCustoMensal(id: string, formData: FormData) {
   const tipo = (String(formData.get("tipo") ?? "unica") || "unica") as TipoCusto;
   const parcelas = lerParcelas(formData, tipo);
 
-  if (!descricao || Number.isNaN(valor) || valor < 0) {
+  if (!descricao || !Number.isFinite(valor) || valor < 0) {
     throw new Error("Descrição e valor são obrigatórios.");
   }
 
@@ -60,6 +76,7 @@ export async function atualizarCustoMensal(id: string, formData: FormData) {
       valor,
       tipo,
       parcelas,
+      unidades_maquinario: lerUnidadesMaquinario(formData, tipo, valor),
       recorrente: tipo === "recorrente",
       // voltar a ser recorrente limpa o encerramento, senão o custo
       // continuaria sumindo dos meses seguintes sem explicação na tela
@@ -70,6 +87,7 @@ export async function atualizarCustoMensal(id: string, formData: FormData) {
 
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
+  revalidatePath("/maquinario");
 }
 
 /**
@@ -92,4 +110,5 @@ export async function excluirCustoMensal(id: string) {
   const { error } = await supabase.from("custos_mensais").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
+  revalidatePath("/maquinario");
 }

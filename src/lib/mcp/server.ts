@@ -72,7 +72,7 @@ const consultas = {
   insumos: { select: "*", order: "nome", busca: "nome", filtros: [] },
   receitas: { select: "*, receita_insumos(insumo_id, quantidade, insumos(nome, unidade_base))", order: "nome", busca: "nome", filtros: [] },
   producoes: { select: "*, receitas(nome), produtos(nome)", order: "data", busca: null, filtros: ["receita_id", "produto_id"] },
-  pedidos: { select: "*, clientes(nome, telefone, endereco), encomenda_acertos(*), pedido_itens(*, produtos(nome, tipo_produto), pedido_item_composicao(*))", order: "data_pedido", busca: null, filtros: ["cliente_id"] },
+  pedidos: { select: "*, clientes(nome, telefone, endereco), pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), encomenda_acertos(*), pedido_itens(*, produtos(nome, tipo_produto), pedido_item_composicao(*))", order: "data_pedido", busca: null, filtros: ["cliente_id"] },
   clientes: { select: "id, nome, telefone, endereco", order: "nome", busca: "nome", filtros: [] },
   insumo_lotes: { select: "*, insumos(nome, unidade_base)", order: "data", busca: null, filtros: ["insumo_id"] },
   producao_consumos: { select: "*, insumo_lotes(insumo_id, preco_unitario)", order: "id", busca: null, filtros: ["producao_id", "lote_id"] },
@@ -192,8 +192,9 @@ export function createMcpServer() {
     tipoVenda: z.enum(["varejo", "encomenda"]).default("varejo"), origem: z.enum(["manual", "ifood"]).default("manual"),
     dataEntregaPrevista: data.optional(), valorLiquidoRecebido: dinheiro.optional(),
     itens: z.array(itemPedido).min(1).max(100),
+    embalagens: z.array(z.object({ insumo_id: id, quantidade }).strict()).max(100).optional(),
   }).strict(), false, criarPedidoManual);
-  tool("atualizar_status_pedido", "Atualiza etapa do pedido/encomenda. Cancelar só altera o status, conforme o CRM; não estorna estoque automaticamente.", z.object({ id, status }).strict(), false, async (args) => atualizarStatusPedido(args.id, args.status));
+  tool("atualizar_status_pedido", "Atualiza etapa do pedido/encomenda. Cancelar devolve as embalagens aos lotes. Reabrir volta a consumir as embalagens.", z.object({ id, status }).strict(), false, async (args) => atualizarStatusPedido(args.id, args.status));
   tool("alterar_disponibilidade_produto", "Habilita ou desabilita produto no cardápio. Produtos exclusivos de encomenda permanecem ocultos no site.", z.object({ id, disponivel: z.boolean() }).strict(), false, async (args) => alternarDisponibilidade(args.id, args.disponivel));
   tool("duplicar_receita", "Duplica uma receita com todos os ingredientes para criar uma variação.", z.object({ id }).strict(), false, async (args) => duplicarReceita(args.id));
 

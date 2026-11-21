@@ -1,7 +1,10 @@
 "use client";
 
+import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+
 import { useState, useTransition } from "react";
 import { Phone, MapPin, Pencil, X, AlertCircle } from "lucide-react";
+import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +44,7 @@ type Pedido = {
   observacoes: string | null;
   data_pedido: string;
   clientes: { nome: string; telefone: string; endereco: string | null } | null;
+  pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
 };
 
@@ -54,12 +58,14 @@ type ItemEdicao = Omit<Item, "id"> & { id?: string; key: string };
 export function PedidoDetalheModal({
   pedido,
   produtos,
+  embalagens,
   onClose,
   onStatusChange,
   onDeleted,
   onUpdated,
 }: {
   pedido: Pedido | null;
+  embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
   onClose: () => void;
   onStatusChange: (id: string, status: PedidoStatus) => void;
@@ -357,6 +363,12 @@ export function PedidoDetalheModal({
               </div>
             )}
           </div>
+
+          {!modoEdicao && <EmbalagensDoPedido key={pedido.id} pedidoId={pedido.id}
+            consumos={pedido.pedido_embalagens} opcoes={embalagens}
+            cancelado={pedido.status === "cancelado"} fechado={false}
+            cookies={pedido.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
+              ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
 
           {!modoEdicao ? (
             pedido.observacoes && (

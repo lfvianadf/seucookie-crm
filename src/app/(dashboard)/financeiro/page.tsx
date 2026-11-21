@@ -116,7 +116,7 @@ export default async function FinanceiroPage({
           label="Custo do vendido"
           value={reais(f.custoDosVendidos)}
           icon={Receipt}
-          hint={`margem bruta de ${f.margemBruta.toFixed(0)}%`}
+          hint={`Receitas e embalagens · margem bruta de ${f.margemBruta.toFixed(0)}%`}
         />
         <StatTile
           label="Custos fixos"
@@ -404,6 +404,7 @@ export default async function FinanceiroPage({
                   <p className="truncate text-sm font-medium text-berinjela">
                     {custo.descricao}
                   </p>
+                  {custo.unidades_maquinario && <p className="text-xs text-neutro-500">Maquinário</p>}
                   {custo.tipo === "parcelado" && custo.parcela && (
                     <p className="mt-0.5 text-xs text-neutro-500">
                       Parcela {custo.parcela.numero} de {custo.parcela.total}
@@ -437,7 +438,7 @@ export default async function FinanceiroPage({
                 <div className="flex shrink-0 items-center gap-1">
                   <CustoMensalModal
                     mes={mesDeReferencia}
-                    custoExistente={custo}
+                    custoExistente={{ ...custo, valor: custo.valorIntegral, parcelas: custo.parcela?.total ?? null }}
                     trigger={
                       <IconButton
                         aria-label={`Editar ${custo.descricao}`}
@@ -462,6 +463,7 @@ export default async function FinanceiroPage({
                   ) : (
                     <ConfirmDeleteButton
                       itemName={custo.descricao}
+                      label={custo.unidades_maquinario ? "custo e equipamento do patrimônio" : undefined}
                       onConfirm={excluirCustoMensal.bind(null, custo.id)}
                     />
                   )}

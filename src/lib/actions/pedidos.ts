@@ -21,6 +21,7 @@ export async function criarPedidoManual(params: {
   clienteTelefone: string;
   clienteEndereco?: string;
   itens: ItemCarrinho[];
+  embalagens?: { insumo_id: string; quantidade: number }[];
   observacoes?: string;
   tipoVenda?: PedidoTipoVenda;
   dataEntregaPrevista?: string;
@@ -50,18 +51,23 @@ export async function criarPedidoManual(params: {
     clienteEndereco
   );
 
-  const { data: pedidoId, error } = await supabase.rpc("criar_pedido_crm", {
+  const argumentos = {
     p_cliente_id: cliente.id, p_itens: itens,
     p_observacoes: observacoes ?? null, p_tipo_venda: tipoVenda,
     p_data_entrega: dataEntregaPrevista ?? null, p_origem: origem,
     p_valor_liquido: valorLiquidoRecebido ?? null,
-  });
-  if (error) throw error;
+  };
+  const { data: pedidoId, error } = params.embalagens?.length
+    ? await supabase.rpc("criar_pedido_com_embalagens", { ...argumentos, p_embalagens: params.embalagens })
+    : await supabase.rpc("criar_pedido_crm", argumentos);
+  if (error) throw new Error(error.message);
   const { data: pedido, error: leituraError } = await supabase.from("pedidos").select().eq("id", pedidoId).single();
   if (leituraError) throw new Error(`Pedido ${pedidoId} criado, mas não foi possível ler os detalhes. Consulte-o antes de repetir.`);
 
   revalidatePath(tipoVenda === "encomenda" ? "/encomendas" : "/pedidos");
   revalidatePath("/");
+  revalidatePath("/financeiro");
+  revalidatePath("/insumos", "layout");
 
   return pedido;
 }
@@ -75,6 +81,7 @@ export async function criarEncomenda(params: {
   clienteTelefone: string;
   clienteEndereco?: string;
   itens: ItemCarrinho[];
+  embalagens?: { insumo_id: string; quantidade: number }[];
   observacoes?: string;
   dataEntregaPrevista?: string;
 }) {
@@ -92,6 +99,8 @@ export async function atualizarStatusPedido(id: string, status: PedidoStatus) {
   if (error) throw error;
   revalidatePath(data?.tipo_venda === "encomenda" ? "/encomendas" : "/pedidos");
   revalidatePath("/");
+  revalidatePath("/financeiro");
+  revalidatePath("/insumos", "layout");
 }
 
 export async function atualizarPedido(params: {
@@ -219,4 +228,29 @@ export async function excluirPedido(id: string) {
   if (error) throw error;
   revalidatePath(pedido?.tipo_venda === "encomenda" ? "/encomendas" : "/pedidos");
   revalidatePath("/");
+  revalidatePath("/financeiro");
+  revalidatePath("/insumos", "layout");
+}
+
+
+export async function salvarEmbalagensPedido(pedidoId: string, embalagens: { insumo_id: string; quantidade: number }[]) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("definir_embalagens_pedido", {
+    p_pedido: pedidoId, p_embalagens: embalagens,
+  });
+  if (error) return { erro: error.message };
+  revalidatePath("/pedidos");
+  revalidatePath("/encomendas");
+  revalidatePath("/financeiro");
+  revalidatePath("/insumos", "layout");
+  return { erro: null };
+}
+
+export async function enviarPedidoFormulario(params: Parameters<typeof criarPedidoManual>[0]) {
+  try {
+    await criarPedidoManual(params);
+    return { erro: null };
+  } catch (error) {
+    return { erro: error instanceof Error ? error.message : "Não foi possível salvar o pedido." };
+  }
 }

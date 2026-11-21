@@ -21,7 +21,7 @@ export default async function PedidosPage({
   let queryPedidos = supabase
     .from("pedidos")
     .select(
-      "id, status, origem, valor_total, valor_liquido_recebido, observacoes, data_pedido, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
+      "id, status, origem, valor_total, valor_liquido_recebido, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
     )
     // encomenda tem tela própria (/encomendas) — este Kanban é só varejo
     .eq("tipo_venda", "varejo")
@@ -48,7 +48,7 @@ export default async function PedidosPage({
     queryPedidos = queryPedidos.in("cliente_id", idsClientes.length ? idsClientes : ["-"]);
   }
 
-  const [{ data: pedidos }, { data: produtos }, { data: boxItens }] =
+  const [{ data: pedidos }, { data: produtos }, { data: boxItens }, { data: embalagens }] =
     await Promise.all([
       queryPedidos,
       supabase
@@ -63,6 +63,8 @@ export default async function PedidosPage({
         .order("capitulo", { ascending: true })
         .order("nome", { ascending: true }),
       supabase.from("produto_box_itens").select("box_id, cookie_id"),
+      supabase.from("insumos").select("id, nome, estoque_atual, custo_medio_por_unidade")
+        .eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),
     ]);
 
   const produtosLista = produtos ?? [];
@@ -91,7 +93,7 @@ export default async function PedidosPage({
         title="Pedidos"
         description="Arraste o cartão pra mudar o status, ou use o seletor."
         action={
-          <NovoPedidoModal produtos={produtosLista} boxCookies={boxCookies} />
+          <NovoPedidoModal embalagens={embalagens} produtos={produtosLista} boxCookies={boxCookies} />
         }
       />
 
@@ -120,7 +122,7 @@ export default async function PedidosPage({
         </form>
       </div>
 
-      <PedidosKanban pedidosIniciais={pedidos ?? []} produtos={produtosLista} />
+      <PedidosKanban pedidosIniciais={pedidos ?? []} embalagens={embalagens} produtos={produtosLista} />
     </div>
   );
 }

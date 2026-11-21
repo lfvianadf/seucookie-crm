@@ -1,5 +1,7 @@
 "use client";
 
+import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+
 import { useState, useTransition } from "react";
 import {
   Phone,
@@ -11,6 +13,7 @@ import {
   X,
   AlertCircle,
 } from "lucide-react";
+import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +34,7 @@ type Item = {
   produto_id: string;
   quantidade: number;
   preco_unitario: number;
+  pedido_item_composicao: { quantidade: number }[];
   produtos: { nome: string } | null;
 };
 
@@ -58,6 +62,7 @@ export type EncomendaDetalhe = {
   data_pedido: string;
   data_entrega_prevista: string | null;
   clientes: { nome: string; telefone: string; endereco: string | null } | null;
+  pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
   acerto: Acerto | null;
 };
@@ -92,10 +97,12 @@ function paraInputDate(iso: string) {
 export function EncomendaDetalheModal({
   encomenda,
   produtos,
+  embalagens,
   onClose,
   onUpdated,
 }: {
   encomenda: EncomendaDetalhe | null;
+  embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
   onClose: () => void;
   onUpdated: (encomenda: EncomendaDetalhe) => void;
@@ -152,6 +159,7 @@ export function EncomendaDetalheModal({
       ...prev,
       {
         key: crypto.randomUUID(),
+        pedido_item_composicao: [],
         produto_id: produto.id,
         quantidade: 1,
         preco_unitario: produto.preco,
@@ -204,6 +212,7 @@ export function EncomendaDetalheModal({
             quantidade: i.quantidade,
             preco_unitario: i.preco_unitario,
             produtos: i.produtos,
+            pedido_item_composicao: i.pedido_item_composicao,
           })),
           observacoes: observacoesEdicao.trim() || null,
           data_entrega_prevista: novaDataEntrega,
@@ -364,6 +373,12 @@ export function EncomendaDetalheModal({
               </div>
             )}
           </div>
+
+          {!modoEdicao && <EmbalagensDoPedido key={encomenda.id} pedidoId={encomenda.id}
+            consumos={encomenda.pedido_embalagens} opcoes={embalagens}
+            cancelado={encomenda.status === "cancelado"} fechado={!!encomenda.acerto}
+            cookies={encomenda.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
+              ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
 
           {!modoEdicao ? (
             encomenda.observacoes && (

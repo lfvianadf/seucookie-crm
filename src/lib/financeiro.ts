@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { custoEmbalagens } from "@/lib/embalagens";
 import { mesDe, parcelaNoPeriodo, type Periodo } from "@/lib/competencia";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 import { temAcertoRegistrado } from "@/lib/encomenda";
@@ -69,6 +70,7 @@ export type ResumoFinanceiro = {
     valor: number;
     /** valor cheio da parcela, antes do rateio — pra UI mostrar "de quanto" */
     valorIntegral: number;
+    unidades_maquinario: number | null;
     tipo: TipoCusto;
     /** "3 de 10" em parcelado; null nos demais */
     parcela: { numero: number; total: number | null } | null;
@@ -101,7 +103,7 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
     supabase
       .from("pedidos")
       .select(
-        "id, valor_total, valor_liquido_recebido, status, tipo_venda, pedido_itens(produto_id, quantidade)"
+        "id, valor_total, valor_liquido_recebido, status, tipo_venda, pedido_itens(produto_id, quantidade), pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)"
       )
       .eq("tipo_venda", "varejo")
       .neq("status", "cancelado")
@@ -110,7 +112,7 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
     supabase
       .from("encomenda_acertos")
       .select(
-        "id, valor_recebido, pedido_id, encomenda_acerto_itens(produto_id, qtd_entregue, qtd_sobra)"
+        "id, valor_recebido, pedido_id, pedidos(status, pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)), encomenda_acerto_itens(produto_id, qtd_entregue, qtd_sobra)"
       )
       .gte("data", inicio.toISOString())
       .lt("data", fim.toISOString()),
@@ -120,7 +122,7 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
     supabase
       .from("pedidos")
       .select(
-        "id, valor_total, status, encomenda_acertos(id), pedido_itens(produto_id, quantidade)"
+        "id, valor_total, status, encomenda_acertos(id), pedido_itens(produto_id, quantidade), pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)"
       )
       .eq("tipo_venda", "encomenda")
       .neq("status", "cancelado"),
@@ -193,11 +195,11 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
     custoPorProduto.set(produto.id, custoPorCookie);
   }
 
-  function custoDoPedido(pedido: { pedido_itens: { produto_id: string; quantidade: number }[] }) {
+  function custoDoPedido(pedido: (typeof varejoLista)[number] | NonNullable<typeof pendentes>[number]) {
+    const custos = new Map(pedido.pedido_custos_receita.map((c) => [c.produto_id, c.custo_unitario]));
     return pedido.pedido_itens.reduce(
-      (s, item) =>
-        s + (custoPorProduto.get(item.produto_id) ?? 0) * item.quantidade,
-      0
+      (s, item) => s + (custos.get(item.produto_id) ?? 0) * item.quantidade,
+      custoEmbalagens(pedido.pedido_embalagens)
     );
   }
 
@@ -229,12 +231,13 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
   const encomenda: ResumoCanal = {
     vendas: acertosLista.reduce((s, a) => s + Number(a.valor_recebido), 0),
     custoDosVendidos: acertosLista.reduce((soma, acerto) => {
+      const custos = new Map(acerto.pedidos?.pedido_custos_receita.map((c) => [c.produto_id, c.custo_unitario]));
       const custoAcerto = acerto.encomenda_acerto_itens.reduce(
         (s, item) =>
           s +
-          (custoPorProduto.get(item.produto_id) ?? 0) *
+          (custos.get(item.produto_id) ?? 0) *
             Math.max(item.qtd_entregue - item.qtd_sobra, 0),
-        0
+        acerto.pedidos?.status === "cancelado" ? 0 : custoEmbalagens(acerto.pedidos?.pedido_embalagens ?? [])
       );
       return soma + custoAcerto;
     }, 0),
@@ -289,6 +292,7 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
       descricao: c.descricao,
       valor: Number(c.valor) * f.fracaoDias,
       valorIntegral: Number(c.valor),
+      unidades_maquinario: c.unidades_maquinario,
       tipo: c.tipo,
       parcela: { numero: f.numero, total: f.total },
       fracaoDias: f.fracaoDias,

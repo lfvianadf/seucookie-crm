@@ -1,5 +1,7 @@
 "use client";
 
+import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+
 import { useState, useTransition } from "react";
 import { MapPin } from "lucide-react";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
@@ -36,6 +38,7 @@ type Pedido = {
   observacoes: string | null;
   data_pedido: string;
   clientes: { nome: string; telefone: string; endereco: string | null } | null;
+  pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
 };
 
@@ -44,8 +47,10 @@ type Produto = { id: string; nome: string; preco: number; tipo_produto: TipoProd
 export function PedidosKanban({
   pedidosIniciais,
   produtos,
+  embalagens,
 }: {
   pedidosIniciais: Pedido[];
+  embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
 }) {
   // A cópia local existe pra mover o cartão na hora, sem esperar o servidor.
@@ -73,11 +78,19 @@ export function PedidosKanban({
   const toast = useToast();
 
   function moverPedido(id: string, status: PedidoStatus) {
-    setPedidos((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
-    startTransition(() => {
-      atualizarStatusPedido(id, status).then(() => {
+    const anterior = pedidos.find((p) => p.id === id)?.status;
+    setPedidos((prev) => prev.map((p) => p.id === id ? { ...p, status } : p));
+    startTransition(async () => {
+      try {
+        await atualizarStatusPedido(id, status);
         toast(`Pedido movido para "${STATUS_LABEL[status]}"`);
-      });
+      } catch {
+        if (anterior) setPedidos((prev) => prev.map((p) =>
+          p.id === id && p.status === status ? { ...p, status: anterior } : p));
+        toast(anterior === "cancelado"
+          ? "Não foi possível reabrir. Confira o estoque das embalagens."
+          : "Não foi possível alterar o status.", "error");
+      }
     });
   }
 
@@ -216,6 +229,7 @@ export function PedidosKanban({
       </div>
 
       <PedidoDetalheModal
+        embalagens={embalagens}
         pedido={pedidoSelecionado}
         produtos={produtos}
         onStatusChange={moverPedido}
