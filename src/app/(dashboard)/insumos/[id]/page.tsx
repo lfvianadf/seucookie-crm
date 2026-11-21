@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Factory, Plus, Pencil } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { AjusteInventarioModal } from "@/components/ajuste-inventario-modal";
 import { EntradaInsumoModal } from "@/components/entrada-insumo-modal";
 import { LoteModal } from "@/components/lote-modal";
 import { IconButton } from "@/components/ui/icon-button";
@@ -28,7 +29,12 @@ export default async function InsumoDetalhePage({
     .from("insumo_lotes")
     .select("id, quantidade, quantidade_restante, preco_unitario, data")
     .eq("insumo_id", id)
+    .is("ajuste_id", null)
     .order("data", { ascending: false });
+
+  const { data: ajustes } = await supabase.from("insumo_ajustes")
+    .select("id, quantidade_anterior, quantidade_fisica, motivo, data")
+    .eq("insumo_id", id).order("data", { ascending: false }).throwOnError();
 
   const { data: receitaInsumos } = await supabase
     .from("receita_insumos")
@@ -64,17 +70,22 @@ export default async function InsumoDetalhePage({
         Insumos
       </Link>
 
-      <div className="mb-1 flex items-start justify-between gap-3">
+      <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-semibold text-berinjela">{insumo.nome}</h1>
-        <EntradaInsumoModal
-          insumo={insumo}
-          trigger={
-            <Button variant="secondary" className="min-h-11">
-              <Plus className="h-4 w-4" strokeWidth={2} />
-              Entrada
-            </Button>
-          }
-        />
+        {insumo.arquivado ? <span className="text-sm text-neutro-500">Arquivado</span> : (
+          <div className="flex flex-wrap gap-2">
+            <AjusteInventarioModal insumo={insumo} />
+            <EntradaInsumoModal
+              insumo={insumo}
+              trigger={
+                <Button variant="secondary" className="min-h-11">
+                  <Plus className="h-4 w-4" strokeWidth={2} />
+                  Entrada
+                </Button>
+              }
+            />
+          </div>
+        )}
       </div>
       <p className="mb-6 text-sm text-neutro-500">
         Estoque atual: {Number(insumo.estoque_atual).toLocaleString("pt-BR")}{" "}
@@ -82,6 +93,23 @@ export default async function InsumoDetalhePage({
         {Number(insumo.custo_medio_por_unidade).toFixed(2)} /{" "}
         {UNIDADE_GRANDE[insumo.unidade_base]}
       </p>
+
+      {ajustes.length > 0 && (
+        <section className="mb-8" aria-labelledby="historico-ajustes">
+          <h2 id="historico-ajustes" className="mb-3 text-sm font-semibold text-berinjela">Ajustes de inventário</h2>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-white">
+            {ajustes.map((a) => (
+              <li key={a.id} className="px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <strong>{a.quantidade_anterior.toLocaleString("pt-BR")} → {a.quantidade_fisica.toLocaleString("pt-BR")} {insumo.unidade_base}</strong>
+                  <time className="text-xs text-neutro-500" dateTime={a.data}>{new Date(a.data).toLocaleString("pt-BR", { timeZone: "America/Fortaleza", dateStyle: "short", timeStyle: "short" })}</time>
+                </div>
+                <p className="mt-1 break-words text-neutro-700">{a.motivo}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <h2 className="mb-3 text-sm font-semibold text-berinjela">
         Entradas de compra

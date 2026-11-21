@@ -272,6 +272,7 @@ export interface Database {
       };
       insumos: {
         Row: {
+          arquivado: boolean;
           id: string;
           nome: string;
           unidade_base: UnidadeBase;
@@ -284,6 +285,7 @@ export interface Database {
           updated_at: string;
         };
         Insert: {
+          arquivado?: boolean;
           id?: string;
           nome: string;
           unidade_base: UnidadeBase;
@@ -515,8 +517,22 @@ export interface Database {
           },
         ];
       };
+      insumo_ajustes: {
+        Row: {
+          id: string;
+          insumo_id: string;
+          quantidade_anterior: number;
+          quantidade_fisica: number;
+          motivo: string;
+          data: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       insumo_lotes: {
         Row: {
+          ajuste_id: string | null;
           id: string;
           insumo_id: string;
           quantidade: number;
@@ -526,6 +542,7 @@ export interface Database {
           created_at: string;
         };
         Insert: {
+          ajuste_id?: string | null;
           id?: string;
           insumo_id: string;
           quantidade: number;
@@ -828,6 +845,10 @@ export interface Database {
           p_quantidade: number;
           p_data?: string | null;
         };
+        Returns: undefined;
+      };
+      ajustar_inventario_insumo: {
+        Args: { p_insumo_id: string; p_quantidade_fisica: number; p_motivo: string; p_saldo_exibido: number };
         Returns: undefined;
       };
       registrar_entrada_insumo: {

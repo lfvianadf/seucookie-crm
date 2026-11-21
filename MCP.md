@@ -32,7 +32,7 @@ A aba **Entregas** ainda não possui operações implementadas na interface; o M
 
 ## Ativação em produção
 
-1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121173517_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita.
+1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121184233_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita.
 2. Em **Authentication → OAuth Server**, habilite OAuth. Configure a Site URL como `https://admin.sigaseucookie.com.br` e o Authorization Path como `/oauth/consent`. A tela de consentimento está incluída no código.
 3. Cadastre um cliente OAuth **público**, com PKCE e método de autenticação do token `none`, dedicado ao plugin Seu Cookie. Não reutilize esse cliente para outros aplicativos. Registre exatamente o callback informado pela tela de configuração MCP do ChatGPT/Dot; não use um callback presumido ou curingas. Não é necessário habilitar registro dinâmico de clientes.
 4. Na Vercel, configure as variáveis de servidor:

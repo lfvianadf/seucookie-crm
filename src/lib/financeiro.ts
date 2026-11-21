@@ -134,6 +134,7 @@ export async function carregarFinanceiro(periodo: Periodo): Promise<ResumoFinanc
     supabase
       .from("insumo_lotes")
       .select("quantidade, preco_unitario")
+      .is("ajuste_id", null)
       .gte("data", inicio.toISOString())
       .lt("data", fim.toISOString()),
     supabase

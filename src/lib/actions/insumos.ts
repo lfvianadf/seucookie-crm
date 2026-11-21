@@ -133,3 +133,21 @@ export async function excluirInsumo(id: string) {
   await supabase.from("insumos").delete().eq("id", id).throwOnError();
   revalidatePath("/insumos");
 }
+
+export async function ajustarInventarioInsumo(id: string, saldoExibido: number, quantidade: number, motivo: string) {
+  if (!Number.isFinite(quantidade) || quantidade < 0 || !motivo.trim()) {
+    return { erro: "Informe a quantidade física e o motivo." };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ajustar_inventario_insumo", {
+    p_insumo_id: id, p_quantidade_fisica: quantidade, p_motivo: motivo.trim(), p_saldo_exibido: saldoExibido,
+  });
+  if (error) return { erro: error.message };
+  revalidatePath(`/insumos/${id}`);
+  revalidatePath("/insumos");
+  revalidatePath("/pedidos");
+  revalidatePath("/encomendas");
+  revalidatePath("/insumos/receitas");
+  revalidatePath("/financeiro");
+  return { erro: null };
+}

@@ -25,7 +25,7 @@ export default async function EncomendasPage() {
         .in("canal", ["encomenda", "ambos"]),
       supabase.from("produto_box_itens").select("box_id, cookie_id"),
       supabase.from("insumos").select("id, nome, estoque_atual, custo_medio_por_unidade")
-        .eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),
+        .eq("arquivado", false).eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),
     ]);
 
   const produtosLista = produtos ?? [];

@@ -14,7 +14,7 @@ test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômi
       create function auth.role() returns text language sql as $$ select 'authenticated'::text $$;`);
     await db.exec((await readFile("supabase/schema.sql", "utf8")).replace('create extension if not exists "pgcrypto";', ""));
     const dir = "supabase/migrations/";
-    const migration = "20261121173517_embalagens_pedido.sql";
+    const migration = "20261121184233_embalagens_pedido.sql";
     for (const file of [
       "2026-07-13_qtd_estoque_produtos", "2026-07-13_estoque_pedido_itens_update_delete",
       "2026-07-14_tipo_produto_box", "2026-07-14_pedido_item_composicao",
@@ -78,6 +78,45 @@ test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômi
     assert.equal(await estoque(box), 3);
     assert.equal(await scalar("select has_table_privilege('anon','pedido_embalagens','select')"), false);
     assert.equal(await scalar("select has_table_privilege('authenticated','pedido_embalagens','insert')"), false);
+
+    await db.exec(await readFile(dir + "20261121184730_inventario_insumos.sql", "utf8"));
+    const inventario = (fisica, anterior, motivo = "Contagem física") => db.query(
+      "select ajustar_inventario_insumo($1,$2,$3,$4)", [bag, fisica, motivo, anterior]);
+    const compras = () => scalar("select sum(quantidade * preco_unitario)::float8 from insumo_lotes where ajuste_id is null");
+    const totalCompras = await compras();
+    await inventario(3, 6);
+    assert.equal(await estoque(bag), 3);
+    assert.equal(await scalar("select quantidade_restante::float8 from insumo_lotes where id=$1", [lote]), 0);
+    await assert.rejects(inventario(1, 6), /estoque mudou/);
+    await assert.rejects(inventario(2.5, 3), /Quantidade física/);
+    await assert.rejects(inventario(4, 3, "  "), /motivo/);
+    await inventario(5, 3);
+    const loteInventario = await scalar("select id from insumo_lotes where ajuste_id is not null");
+    await assert.rejects(db.query("select editar_lote_insumo($1,3,9,null)", [loteInventario]), /ajuste de inventário/);
+    await assert.rejects(db.query("select excluir_lote_insumo($1)", [loteInventario]), /ajuste de inventário/);
+    const venda = await criar([{ insumo_id: bag, quantidade: 4 }]);
+    assert.equal(await estoque(bag), 1);
+    assert.equal(await scalar("select quantidade_restante::float8 from insumo_lotes where id=$1", [loteInventario]), 1);
+    const margem = () => scalar(`select (p.valor_total - (select sum(e.quantidade*e.preco_unitario)
+      from pedido_embalagens e where e.pedido_id=p.id) - (select sum(i.quantidade*c.custo_unitario)
+      from pedido_itens i join pedido_custos_receita c using(pedido_id,produto_id) where i.pedido_id=p.id))::float8
+      from pedidos p where id=$1`, [venda]);
+    assert.equal(await margem(), 36);
+    await inventario(0, 1);
+    assert.equal(await estoque(bag), 0);
+    assert.equal(await scalar("select sum(quantidade_restante)::float8 from insumo_lotes where insumo_id=$1", [bag]), 0);
+    await assert.rejects(criar([{ insumo_id: bag, quantidade: 1 }]), /Estoque insuficiente/);
+    await inventario(2, 0);
+    assert.equal(await scalar("select custo_medio_por_unidade::float8 from insumos where id=$1", [bag]), 1);
+    await db.query("update insumos set arquivado=true where id=$1", [bag]);
+    await assert.rejects(criar([{ insumo_id: bag, quantidade: 1 }]), /embalagem ativa/);
+    assert.equal(await estoque(bag), 2);
+    assert.equal(await margem(), 36);
+    assert.equal(await compras(), totalCompras);
+    assert.deepEqual((await db.query("select quantidade_anterior::int, quantidade_fisica::int, motivo from insumo_ajustes order by data")).rows.map(Object.values),
+      [[6,3,"Contagem física"],[3,5,"Contagem física"],[1,0,"Contagem física"],[0,2,"Contagem física"]]);
+    assert.equal(await scalar("select count(*)::int from perdas"), 0);
+    assert.equal(await scalar("select has_function_privilege('anon','ajustar_inventario_insumo(uuid,numeric,text,numeric)','execute')"), false);
   } finally {
     await db.close();
   }

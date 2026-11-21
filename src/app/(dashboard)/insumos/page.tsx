@@ -20,6 +20,9 @@ export default async function InsumosPage() {
     .select("*")
     .order("nome", { ascending: true });
 
+  const ativos = (insumos ?? []).filter((i) => !i.arquivado);
+  const arquivados = (insumos ?? []).filter((i) => i.arquivado);
+
   return (
     <div>
       <PageHeader
@@ -45,9 +48,9 @@ export default async function InsumosPage() {
         }
       />
 
-      {insumos?.length ? (
+      {ativos.length ? (
         <div className="space-y-3">
-        {agruparPorCategoria(insumos).map((grupo) => (
+        {agruparPorCategoria(ativos).map((grupo) => (
         <CategoriaCard
           key={grupo.categoria}
           label={grupo.label}
@@ -204,6 +207,16 @@ export default async function InsumosPage() {
             />
           }
         />
+      )}
+      {arquivados.length > 0 && (
+        <details className="mt-6 text-sm text-neutro-700">
+          <summary className="cursor-pointer font-medium">Arquivados ({arquivados.length})</summary>
+          <ul className="mt-2 space-y-1">
+            {arquivados.map((i) => <li key={i.id}>
+              <Link className="inline-block py-2 underline" href={`/insumos/${i.id}`}>{i.nome}</Link>
+            </li>)}
+          </ul>
+        </details>
       )}
     </div>
   );
