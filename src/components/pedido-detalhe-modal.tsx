@@ -189,7 +189,9 @@ export function PedidoDetalheModal({
         setModoEdicao(false);
         onClose();
       }}
-      title={pedido?.clientes?.nome ?? "Pedido"}
+      title={pedido?.origem === "site"
+        ? `${pedido.clientes?.nome ?? "Pedido"} · #${pedido.id.slice(0, 8)}`
+        : pedido?.clientes?.nome ?? "Pedido"}
       description={
         pedido
           ? new Date(pedido.data_pedido).toLocaleDateString("pt-BR", {

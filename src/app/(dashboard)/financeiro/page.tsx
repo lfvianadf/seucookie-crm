@@ -66,6 +66,7 @@ export default async function FinanceiroPage({
       .from("produtos")
       .select("id, nome, qtd_estoque")
       .eq("tipo_produto", "cookie")
+      .is("codigo_natal", null)
       .order("nome"),
   ]);
 

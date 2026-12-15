@@ -372,7 +372,7 @@ async function carregarDashboard(mes: string) {
     client.from("pedidos").select("id, status, tipo_venda, valor_total, data_pedido, clientes(nome)").eq("tipo_venda", "varejo").neq("status", "cancelado").gte("data_pedido", inicio.toISOString()).lt("data_pedido", fim.toISOString()).order("data_pedido", { ascending: false }).throwOnError(),
     client.from("pedidos").select("id, status, tipo_venda, encomenda_acertos(id)").neq("status", "cancelado").throwOnError(),
     client.from("producoes").select("id, quantidade_produzida, data, receitas(nome), produtos(nome)").gte("data", inicio.toISOString()).lt("data", fim.toISOString()).order("data", { ascending: false }).throwOnError(),
-    client.from("produtos").select("id, nome, qtd_estoque").eq("tipo_produto", "cookie").order("qtd_estoque").throwOnError(),
+    client.from("produtos").select("id, nome, qtd_estoque").eq("tipo_produto", "cookie").is("codigo_natal", null).order("qtd_estoque").throwOnError(),
   ]);
   return {
     mes,

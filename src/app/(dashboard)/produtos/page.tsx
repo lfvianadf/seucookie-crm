@@ -41,7 +41,7 @@ export default async function ProdutosPage() {
   const produtosLista = produtos ?? [];
   const boxItensLista = boxItens ?? [];
   const cookiesLista = produtosLista
-    .filter((p) => p.tipo_produto === "cookie")
+    .filter((p) => p.tipo_produto === "cookie" && !p.codigo_natal)
     .map((p) => ({ id: p.id, nome: p.nome }));
 
   return (
@@ -147,7 +147,7 @@ export default async function ProdutosPage() {
                           : ""}
                         {produto.numero_receita ? ` · nº ${produto.numero_receita}` : ""}
                         {" · "}
-                        <span
+                        {produto.codigo_natal ? "Sob demanda" : <span
                           className={
                             estoqueExibido <= 0
                               ? "font-medium text-erro-text"
@@ -157,13 +157,13 @@ export default async function ProdutosPage() {
                           }
                         >
                           {estoqueExibido} em estoque
-                        </span>
+                        </span>}
                       </p>
                       <div className="mb-2 flex items-center justify-between">
                         <span className="text-sm font-semibold text-berinjela">
                           {formatarMoeda(produto.preco)}
                         </span>
-                        {ehBox ? (
+                        {ehBox && !produto.codigo_natal ? (
                           <Badge tone={produto.disponivel ? "salvia" : "neutral"}>
                             {produto.disponivel ? "Disponível" : "Indisponível"}
                           </Badge>

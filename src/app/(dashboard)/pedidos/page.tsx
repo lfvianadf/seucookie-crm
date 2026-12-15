@@ -29,7 +29,12 @@ export default async function PedidosPage({
     .lt("data_pedido", fim.toISOString())
     .order("data_pedido", { ascending: false });
 
-  if (q) {
+  const codigo = q?.trim().match(/^#?([a-f0-9]{8})$/i)?.[1];
+  if (codigo && (q?.trim().startsWith("#") || /[a-f]/i.test(codigo))) {
+    queryPedidos = queryPedidos
+      .gte("id", `${codigo}-0000-0000-0000-000000000000`)
+      .lte("id", `${codigo}-ffff-ffff-ffff-ffffffffffff`);
+  } else if (q) {
     // busca é por cliente (nome ou telefone), que fica em outra tabela —
     // acha os ids que batem primeiro, mesma normalização de telefone já
     // usada em /clientes, depois filtra pedidos por esses ids
@@ -45,18 +50,21 @@ export default async function PedidosPage({
 
     const idsClientes = (clientesEncontrados ?? []).map((c) => c.id);
     // sem cliente encontrado, força zero resultado em vez de devolver tudo
-    queryPedidos = queryPedidos.in("cliente_id", idsClientes.length ? idsClientes : ["-"]);
+    queryPedidos = idsClientes.length
+      ? queryPedidos.in("cliente_id", idsClientes)
+      : queryPedidos.is("cliente_id", null);
   }
 
   const [{ data: pedidos }, { data: produtos }, { data: boxItens }, { data: embalagens }] =
     await Promise.all([
-      queryPedidos,
+      queryPedidos.throwOnError(),
       supabase
         .from("produtos")
         .select(
           "id, nome, preco, capitulo, tipo_produto, qtd_cookies_box, acrescimo_box"
         )
         .eq("disponivel", true)
+        .is("codigo_natal", null)
         // canal já garante que produto de encomenda não aparece aqui, mesmo
         // que disponivel esteja errado — não depende só do RLS do site
         .in("canal", ["varejo", "ambos"])
@@ -113,9 +121,9 @@ export default async function PedidosPage({
             />
             <input
               name="q"
-              aria-label="Buscar pedidos por nome ou telefone"
+              aria-label="Buscar pedidos por nome, telefone ou número"
               defaultValue={q}
-              placeholder="Buscar por nome ou telefone"
+              placeholder="Nome, telefone ou #pedido"
               className="w-full rounded-lg border border-border-strong bg-white py-2.5 pl-9 pr-3 text-sm text-berinjela outline-none transition-all duration-150 ease-out placeholder:text-berinjela-100 focus:border-rosa focus:shadow-[0_0_0_3px_var(--ring)]"
             />
           </div>

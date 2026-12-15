@@ -45,6 +45,7 @@ export interface Database {
       produtos: {
         Row: {
           id: string;
+          codigo_natal: string | null;
           nome: string;
           numero_receita: number | null;
           descricao: string | null;
@@ -63,6 +64,7 @@ export interface Database {
         };
         Insert: {
           id?: string;
+          codigo_natal?: string | null;
           nome: string;
           numero_receita?: number | null;
           descricao?: string | null;

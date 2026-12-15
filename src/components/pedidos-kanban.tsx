@@ -2,7 +2,9 @@
 
 import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { MapPin } from "lucide-react";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
 import { useToast } from "@/components/ui/toast";
@@ -53,6 +55,25 @@ export function PedidosKanban({
   embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
 }) {
+  const router = useRouter();
+  useEffect(() => {
+    const supabase = createClient();
+    // Busca a venda completa após o commit, mantendo o mês e o filtro da tela.
+    const canal = supabase.channel("pedidos-do-site")
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "pedidos", filter: "origem=eq.site",
+      }, () => router.refresh())
+      .subscribe();
+    const aoVoltar = () => {
+      if (!document.hidden) router.refresh();
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      document.removeEventListener("visibilitychange", aoVoltar);
+      void supabase.removeChannel(canal);
+    };
+  }, [router]);
+
   // A cópia local existe pra mover o cartão na hora, sem esperar o servidor.
   // Mas ela não pode ignorar dados novos: quando uma Server Action revalida a
   // rota (pedido criado, editado, excluído), o servidor manda outra lista em
@@ -197,7 +218,7 @@ export function PedidosKanban({
                         </p>
                         {pedido.origem !== "manual" && (
                           <Badge tone={ORIGEM_TONE[pedido.origem]} className="shrink-0">
-                            {ORIGEM_LABEL[pedido.origem]}
+                            {ORIGEM_LABEL[pedido.origem]}{pedido.origem === "site" && ` #${pedido.id.slice(0, 8)}`}
                           </Badge>
                         )}
       </div>

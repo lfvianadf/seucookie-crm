@@ -15,6 +15,7 @@ type CookieOpcao = { id: string; nome: string };
 
 type ProdutoExistente = {
   id: string;
+  codigo_natal: string | null;
   nome: string;
   numero_receita: number | null;
   preco: number;
@@ -83,6 +84,7 @@ export function ProdutoModal({
   }
 
   const ehBox = tipoProduto === "box";
+  const sobDemanda = Boolean(produtoExistente?.codigo_natal);
 
   return (
     <>
@@ -150,8 +152,8 @@ export function ProdutoModal({
                 value={tipoProduto}
                 onChange={(e) => setTipoProduto(e.target.value as TipoProduto)}
               >
-                <option value="cookie">Cookie</option>
-                <option value="box">Box (caixa sortida)</option>
+                <option value="cookie" disabled={sobDemanda && ehBox}>Cookie</option>
+                <option value="box" disabled={sobDemanda && !ehBox}>Box (caixa sortida)</option>
               </Select>
             </div>
 
@@ -200,6 +202,7 @@ export function ProdutoModal({
                 <Label htmlFor="qtd_cookies_box">Cookies por caixa</Label>
                 <Input
                   id="qtd_cookies_box"
+                  readOnly={sobDemanda}
                   name="qtd_cookies_box"
                   type="number"
                   min={1}
@@ -216,6 +219,7 @@ export function ProdutoModal({
                 <Label htmlFor="acrescimo_box">Acréscimo em box (R$)</Label>
                 <Input
                   id="acrescimo_box"
+                  readOnly={sobDemanda}
                   name="acrescimo_box"
                   type="number"
                   step="0.01"
@@ -238,7 +242,7 @@ export function ProdutoModal({
                   defaultValue={produtoExistente?.capitulo ?? ""}
                 />
               </div>
-              {!ehBox && (
+              {!ehBox && !sobDemanda && (
                 <div>
                   <Label htmlFor="qtd_estoque">Estoque (cookies)</Label>
                   <Input
@@ -252,7 +256,7 @@ export function ProdutoModal({
               )}
             </div>
 
-            {ehBox && (
+            {ehBox && !sobDemanda && (
               <div>
                 <Label>Cookies que podem ir dentro dessa box</Label>
                 <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border-strong p-2">
@@ -319,12 +323,14 @@ export function ProdutoModal({
                     name="disponivel"
                     defaultChecked={produtoExistente?.disponivel ?? true}
                     className="h-4 w-4 accent-rosa"
-                    disabled={ehBox}
+                    disabled={ehBox && !sobDemanda}
                   />
                   Disponível no site
                 </label>
                 <p className="mt-1 text-xs text-neutro-500">
-                  {ehBox
+                  {sobDemanda
+                    ? "O cardápio de Natal é feito sob demanda e não desconta o estoque de pronta entrega."
+                    : ehBox
                     ? "Pra box, isso é automático: fica disponível enquanto algum dos cookies selecionados tiver estoque."
                     : "Fica indisponível sozinho quando o estoque chega a 0 (cada pedido desconta a quantidade vendida)."}
                 </p>

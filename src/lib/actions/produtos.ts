@@ -186,7 +186,7 @@ export async function atualizarProduto(id: string, formData: FormData) {
   await validarCookiesBox(supabase, formData);
   const foto_url = await uploadFoto(supabase, formData.get("foto"));
 
-  const { error } = await supabase
+  const { data: produto, error } = await supabase
     .from("produtos")
     .update({
       nome,
@@ -209,11 +209,14 @@ export async function atualizarProduto(id: string, formData: FormData) {
       numero_receita: numeroReceitaRaw ? Number(numeroReceitaRaw) : null,
       ...(foto_url ? { foto_url } : {}),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("codigo_natal")
+    .single();
 
   if (error) throw error;
 
-  await sincronizarBoxItens(supabase, id, tipoProduto, canal, formData);
+  // As opções da caixa natalina são fixas e não dependem do estoque de pronta entrega.
+  if (!produto.codigo_natal) await sincronizarBoxItens(supabase, id, tipoProduto, canal, formData);
 
   revalidatePath("/produtos");
 }
