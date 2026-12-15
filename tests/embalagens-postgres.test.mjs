@@ -16,7 +16,7 @@ test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômi
     const dir = "supabase/migrations/";
     const migration = "20261121184233_embalagens_pedido.sql";
     for (const file of [
-      "2026-07-13_qtd_estoque_produtos", "2026-07-13_estoque_pedido_itens_update_delete",
+      "2026-07-13_qtd_estoque_produtos", "2026-07-13_estoque_pedido_itens_update_delete", "2026-07-13_buscar_cliente_por_telefone",
       "2026-07-14_tipo_produto_box", "2026-07-14_pedido_item_composicao",
       "2026-08-04_preco_variavel_box", "2026-08-03_categoria_insumo", "2026-08-04_lotes_fifo", "2026-08-04_lotes_fifo_funcoes",
       "2026-08-05_corrige_unidade_custo_medio", "2026-08-06_perdas", "2026-08-10_editar_lote",
@@ -39,6 +39,8 @@ test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômi
     const antigo = await scalar("select criar_pedido_crm($1,$2,null,'varejo',null,'manual',null)", [cliente, itens]);
     const estoque = (id) => scalar("select estoque_atual::float8 from insumos where id=$1", [id]);
     await db.exec(await readFile(dir + migration, "utf8"));
+    await db.exec(await readFile(dir + "20261215165030_checkout_site.sql", "utf8"));
+    await db.exec(await readFile(dir + "20261215174755_estorno_cookies_cancelamento.sql", "utf8"));
     assert.equal(await estoque(box), 3);
     await db.query("delete from receita_insumos where receita_id=$1", [receita]);
     assert.equal(await scalar("select custo_unitario::float8 from pedido_custos_receita where pedido_id=$1", [antigo]), 2);
@@ -67,17 +69,37 @@ test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômi
     await ajustar(tipos(2, 1));
     assert.equal(await custo(), 3);
     const status = (s) => db.query("update pedidos set status=$2 where id=$1", [pedido,s]);
+    const cookies = () => scalar("select qtd_estoque from produtos where id=$1", [produto]);
+    assert.equal(await cookies(), 22);
     await status("cancelado"); await status("cancelado");
+    assert.equal(await cookies(), 26);
     assert.equal(await estoque(bag), 6);
     await assert.rejects(ajustar([]), /cancelado/);
+    const concorrente = await criar(tipos(5, 1));
+    await assert.rejects(status("novo"), /Estoque insuficiente/);
+    assert.equal(await cookies(), 22);
+    assert.equal(await estoque(bag), 1);
+    await db.query("delete from pedidos where id=$1", [concorrente]);
     await status("novo");
+    assert.equal(await cookies(), 22);
     assert.equal(await estoque(bag), 4);
     assert.equal(await custo(), 6);
     await db.query("delete from pedidos where id=$1", [pedido]);
+    assert.equal(await cookies(), 26);
     assert.equal(await estoque(bag), 6);
     assert.equal(await estoque(box), 3);
     assert.equal(await scalar("select has_table_privilege('anon','pedido_embalagens','select')"), false);
     assert.equal(await scalar("select has_table_privilege('authenticated','pedido_embalagens','insert')"), false);
+
+    const consignado = await scalar("select criar_pedido_crm($1,$2,null,'encomenda',null,'manual',null)", [cliente, itens]);
+    const acertar = () => db.query("insert into encomenda_acertos(pedido_id,valor_recebido) values($1,40)", [consignado]);
+    const cancelar = () => db.query("update pedidos set status='cancelado' where id=$1", [consignado]);
+    await cancelar();
+    await assert.rejects(acertar(), /Reabra a encomenda/);
+    await db.query("update pedidos set status='entregue' where id=$1", [consignado]);
+    await acertar();
+    await assert.rejects(cancelar(), /Desfaça o acerto/);
+    assert.equal(await cookies(), 22);
 
     await db.exec(await readFile(dir + "20261121184730_inventario_insumos.sql", "utf8"));
     const inventario = (fisica, anterior, motivo = "Contagem física") => db.query(

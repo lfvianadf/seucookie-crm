@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatarTelefone, linkWhatsApp } from "../src/lib/telefone.ts";
+import { mensagemPedidoWhatsApp } from "../src/lib/formatacao.ts";
+
+test("mensagem de pedido leva itens, sabores e preços e só pede pagamento na chegada", () => {
+  const pedido = {
+    id: "1a2b3c4d-0000-4000-8000-000000000000", origem: "site", status: "novo", valor_total: 61.7,
+    pedido_itens: [
+      { quantidade: 2, preco_unitario: 10.9, produtos: { nome: "Nutella" }, pedido_item_composicao: [] },
+      { quantidade: 1, preco_unitario: 39.9, produtos: { nome: "Caixa natalina" }, pedido_item_composicao: [
+        { quantidade: 4, produtos: { nome: "Kinder" } }, { quantidade: 2, produtos: { nome: "Red Galak" } },
+      ] },
+    ],
+  };
+  const texto = mensagemPedidoWhatsApp(pedido, "Ana Silva").replaceAll("\u00a0", " ");
+  assert.match(texto, /Oi, Ana!.*pedido #1a2b3c4d/);
+  assert.ok(texto.includes("• 2x Nutella — R$ 21,80"));
+  assert.ok(texto.includes("• 1x Caixa natalina — R$ 39,90\n   _4x Kinder, 2x Red Galak_"));
+  assert.ok(texto.includes("*Total* R$ 61,70"));
+  assert.ok(texto.includes("pagamento"));
+  const cancelado = mensagemPedidoWhatsApp({ ...pedido, status: "cancelado" }, "Ana Silva");
+  assert.ok(cancelado.includes("Caixa natalina") && !cancelado.includes("pagamento"));
+});
 
 test("WhatsApp preserva o número e o texto com o código do pedido", () => {
   const mensagem = "Oi, João! Aqui é do Seu Cookie. Pedido #1a2b3c4d & retirada?";

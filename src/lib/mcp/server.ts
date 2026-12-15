@@ -194,7 +194,7 @@ export function createMcpServer() {
     itens: z.array(itemPedido).min(1).max(100),
     embalagens: z.array(z.object({ insumo_id: id, quantidade }).strict()).max(100).optional(),
   }).strict(), false, criarPedidoManual);
-  tool("atualizar_status_pedido", "Atualiza etapa do pedido/encomenda. Cancelar devolve as embalagens aos lotes. Reabrir volta a consumir as embalagens.", z.object({ id, status }).strict(), false, async (args) => atualizarStatusPedido(args.id, args.status));
+  tool("atualizar_status_pedido", "Cancelar devolve cookies avulsos, sabores das caixas e embalagens. Reabrir exige estoque e volta a consumi-lo. Itens de Natal são sob demanda. Desfaça o acerto antes de cancelar uma encomenda.", z.object({ id, status }).strict(), false, async (args) => atualizarStatusPedido(args.id, args.status));
   tool("alterar_disponibilidade_produto", "Habilita ou desabilita produto no cardápio. Produtos exclusivos de encomenda permanecem ocultos no site.", z.object({ id, disponivel: z.boolean() }).strict(), false, async (args) => alternarDisponibilidade(args.id, args.disponivel));
   tool("duplicar_receita", "Duplica uma receita com todos os ingredientes para criar uma variação.", z.object({ id }).strict(), false, async (args) => duplicarReceita(args.id));
 

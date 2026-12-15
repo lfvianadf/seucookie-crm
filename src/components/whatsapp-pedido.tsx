@@ -1,11 +1,8 @@
 import { MessageCircle } from "lucide-react";
 import { linkWhatsApp } from "@/lib/telefone";
-import type { PedidoOrigem, PedidoStatus } from "@/lib/types/database";
+import { mensagemPedidoWhatsApp, type PedidoParaWhatsApp } from "@/lib/formatacao";
 
-type Pedido = {
-  id: string;
-  origem: PedidoOrigem;
-  status: PedidoStatus;
+type Pedido = PedidoParaWhatsApp & {
   clientes: { nome: string; telefone: string } | null;
 };
 
@@ -13,13 +10,8 @@ export function WhatsAppPedido({ pedido }: { pedido: Pedido }) {
   const cliente = pedido.clientes;
   if (!cliente?.telefone) return null;
 
-  const nome = cliente.nome.trim().split(/\s+/)[0];
-  const saudacao = nome ? `Oi, ${nome}!` : "Oi!";
   const referencia = pedido.origem === "site" ? ` #${pedido.id.slice(0, 8)}` : "";
-  const assunto = pedido.origem === "site" && pedido.status === "novo"
-    ? `Recebemos seu pedido${referencia} pelo site. Vamos combinar o pagamento e a entrega ou retirada?`
-    : `Podemos falar sobre seu pedido${referencia}?`;
-  const link = linkWhatsApp(cliente.telefone, `${saudacao} Aqui é do Seu Cookie. ${assunto}`);
+  const link = linkWhatsApp(cliente.telefone, mensagemPedidoWhatsApp(pedido, cliente.nome));
   if (!link) return null;
 
   return (

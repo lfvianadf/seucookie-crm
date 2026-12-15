@@ -137,7 +137,7 @@ export function EncomendasLista({
         if (anterior) setEncomendas((prev) => prev.map((p) =>
           p.id === id && p.status === status ? { ...p, status: anterior } : p));
         toast(anterior === "cancelado"
-          ? "Não foi possível reabrir. Confira o estoque das embalagens."
+          ? "Não foi possível reabrir. Confira o estoque de cookies e embalagens."
           : "Não foi possível alterar o status.", "error");
       }
     });

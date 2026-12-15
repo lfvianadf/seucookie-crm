@@ -98,6 +98,7 @@ export async function atualizarStatusPedido(id: string, status: PedidoStatus) {
     .single();
   if (error) throw error;
   revalidatePath(data?.tipo_venda === "encomenda" ? "/encomendas" : "/pedidos");
+  revalidatePath("/produtos");
   revalidatePath("/");
   revalidatePath("/financeiro");
   revalidatePath("/insumos", "layout");

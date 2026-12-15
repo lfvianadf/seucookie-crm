@@ -18,7 +18,7 @@ import {
 import { ORIGEM_LABEL, ORIGEM_TONE } from "@/lib/pedido-origem";
 import { Badge } from "@/components/ui/badge";
 import type { PedidoOrigem, PedidoStatus, TipoProduto } from "@/lib/types/database";
-import { formatarMoeda } from "@/lib/formatacao";
+import { formatarItemPedido, formatarMoeda } from "@/lib/formatacao";
 
 type Item = {
   id: string;
@@ -105,12 +105,14 @@ export function PedidosKanban({
     startTransition(async () => {
       try {
         await atualizarStatusPedido(id, status);
-        toast(`Pedido movido para "${STATUS_LABEL[status]}"`);
+        toast(status === "cancelado"
+          ? "Pedido cancelado. Estoque atualizado."
+          : `Pedido movido para "${STATUS_LABEL[status]}"`);
       } catch {
         if (anterior) setPedidos((prev) => prev.map((p) =>
           p.id === id && p.status === status ? { ...p, status: anterior } : p));
         toast(anterior === "cancelado"
-          ? "Não foi possível reabrir. Confira o estoque das embalagens."
+          ? "Não foi possível reabrir. Confira o estoque de cookies e embalagens."
           : "Não foi possível alterar o status.", "error");
       }
     });
@@ -187,16 +189,7 @@ export function PedidosKanban({
 
             <div className="flex min-h-28 flex-1 flex-col gap-2 px-2 pb-2">
               {itens.map((pedido) => {
-                const resumoItens = pedido.pedido_itens
-                  .map((item) => {
-                    const base = `${item.quantidade}x ${item.produtos?.nome ?? "—"}`;
-                    if (!item.pedido_item_composicao.length) return base;
-                    const composicao = item.pedido_item_composicao
-                      .map((c) => `${c.quantidade}x ${c.produtos?.nome ?? "—"}`)
-                      .join(", ");
-                    return `${base} (${composicao})`;
-                  })
-                  .join(", ");
+                const resumoItens = pedido.pedido_itens.map(formatarItemPedido).join(", ");
 
                 return (
                   <div

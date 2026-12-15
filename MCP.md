@@ -26,7 +26,9 @@ O servidor oferece 50 ferramentas e reutiliza as ações e os cálculos das tela
 
 Ingredientes e estoque de insumos usam **g/ml/un**. Compras usam **kg/L/un**, com o **valor total pago em reais**. Produção informa número de cookies, não número de receitas. Datas exigem ISO 8601 com fuso. Fotos aceitam JPEG, PNG, WebP ou GIF em base64 puro, até **2 MB**; o conteúdo e o tamanho são validados e não há download de URLs externas.
 
-As ferramentas resolvem cadastros por UUID; consulte nomes antes de gravar. Edições parciais preservam campos omitidos; receitas, itens de pedidos e resultados-chave exigem a lista completa. A edição de pedidos preserva composições de boxes existentes, seguindo a interface. Em `cadastrar_pedido`, o campo opcional `embalagens` recebe tipos distintos com `insumo_id` e `quantidade` em unidades. Cancelar devolve as embalagens aos lotes; reabrir consome novamente pelo FIFO. O estoque de cookies segue a regra de movimentação dos itens. Desfaça o acerto antes de excluir uma encomenda acertada. As exclusões continuam sujeitas aos vínculos e validações do banco.
+As ferramentas resolvem cadastros por UUID. Consulte nomes antes de gravar. Edições parciais preservam campos omitidos. Receitas, itens de pedidos e resultados-chave exigem a lista completa. A edição de pedidos preserva composições de boxes existentes, seguindo a interface. Em `cadastrar_pedido`, o campo opcional `embalagens` recebe tipos distintos com `insumo_id` e `quantidade` em unidades.
+
+Cancelar devolve os cookies avulsos e os sabores das caixas ao estoque e as embalagens aos lotes. Itens natalinos continuam sob demanda. Editar ou excluir um pedido cancelado não movimenta o estoque. Reabrir exige saldo para todos os itens atuais e volta a consumir as embalagens pelo FIFO. Desfaça o acerto antes de cancelar ou excluir uma encomenda acertada. As exclusões continuam sujeitas aos vínculos e validações do banco.
 
 A aba **Entregas** ainda não possui operações implementadas na interface; o MCP permite apenas consultar sua tabela. Rotinas agendadas ficam a cargo do usuário/cliente MCP.
 

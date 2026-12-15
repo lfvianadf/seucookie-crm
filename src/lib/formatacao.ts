@@ -1,3 +1,5 @@
+import type { PedidoOrigem, PedidoStatus } from "@/lib/types/database";
+
 const MOEDA_BR = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -6,4 +8,53 @@ const MOEDA_BR = new Intl.NumberFormat("pt-BR", {
 
 export function formatarMoeda(valor: number | string) {
   return MOEDA_BR.format(Number(valor));
+}
+
+type ProdutoPedido = { quantidade: number; produtos: { nome: string } | null };
+type ItemPedido = ProdutoPedido & {
+  preco_unitario: number;
+  pedido_item_composicao: ProdutoPedido[];
+};
+
+function descrever(produto: ProdutoPedido) {
+  return `${produto.quantidade}x ${produto.produtos?.nome ?? "—"}`;
+}
+
+export function formatarItemPedido(item: ItemPedido) {
+  const sabores = item.pedido_item_composicao.map(descrever).join(", ");
+  return sabores ? `${descrever(item)} (${sabores})` : descrever(item);
+}
+
+function linhaWhatsApp(item: ItemPedido) {
+  const subtotal = formatarMoeda(item.quantidade * item.preco_unitario);
+  const sabores = item.pedido_item_composicao.map(descrever).join(", ");
+  const linha = `• ${descrever(item)} — ${subtotal}`;
+  return sabores ? `${linha}\n   _${sabores}_` : linha;
+}
+
+export type PedidoParaWhatsApp = {
+  id: string;
+  origem: PedidoOrigem;
+  status: PedidoStatus;
+  valor_total: number;
+  pedido_itens: ItemPedido[];
+};
+
+export function mensagemPedidoWhatsApp(pedido: PedidoParaWhatsApp, nome: string) {
+  const primeiroNome = nome.trim().split(/\s+/)[0];
+  const oi = primeiroNome ? `Oi, ${primeiroNome}!` : "Oi!";
+  const codigo = pedido.origem === "site" ? ` #${pedido.id.slice(0, 8)}` : "";
+  const recebido = pedido.origem === "site" && pedido.status === "novo";
+  const assunto = recebido
+    ? `Recebemos seu pedido${codigo} pelo site.`
+    : `Podemos falar sobre seu pedido${codigo}?`;
+
+  return [
+    `${oi} Aqui é do Seu Cookie. ${assunto}`,
+    "",
+    ...pedido.pedido_itens.map(linhaWhatsApp),
+    "",
+    `*Total* ${formatarMoeda(pedido.valor_total)}`,
+    ...(recebido ? ["", "Vamos combinar o pagamento e a entrega ou retirada?"] : []),
+  ].join("\n");
 }

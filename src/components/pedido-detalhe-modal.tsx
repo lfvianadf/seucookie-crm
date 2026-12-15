@@ -175,7 +175,9 @@ export function PedidoDetalheModal({
           observacoes: observacoesEdicao.trim() || null,
           valor_total: novoValorTotal,
         });
-        toast("Pedido atualizado, estoque ajustado");
+        toast(pedido.status === "cancelado"
+          ? "Itens atualizados. O estoque só muda ao reabrir o pedido."
+          : "Pedido atualizado, estoque ajustado");
         setModoEdicao(false);
       } catch {
         setErro("Não foi possível salvar. Tente novamente.");
