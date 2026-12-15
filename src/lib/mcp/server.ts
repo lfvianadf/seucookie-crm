@@ -6,7 +6,7 @@ import { criarInsumo, atualizarInsumo, registrarEntradaInsumo, editarLoteInsumo,
 import { criarReceita, atualizarReceita, duplicarReceita, excluirReceita } from "@/lib/actions/receitas";
 import { registrarProducao, atualizarProducao, excluirProducao } from "@/lib/actions/producao";
 import { criarPedidoManual, atualizarStatusPedido, atualizarPedido, excluirPedido } from "@/lib/actions/pedidos";
-import { normalizarTelefone, telefoneValido } from "@/lib/telefone";
+import { linkWhatsApp, normalizarTelefone, telefoneValido } from "@/lib/telefone";
 
 import sharp from "sharp";
 import { criarCliente, atualizarCliente, excluirCliente } from "@/lib/actions/clientes";
@@ -20,7 +20,7 @@ import { carregarFinanceiro } from "@/lib/financeiro";
 import { competenciaDe, periodoDoMes } from "@/lib/competencia";
 import { progressoDoResultado } from "@/lib/okr-metrica";
 import { calcularCustoReceita } from "@/lib/receita-custo";
-import { calcularFidelidade, mensagemFidelidade, linkWhatsApp } from "@/lib/fidelidade";
+import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
 import { cartaoFidelidadeSvg } from "@/lib/cartao-svg";
 import { arquivoParaFile } from "./arquivos";
 import { ESTOQUE_BAIXO } from "@/lib/estoque";

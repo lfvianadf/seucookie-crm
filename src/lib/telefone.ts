@@ -11,7 +11,7 @@
 
 /** Formata enquanto digita: (84) 99999-8888 ou (84) 9999-8888. */
 export function formatarTelefone(valor: string) {
-  const d = valor.replace(/\D/g, "").slice(0, 11);
+  const d = telefoneNacional(valor).slice(0, 11);
 
   if (d.length <= 2) return d;
   if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
@@ -24,6 +24,17 @@ export function formatarTelefone(valor: string) {
 /** Só dígitos — é assim que o telefone é gravado e comparado. */
 export function normalizarTelefone(valor: string) {
   return valor.replace(/\D/g, "");
+}
+
+// Só remove o DDI quando ainda restam DDD e número. O próprio DDD pode ser 55.
+function telefoneNacional(valor: string) {
+  return normalizarTelefone(valor).replace(/^55(?=\d{10,11}$)/, "");
+}
+
+export function linkWhatsApp(telefone: string, mensagem: string) {
+  const numero = telefoneNacional(telefone);
+  if (!/^[1-9]\d{9,10}$/.test(numero)) return null;
+  return `https://wa.me/55${numero}?text=${encodeURIComponent(mensagem)}`;
 }
 
 /**

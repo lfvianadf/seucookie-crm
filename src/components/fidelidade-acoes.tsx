@@ -5,11 +5,8 @@ import { Send, Gift, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { registrarResgate } from "@/lib/actions/fidelidade";
-import {
-  calcularFidelidade,
-  mensagemFidelidade,
-  linkWhatsApp,
-} from "@/lib/fidelidade";
+import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
+import { linkWhatsApp } from "@/lib/telefone";
 import { cartaoFidelidadeSvg } from "@/lib/cartao-svg";
 
 export function FidelidadeAcoes({
@@ -98,7 +95,12 @@ export function FidelidadeAcoes({
       link.click();
       URL.revokeObjectURL(url);
 
-      window.open(linkWhatsApp(telefone, mensagem), "_blank", "noopener");
+      const conversa = linkWhatsApp(telefone, mensagem);
+      if (!conversa) {
+        toast("Cartão baixado. Confira o telefone com DDD no cadastro do cliente.", "error");
+        return;
+      }
+      window.open(conversa, "_blank", "noopener,noreferrer");
       toast("Cartão baixado — anexe na conversa que abriu");
     } catch (e) {
       // cancelar a folha de compartilhamento cai aqui; não é erro pra avisar

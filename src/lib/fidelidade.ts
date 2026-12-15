@@ -55,10 +55,3 @@ export function mensagemFidelidade(nome: string, f: Fidelidade) {
 
   return `Oi, ${primeiroNome}! Obrigado por mais uma compra, ficamos muito felizes de ter você com a gente. 🍪 Você chegou mais perto: já são ${f.carimbos} de ${META_FIDELIDADE} cookies no cartão, faltam ${f.faltam} pra ganhar 1 de cortesia!`;
 }
-
-/** wa.me exige só dígitos, com DDI. Assume Brasil quando não vier. */
-export function linkWhatsApp(telefone: string, mensagem: string) {
-  const digitos = telefone.replace(/\D/g, "");
-  const comDdi = digitos.startsWith("55") ? digitos : `55${digitos}`;
-  return `https://wa.me/${comDdi}?text=${encodeURIComponent(mensagem)}`;
-}

@@ -9,6 +9,7 @@ import { MapPin } from "lucide-react";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
 import { useToast } from "@/components/ui/toast";
 import { PedidoDetalheModal } from "@/components/pedido-detalhe-modal";
+import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import {
   STATUS_ORDEM,
   STATUS_LABEL,
@@ -212,7 +213,7 @@ export function PedidosKanban({
                     }`}
                   >
                     <div className="mb-1 flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
                         <p className="truncate text-sm font-medium text-berinjela">
                           {pedido.clientes?.nome ?? "—"}
                         </p>
@@ -221,7 +222,7 @@ export function PedidosKanban({
                             {ORIGEM_LABEL[pedido.origem]}{pedido.origem === "site" && ` #${pedido.id.slice(0, 8)}`}
                           </Badge>
                         )}
-      </div>
+                      </div>
                       <span className="shrink-0 text-xs font-semibold text-berinjela">
                         {formatarMoeda(pedido.valor_total)}
                       </span>
@@ -235,6 +236,7 @@ export function PedidosKanban({
                         <span className="truncate">{pedido.clientes.endereco}</span>
                       </p>
                     )}
+                    {status !== "entregue" && status !== "cancelado" && <WhatsAppPedido pedido={pedido} />}
                   </div>
                 );
               })}

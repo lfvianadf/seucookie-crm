@@ -5,6 +5,7 @@ import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
 import { useState, useTransition } from "react";
 import { Phone, MapPin, Pencil, X, AlertCircle } from "lucide-react";
 import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
+import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -259,6 +260,7 @@ export function PedidoDetalheModal({
                 {pedido.clientes.endereco}
               </p>
             )}
+            <WhatsAppPedido pedido={pedido} />
           </div>
 
           <div>
