@@ -7,6 +7,7 @@ import { Label, Input, Textarea, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { registrarAcerto, type SobraAcerto } from "@/lib/actions/encomendas";
+import { formatarMoeda } from "@/lib/formatacao";
 import type { EncomendaDestinoSobra } from "@/lib/types/database";
 
 type ItemEncomenda = {
@@ -41,7 +42,7 @@ export function AcertoModal({
 
   const valorSugerido = itens.reduce((soma, item) => {
     const sobra = Number(sobras[item.produto_id] ?? 0) || 0;
-    const vendido = Math.max(item.quantidade - sobra, 0);
+    const vendido = Math.max(item.quantidade - Math.max(0, sobra), 0);
     return soma + vendido * item.preco_unitario;
   }, 0);
 
@@ -71,14 +72,13 @@ export function AcertoModal({
       };
     });
 
-    const invalido = payload.find((p) => p.qtdSobra > p.qtdEntregue);
-    if (invalido) {
-      setErro("A sobra não pode ser maior do que o que foi entregue.");
+    if (payload.some(p => !Number.isInteger(p.qtdSobra) || p.qtdSobra < 0 || p.qtdSobra > p.qtdEntregue)) {
+      setErro("Informe uma sobra inteira entre zero e a quantidade entregue.");
       return;
     }
 
     const valor = Number(valorExibido);
-    if (Number.isNaN(valor) || valor < 0) {
+    if (!valorExibido.trim() || !Number.isFinite(valor) || valor < 0) {
       setErro("Valor recebido inválido.");
       return;
     }
@@ -109,9 +109,9 @@ export function AcertoModal({
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!isPending) setOpen(false); }}
         title={`Acerto — ${clienteNome}`}
-        description="Quanto sobrou de cada sabor, e quanto você recebeu de fato."
+        description="Informe as sobras por sabor e confira o valor recebido."
         maxWidth="max-w-lg"
       >
         <FieldGroup className="mb-6">
@@ -122,20 +122,20 @@ export function AcertoModal({
               return (
                 <div
                   key={item.produto_id}
-                  className="rounded-lg border border-border-strong p-3"
+                  className="rounded-2xl border border-border p-3.5"
                 >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium text-berinjela">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                    <p className="text-sm font-bold wrap-anywhere text-berinjela">
                       {item.produtos?.nome ?? "—"}
                     </p>
                     <p className="text-xs text-neutro-500">
-                      {item.quantidade} entregues
+                      {item.quantidade} {item.quantidade === 1 ? "entregue" : "entregues"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-0 flex-1 basis-24">
                       <Label htmlFor={`sobra-${item.produto_id}`}>
-                        Sobrou
+                        Sobras<span className="sr-only"> de {item.produtos?.nome}</span>
                       </Label>
                       <Input
                         id={`sobra-${item.produto_id}`}
@@ -151,28 +151,30 @@ export function AcertoModal({
                       />
                     </div>
                     {sobra > 0 && (
-                      <div className="flex shrink-0 gap-1 self-end pb-0.5">
+                      <div role="group" aria-label="Destino das sobras" className="flex flex-wrap gap-1">
                         <button
                           type="button"
+                          aria-pressed={destino === "estoque"}
                           onClick={() => alterarDestino(item.produto_id, "estoque")}
-                          className={`min-h-9 cursor-pointer rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                          className={`min-h-11 cursor-pointer rounded-xl border px-3 text-[13px] font-medium transition-colors duration-150 ${
                             destino === "estoque"
                               ? "border-salvia bg-salvia-bg text-salvia-text"
                               : "border-border-strong text-neutro-500 hover:bg-berinjela-50"
                           }`}
                         >
-                          Voltou pro estoque
+                          Voltar ao estoque
                         </button>
                         <button
                           type="button"
+                          aria-pressed={destino === "perda"}
                           onClick={() => alterarDestino(item.produto_id, "perda")}
-                          className={`min-h-9 cursor-pointer rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                          className={`min-h-11 cursor-pointer rounded-xl border px-3 text-[13px] font-medium transition-colors duration-150 ${
                             destino === "perda"
                               ? "border-erro bg-erro-bg text-erro-text"
                               : "border-border-strong text-neutro-500 hover:bg-berinjela-50"
                           }`}
                         >
-                          Estragou
+                          Perda
                         </button>
                       </div>
                     )}
@@ -193,9 +195,13 @@ export function AcertoModal({
               value={valorExibido}
               onChange={(e) => setValorRecebido(e.target.value)}
             />
-            <p className="mt-1 text-xs text-neutro-500">
-              Sugerido pelo vendido: R$ {valorSugerido.toFixed(2)}. Ajuste se
-              a igreja arredondou ou negociou.
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-neutro-500" role="status">
+              Pelos itens vendidos, {formatarMoeda(valorSugerido)}
+              {valorRecebido !== null && valorRecebido !== valorSugerido.toFixed(2) && (
+                <button type="button" className="min-h-9 font-semibold text-rosa hover:underline" onClick={() => setValorRecebido(null)}>
+                  Usar valor sugerido
+                </button>
+              )}
             </p>
           </div>
 
@@ -211,13 +217,13 @@ export function AcertoModal({
         </FieldGroup>
 
         {erro && (
-          <div className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
+          <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
             <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             {erro}
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-border pt-5">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
           <Button
             type="button"
             variant="ghost"

@@ -12,6 +12,12 @@ export function instanteProducao(valor: string) {
   return new Date(ms < Date.UTC(2026, 11, 27) && ms % dia === 0 ? ms + inicioLocal : ms);
 }
 
+// O formulário antigo gravava a data escolhida exatamente à meia-noite UTC.
+export function diaDoFormulario(iso: string) {
+  const data = new Date(iso);
+  return +data % dia === 0 ? data.toISOString().slice(0, 10) : dataLocal(data);
+}
+
 export function mesDe(data: Date | string) {
   if (typeof data === "string" && data.length === 10) return data.slice(0, 7);
   return dataLocal(new Date(data)).slice(0, 7);

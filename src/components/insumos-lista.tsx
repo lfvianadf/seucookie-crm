@@ -1,17 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Bean, Boxes, Candy, ChevronDown, Droplets, Milk, Package, Pencil, Plus, Wallet, Wheat } from "lucide-react";
-import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+import { LinkFicha } from "./link-ficha";
+import { Bean, Boxes, Candy, ChevronDown, Droplets, Milk, Package, Plus, Wallet, Wheat } from "lucide-react";
 import { EntradaInsumoModal } from "@/components/entrada-insumo-modal";
-import { InsumoModal } from "@/components/insumo-modal";
 import { Badge } from "@/components/ui/badge";
 import { Busca } from "@/components/ui/busca";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/ui/icon-button";
-import { excluirInsumo } from "@/lib/actions/insumos";
 import { agruparPorCategoria, CATEGORIA_LABEL } from "@/lib/categoria-insumo";
 import { formatarMoeda, textoParaBusca } from "@/lib/formatacao";
 import type { Database } from "@/lib/types/database";
@@ -59,9 +55,9 @@ export function InsumosLista({ insumos }: { insumos: Insumo[] }) {
           return (
             <details key={categoria} open={esgotados > 0 || !!termo}
               className="group overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
-              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-2.5 px-3 py-2 transition-colors hover:bg-berinjela-50/60 sm:px-5 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-2.5 px-3 py-3 transition-colors hover:bg-berinjela-50/60 sm:px-5 [&::-webkit-details-marker]:hidden">
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-rosa/10 text-rosa"><Icone className="size-[18px]" /></span>
-                <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
+                <span className="min-w-0 flex-1 text-base font-bold tracking-[-0.025em] wrap-anywhere">
                   {label} <span className="ml-1 text-xs font-normal text-neutro-500">{itens.length}</span>
                 </span>
                 {esgotados > 0 && !zerados && <Badge tone="erro">{esgotados} sem estoque</Badge>}
@@ -69,27 +65,21 @@ export function InsumosLista({ insumos }: { insumos: Insumo[] }) {
               </summary>
               <ul className="divide-y divide-border border-t border-border">
                 {itens.map(i => (
-                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-2.5 transition-colors hover:bg-berinjela-50/40 sm:px-5">
-                    <Link href={`/insumos/${i.id}`} className="grid min-h-11 min-w-0 flex-1 basis-60 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5 text-sm hover:underline hover:underline-offset-4 lg:grid-cols-[1fr_7rem_10rem]">
-                      <span className="font-medium wrap-anywhere">{i.nome}</span>
-                      <span className={`text-right font-semibold ${i.estoque_atual <= 0 ? "text-erro-text" : ""}`}>
+                  <li key={i.id} className="flex items-center justify-between gap-x-3 px-3 py-2.5 transition-colors hover:bg-berinjela-50/40 sm:px-5">
+                    <LinkFicha tipo="insumo" id={i.id} className="grid min-h-11 min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 text-sm hover:underline hover:underline-offset-4 min-[420px]:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_7rem_10rem]">
+                      <span className="text-[15px] font-semibold tracking-[-0.02em] wrap-anywhere">{i.nome}</span>
+                      <span className={`min-[420px]:text-right font-semibold ${i.estoque_atual <= 0 ? "text-erro-text" : ""}`}>
                         <span className="sr-only">Estoque </span>{Number(i.estoque_atual).toLocaleString("pt-BR")} {i.unidade_base}
                       </span>
-                      <span className="col-span-2 text-xs text-neutro-500 lg:col-span-1 lg:text-right">
+                      <span className="text-[13px] text-neutro-500 min-[420px]:col-span-2 md:col-span-1 md:text-right">
                         {formatarMoeda(i.custo_medio_por_unidade)} / {UNIDADE_GRANDE[i.unidade_base]} em média
                       </span>
-                    </Link>
-                    <div className="ml-auto flex items-center justify-end gap-1 max-sm:mt-1 max-sm:w-full max-sm:[&>span:first-child]:mr-auto">
-                      <EntradaInsumoModal insumo={i} trigger={
-                        <Button size="sm" variant="secondary" aria-label={`Registrar entrada de ${i.nome}`}>
-                          <Plus className="size-4" />Entrada
-                        </Button>
-                      } />
-                      <InsumoModal insumoExistente={i} trigger={
-                        <IconButton aria-label={`Editar ${i.nome}`} title="Editar"><Pencil className="size-4" /></IconButton>
-                      } />
-                      <ConfirmDeleteButton itemName={i.nome} onConfirm={excluirInsumo.bind(null, i.id)} />
-                    </div>
+                    </LinkFicha>
+                    <EntradaInsumoModal insumo={i} trigger={
+                      <Button size="sm" variant="secondary" aria-label={`Registrar entrada de ${i.nome}`}>
+                        <Plus className="size-4" /><span className="max-[420px]:hidden">Entrada</span>
+                      </Button>
+                    } />
                   </li>
                 ))}
               </ul>
@@ -104,7 +94,7 @@ export function InsumosLista({ insumos }: { insumos: Insumo[] }) {
         <details className="mt-5 text-sm text-neutro-700">
           <summary className="cursor-pointer py-3 font-medium">Arquivados ({arquivados.length})</summary>
           <ul>{arquivados.map(i => <li key={i.id}>
-            <Link className="inline-block min-h-11 py-3 underline" href={`/insumos/${i.id}`}>{i.nome}</Link>
+            <LinkFicha className="inline-block min-h-11 py-3 underline" tipo="insumo" id={i.id}>{i.nome}</LinkFicha>
           </li>)}</ul>
         </details>
       )}

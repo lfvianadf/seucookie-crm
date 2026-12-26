@@ -19,7 +19,7 @@ export async function criarInsumo(formData: FormData) {
   const { data, error } = await supabase.from("insumos").insert({ nome, unidade_base, categoria }).select("id").single();
   if (error) throw error;
 
-  revalidatePath("/insumos");
+  revalidatePath("/insumos", "layout");
   return data;
 }
 
@@ -41,7 +41,7 @@ export async function atualizarInsumo(id: string, formData: FormData) {
     .eq("id", id);
   if (error) throw error;
 
-  revalidatePath("/insumos");
+  revalidatePath("/insumos", "layout");
 }
 
 /**
@@ -78,9 +78,7 @@ export async function registrarEntradaInsumo(params: {
 
   if (error) throw error;
 
-  revalidatePath("/insumos");
-  revalidatePath(`/insumos/${insumoId}`);
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
   return { id: loteId };
 }
 
@@ -93,12 +91,11 @@ export async function registrarEntradaInsumo(params: {
  */
 export async function editarLoteInsumo(params: {
   loteId: string;
-  insumoId: string;
   quantidade: number;
   valorPago: number;
   data?: string;
 }) {
-  const { loteId, insumoId, quantidade, valorPago, data } = params;
+  const { loteId, quantidade, valorPago, data } = params;
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("editar_lote_insumo", {
@@ -110,12 +107,10 @@ export async function editarLoteInsumo(params: {
 
   if (error) throw new Error(error.message);
 
-  revalidatePath("/insumos");
-  revalidatePath(`/insumos/${insumoId}`);
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
 }
 
-export async function excluirLoteInsumo(loteId: string, insumoId: string) {
+export async function excluirLoteInsumo(loteId: string) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("excluir_lote_insumo", {
     p_lote_id: loteId,
@@ -123,15 +118,13 @@ export async function excluirLoteInsumo(loteId: string, insumoId: string) {
 
   if (error) throw new Error(error.message);
 
-  revalidatePath("/insumos");
-  revalidatePath(`/insumos/${insumoId}`);
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
 }
 
 export async function excluirInsumo(id: string) {
   const supabase = await createClient();
   await supabase.from("insumos").delete().eq("id", id).throwOnError();
-  revalidatePath("/insumos");
+  revalidatePath("/insumos", "layout");
 }
 
 export async function ajustarInventarioInsumo(id: string, saldoExibido: number, quantidade: number, motivo: string) {
@@ -143,11 +136,9 @@ export async function ajustarInventarioInsumo(id: string, saldoExibido: number, 
     p_insumo_id: id, p_quantidade_fisica: quantidade, p_motivo: motivo.trim(), p_saldo_exibido: saldoExibido,
   });
   if (error) return { erro: error.message };
-  revalidatePath(`/insumos/${id}`);
-  revalidatePath("/insumos");
+  revalidatePath("/insumos", "layout");
   revalidatePath("/pedidos");
   revalidatePath("/encomendas");
-  revalidatePath("/insumos/receitas");
   revalidatePath("/financeiro");
   return { erro: null };
 }

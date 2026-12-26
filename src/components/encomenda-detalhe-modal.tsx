@@ -14,15 +14,19 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
+import { AcertoModal } from "@/components/acerto-modal";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { atualizarPedido } from "@/lib/actions/pedidos";
+import { atualizarPedido, atualizarStatusPedido, excluirPedido } from "@/lib/actions/pedidos";
 import { formatarTelefone } from "@/lib/telefone";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/pedido-status";
+import { formatarMoeda as reais } from "@/lib/formatacao";
+import { diaDoFormulario } from "@/lib/competencia";
+import { STATUS_LABEL, STATUS_ORDEM, STATUS_TONE } from "@/lib/pedido-status";
 import type {
   PedidoStatus,
   EncomendaDestinoSobra,
@@ -73,25 +77,12 @@ type Produto = { id: string; nome: string; preco: number; tipo_produto: TipoProd
 // não têm id, mesmo padrão de PedidoDetalheModal
 type ItemEdicao = Omit<Item, "id"> & { id?: string; key: string };
 
-function reais(valor: number) {
-  return `R$ ${Number(valor).toFixed(2)}`;
-}
-
 function formatarDataLonga(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", {
     day: "2-digit",
     month: "long",
-    year: "numeric",
+    year: "numeric", timeZone: "America/Fortaleza",
   });
-}
-
-// "2026-09-15" a partir de um ISO, pro value de <input type="date">
-function paraInputDate(iso: string) {
-  const d = new Date(iso);
-  const ano = d.getFullYear();
-  const mes = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${ano}-${mes}-${dia}`;
 }
 
 export function EncomendaDetalheModal({
@@ -99,13 +90,11 @@ export function EncomendaDetalheModal({
   produtos,
   embalagens,
   onClose,
-  onUpdated,
 }: {
-  encomenda: EncomendaDetalhe | null;
+  encomenda: EncomendaDetalhe;
   embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
   onClose: () => void;
-  onUpdated: (encomenda: EncomendaDetalhe) => void;
 }) {
   const [modoEdicao, setModoEdicao] = useState(false);
   const [itensEdicao, setItensEdicao] = useState<ItemEdicao[]>([]);
@@ -116,17 +105,28 @@ export function EncomendaDetalheModal({
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
 
-  const totalEntregue = encomenda?.pedido_itens.reduce(
+  const totalEntregue = encomenda.pedido_itens.reduce(
     (s, i) => s + i.quantidade,
     0
   );
 
+  function mover(status: PedidoStatus) {
+    setErro(null);
+    startTransition(async () => {
+      try {
+        await atualizarStatusPedido(encomenda.id, status);
+        toast("Encomenda atualizada");
+      } catch {
+        setErro(encomenda.status === "cancelado" ? "Confira o estoque antes de reabrir a encomenda." : "Não foi possível atualizar a etapa.");
+      }
+    });
+  }
+
   function iniciarEdicao() {
-    if (!encomenda) return;
     setItensEdicao(encomenda.pedido_itens.map((i) => ({ ...i, key: i.id })));
     setObservacoesEdicao(encomenda.observacoes ?? "");
     setDataEntregaEdicao(
-      encomenda.data_entrega_prevista ? paraInputDate(encomenda.data_entrega_prevista) : ""
+      encomenda.data_entrega_prevista ? diaDoFormulario(encomenda.data_entrega_prevista) : ""
     );
     setErro(null);
     setModoEdicao(true);
@@ -170,14 +170,13 @@ export function EncomendaDetalheModal({
   }
 
   function salvarEdicao() {
-    if (!encomenda) return;
     setErro(null);
 
     if (itensEdicao.length === 0) {
       setErro("A encomenda precisa de ao menos um item.");
       return;
     }
-    if (itensEdicao.some((i) => !i.quantidade || i.quantidade <= 0)) {
+    if (itensEdicao.some((i) => !i.quantidade || !Number.isInteger(i.quantidade) || i.quantidade <= 0)) {
       setErro("Quantidade inválida em algum item.");
       return;
     }
@@ -185,7 +184,7 @@ export function EncomendaDetalheModal({
     startTransition(async () => {
       try {
         const novaDataEntrega = dataEntregaEdicao
-          ? new Date(`${dataEntregaEdicao}T00:00:00`).toISOString()
+          ? new Date(`${dataEntregaEdicao}T00:00:00-03:00`).toISOString()
           : null;
 
         await atualizarPedido({
@@ -200,24 +199,6 @@ export function EncomendaDetalheModal({
           dataEntregaPrevista: novaDataEntrega,
         });
 
-        const novoValorTotal = itensEdicao.reduce(
-          (soma, i) => soma + i.quantidade * i.preco_unitario,
-          0
-        );
-        onUpdated({
-          ...encomenda,
-          pedido_itens: itensEdicao.map((i) => ({
-            id: i.id ?? i.key,
-            produto_id: i.produto_id,
-            quantidade: i.quantidade,
-            preco_unitario: i.preco_unitario,
-            produtos: i.produtos,
-            pedido_item_composicao: i.pedido_item_composicao,
-          })),
-          observacoes: observacoesEdicao.trim() || null,
-          data_entrega_prevista: novaDataEntrega,
-          valor_total: novoValorTotal,
-        });
         toast("Encomenda atualizada, estoque ajustado");
         setModoEdicao(false);
       } catch {
@@ -228,275 +209,273 @@ export function EncomendaDetalheModal({
 
   return (
     <Modal
-      open={!!encomenda}
-      onClose={() => {
-        setModoEdicao(false);
-        onClose();
-      }}
-      title={encomenda?.clientes?.nome ?? "Encomenda"}
-      description={
-        encomenda
-          ? `Pedido em ${formatarDataLonga(encomenda.data_pedido)}`
-          : undefined
-      }
+      open
+      maxWidth="max-w-xl"
+      onClose={() => { if (!isPending) onClose(); }}
+      title={encomenda.clientes?.nome ?? "Encomenda"}
+      description={`Pedido de ${formatarDataLonga(encomenda.data_pedido)}`}
     >
-      {encomenda && (
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Badge tone={STATUS_TONE[encomenda.status]}>
-                {STATUS_LABEL[encomenda.status]}
-              </Badge>
-              {!modoEdicao && encomenda.data_entrega_prevista && (
-                <span className="flex items-center gap-1 text-xs text-neutro-500">
-                  <Calendar className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                  entrega combinada: {formatarDataLonga(encomenda.data_entrega_prevista)}
-                </span>
-              )}
-            </div>
-
-            {!modoEdicao && !encomenda.acerto && (
-              <IconButton aria-label="Editar encomenda" title="Editar" onClick={iniciarEdicao}>
-                <Pencil className="h-4 w-4" strokeWidth={1.75} />
-              </IconButton>
-            )}
-          </div>
-
-          <div className="rounded-lg bg-berinjela-50 p-3">
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-neutro-500">
-              Cliente
-            </p>
-            <p className="mb-1 text-sm font-medium text-berinjela">
-              {encomenda.clientes?.nome ?? "—"}
-            </p>
-            {encomenda.clientes?.telefone && (
-              <p className="mb-1 flex items-center gap-1.5 text-sm text-neutro-700">
-                <Phone className="h-3.5 w-3.5 shrink-0 text-neutro-400" strokeWidth={1.75} />
-                {formatarTelefone(encomenda.clientes.telefone)}
-              </p>
-            )}
-            {encomenda.clientes?.endereco && (
-              <p className="flex items-center gap-1.5 text-sm text-neutro-700">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-neutro-400" strokeWidth={1.75} />
-                {encomenda.clientes.endereco}
-              </p>
-            )}
-          </div>
-
-          {modoEdicao && (
-            <div>
-              <Label htmlFor="encomenda-data-entrega">Data de entrega combinada</Label>
-              <Input
-                id="encomenda-data-entrega"
-                type="date"
-                value={dataEntregaEdicao}
-                onChange={(e) => setDataEntregaEdicao(e.target.value)}
-              />
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-2">
+          {encomenda.acerto || modoEdicao ? (
+            <Badge tone={STATUS_TONE[encomenda.status]}>{STATUS_LABEL[encomenda.status]}</Badge>
+          ) : (
+            <div className="min-w-0 flex-1 basis-44">
+              <Select aria-label="Etapa da encomenda" disabled={isPending} value={encomenda.status}
+                onChange={e => mover(e.target.value as PedidoStatus)}>
+                {STATUS_ORDEM.filter(s => s !== "cancelado" || s === encomenda.status).map(s =>
+                  <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+                )}
+              </Select>
             </div>
           )}
+          {!modoEdicao && !encomenda.acerto && (
+            <>
+              <IconButton aria-label="Editar encomenda" size="toque" title="Editar" disabled={isPending} onClick={iniciarEdicao}>
+                <Pencil className="size-4" />
+              </IconButton>
+              <ConfirmDeleteButton itemName={`a encomenda de ${encomenda.clientes?.nome ?? "cliente"}`} size="toque"
+                onConfirm={async () => { await excluirPedido(encomenda.id); onClose(); }} />
+            </>
+          )}
+          {!modoEdicao && !encomenda.acerto && encomenda.status === "entregue" && (
+            <AcertoModal pedidoId={encomenda.id} clienteNome={encomenda.clientes?.nome ?? "cliente"} itens={encomenda.pedido_itens}
+              trigger={<Button disabled={isPending} size="sm">Registrar acerto</Button>} />
+          )}
+        </div>
 
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutro-500">
-              {modoEdicao ? "Itens" : `Itens entregues (${totalEntregue})`}
+        <div className="space-y-2.5 rounded-2xl bg-berinjela-50 p-4 text-sm text-neutro-700 empty:hidden">
+          {!modoEdicao && encomenda.data_entrega_prevista && (
+            <p className="flex items-start gap-2">
+              <Calendar className="mt-0.5 size-4 shrink-0" />
+              Entrega combinada para {formatarDataLonga(diaDoFormulario(encomenda.data_entrega_prevista) + "T12:00:00Z")}
             </p>
+          )}
+          {encomenda.clientes?.telefone && (
+            <a href={`tel:${encomenda.clientes.telefone}`} className="flex items-center gap-2 font-medium hover:underline">
+              <Phone className="size-4 shrink-0" />{formatarTelefone(encomenda.clientes.telefone)}
+            </a>
+          )}
+          {encomenda.clientes?.endereco && (
+            <p className="flex items-start gap-2 wrap-anywhere">
+              <MapPin className="mt-0.5 size-4 shrink-0" />{encomenda.clientes.endereco}
+            </p>
+          )}
+        </div>
 
-            {!modoEdicao ? (
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {encomenda.pedido_itens.map((item, i) => (
-                  <li
-                    key={i}
-                    className="flex items-center justify-between px-3 py-2 text-sm"
-                  >
-                    <span className="text-berinjela">
-                      {item.quantidade}x {item.produtos?.nome ?? "—"}
-                    </span>
-                    <span className="text-neutro-500">
-                      {reais(item.quantidade * item.preco_unitario)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="space-y-2">
-                {itensEdicao.length > 0 && (
-                  <ul className="divide-y divide-border rounded-lg border border-border">
-                    {itensEdicao.map((item) => (
-                      <li key={item.key} className="px-3 py-2 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 flex-1 truncate text-berinjela">
-                            {item.produtos?.nome ?? "—"}
-                          </span>
-                          <input
-                            type="number"
-                            min={1}
-                            value={item.quantidade}
-                            onChange={(e) =>
-                              alterarQuantidade(item.key, Number(e.target.value))
-                            }
-                            className="w-20 rounded-md border border-border-strong px-2 py-1 text-sm outline-none focus:border-rosa"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removerItem(item.key)}
-                            aria-label={`Remover ${item.produtos?.nome}`}
-                            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
-                          >
-                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <div className="flex gap-2">
-                  <Select
-                    value={produtoParaAdicionar}
-                    onChange={(e) => setProdutoParaAdicionar(e.target.value)}
-                    className="flex-1"
-                  >
-                    <option value="">Adicionar produto...</option>
-                    {produtos
-                      .filter(
-                        (p) => !itensEdicao.some((i) => i.produto_id === p.id)
-                      )
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nome} · R$ {p.preco.toFixed(2)}
-                        </option>
-                      ))}
-                  </Select>
-                  <Button type="button" variant="secondary" onClick={adicionarItem}>
-                    Adicionar
-                  </Button>
-                </div>
-              </div>
-            )}
+        {modoEdicao && (
+          <div>
+            <Label htmlFor="encomenda-data-entrega">Data de entrega combinada</Label>
+            <Input
+              id="encomenda-data-entrega"
+              type="date"
+              value={dataEntregaEdicao}
+              onChange={(e) => setDataEntregaEdicao(e.target.value)}
+            />
           </div>
+        )}
 
-          {!modoEdicao && <EmbalagensDoPedido key={encomenda.id} pedidoId={encomenda.id}
-            consumos={encomenda.pedido_embalagens} opcoes={embalagens}
-            cancelado={encomenda.status === "cancelado"} fechado={!!encomenda.acerto}
-            cookies={encomenda.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
-              ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
+        <div>
+          <p className="mb-2 text-sm font-semibold text-berinjela">
+            {modoEdicao ? "Itens" : `Itens da encomenda (${totalEntregue})`}
+          </p>
 
           {!modoEdicao ? (
-            encomenda.observacoes && (
-              <div>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutro-500">
-                  Observações
-                </p>
-                <p className="text-sm text-neutro-700">{encomenda.observacoes}</p>
-              </div>
-            )
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {encomenda.pedido_itens.map((item, i) => (
+                <li
+                  key={i}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                >
+                  <span className="min-w-0 font-medium wrap-anywhere">
+                    {item.quantidade}× {item.produtos?.nome ?? "—"}
+                  </span>
+                  <span className="shrink-0 text-neutro-700">
+                    {reais(item.quantidade * item.preco_unitario)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           ) : (
+            <div className="space-y-2">
+              {itensEdicao.length > 0 && (
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {itensEdicao.map((item) => (
+                    <li key={item.key} className="px-3 py-2 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 flex-1 truncate text-berinjela">
+                          {item.produtos?.nome ?? "—"}
+                        </span>
+                        <input
+                          type="number"
+                          aria-label={`Quantidade de ${item.produtos?.nome ?? "produto"}`}
+                          min={1}
+                          value={item.quantidade}
+                          onChange={(e) =>
+                            alterarQuantidade(item.key, Number(e.target.value))
+                          }
+                          className="min-h-11 w-20 rounded-xl border border-border-strong px-2 py-1 text-sm outline-none focus:border-rosa"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removerItem(item.key)}
+                          aria-label={`Remover ${item.produtos?.nome}`}
+                          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Select
+                  aria-label="Produto a adicionar"
+                  value={produtoParaAdicionar}
+                  onChange={(e) => setProdutoParaAdicionar(e.target.value)}
+                  className="min-w-0 flex-1 basis-44"
+                >
+                  <option value="">Adicionar produto...</option>
+                  {produtos
+                    .filter(
+                      (p) => !itensEdicao.some((i) => i.produto_id === p.id)
+                    )
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome} · {reais(p.preco)}
+                      </option>
+                    ))}
+                </Select>
+                <Button type="button" variant="secondary" onClick={adicionarItem}>
+                  Adicionar
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {!modoEdicao && <EmbalagensDoPedido key={encomenda.id} pedidoId={encomenda.id}
+          consumos={encomenda.pedido_embalagens} opcoes={embalagens}
+          cancelado={encomenda.status === "cancelado"} fechado={!!encomenda.acerto}
+          cookies={encomenda.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
+            ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
+
+        {!modoEdicao ? (
+          encomenda.observacoes && (
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutro-500">
                 Observações
               </p>
-              <Textarea
-                value={observacoesEdicao}
-                onChange={(e) => setObservacoesEdicao(e.target.value)}
-                rows={2}
-              />
+              <p className="text-sm text-neutro-700">{encomenda.observacoes}</p>
             </div>
-          )}
-
-          {erro && (
-            <div className="flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
-              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              {erro}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between border-t border-border pt-4">
-            <span className="text-sm font-medium text-berinjela">
-              Valor entregue
-            </span>
-            <span className="text-base font-semibold text-berinjela">
-              {reais(
-                modoEdicao
-                  ? itensEdicao.reduce((s, i) => s + i.quantidade * i.preco_unitario, 0)
-                  : encomenda.valor_total
-              )}
-            </span>
+          )
+        ) : (
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutro-500">
+              Observações
+            </p>
+            <Textarea
+              aria-label="Observações da encomenda"
+              value={observacoesEdicao}
+              onChange={(e) => setObservacoesEdicao(e.target.value)}
+              rows={2}
+            />
           </div>
+        )}
 
-          {modoEdicao && (
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={cancelarEdicao}
-                disabled={isPending}
-              >
-                Cancelar
-              </Button>
-              <Button type="button" onClick={salvarEdicao} loading={isPending}>
-                Salvar alterações
-              </Button>
-            </div>
-          )}
+        {erro && (
+          <div role="alert" className="flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
+            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            {erro}
+          </div>
+        )}
 
-          {!modoEdicao && encomenda.acerto ? (
-            <div className="rounded-lg border border-salvia/30 bg-salvia-bg p-3">
-              <div className="mb-2 flex items-center gap-1.5">
-                <PackageCheck className="h-4 w-4 shrink-0 text-salvia-text" strokeWidth={1.75} />
-                <p className="text-xs font-semibold uppercase tracking-wide text-salvia-text">
-                  Acerto de {formatarDataLonga(encomenda.acerto.data)}
-                </p>
-              </div>
-
-              <ul className="mb-3 space-y-1.5">
-                {encomenda.acerto.encomenda_acerto_itens.map((item, i) => {
-                  const vendido = item.qtd_entregue - item.qtd_sobra;
-                  return (
-                    <li key={i} className="text-sm text-berinjela">
-                      <div className="flex items-center justify-between">
-                        <span>{item.produtos?.nome ?? "—"}</span>
-                        <span className="text-neutro-600">
-                          {vendido}x vendido
-                        </span>
-                      </div>
-                      {item.qtd_sobra > 0 && (
-                        <p className="text-xs text-neutro-500">
-                          {item.qtd_sobra} sobrou —{" "}
-                          {item.destino_sobra === "estoque"
-                            ? "voltou pro estoque"
-                            : "virou perda"}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {encomenda.acerto.observacoes && (
-                <p className="mb-3 text-xs text-neutro-600">
-                  {encomenda.acerto.observacoes}
-                </p>
-              )}
-
-              <div className="flex items-center justify-between border-t border-salvia/20 pt-2">
-                <span className="flex items-center gap-1 text-sm font-medium text-salvia-text">
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                  Recebido
-                </span>
-                <span className="text-base font-semibold text-salvia-text">
-                  {reais(encomenda.acerto.valor_recebido)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            !modoEdicao && (
-              <p className="text-xs text-neutro-500">
-                Ainda sem acerto — o valor acima é o potencial, não o que foi
-                recebido de fato.
-              </p>
-            )
-          )}
+        <div className="flex items-center justify-between border-t border-border pt-4">
+          <span className="text-sm font-medium text-berinjela">
+            {encomenda.status === "entregue" ? "Valor entregue" : "Valor da encomenda"}
+          </span>
+          <span className="text-base font-semibold text-berinjela">
+            {reais(
+              modoEdicao
+                ? itensEdicao.reduce((s, i) => s + i.quantidade * i.preco_unitario, 0)
+                : encomenda.valor_total
+            )}
+          </span>
         </div>
-      )}
+
+        {modoEdicao && (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={cancelarEdicao}
+              disabled={isPending}
+            >
+              Cancelar
+            </Button>
+            <Button type="button" onClick={salvarEdicao} loading={isPending}>
+              Salvar alterações
+            </Button>
+          </div>
+        )}
+
+        {!modoEdicao && encomenda.acerto ? (
+          <div className="rounded-2xl bg-salvia-bg p-4">
+            <div className="mb-2 flex items-center gap-1.5">
+              <PackageCheck className="h-4 w-4 shrink-0 text-salvia-text" strokeWidth={1.75} />
+              <p className="text-xs font-semibold uppercase tracking-wide text-salvia-text">
+                Acerto de {formatarDataLonga(encomenda.acerto.data)}
+              </p>
+            </div>
+
+            <ul className="mb-3 space-y-1.5">
+              {encomenda.acerto.encomenda_acerto_itens.map((item, i) => {
+                const vendido = item.qtd_entregue - item.qtd_sobra;
+                return (
+                  <li key={i} className="text-sm text-berinjela">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>{item.produtos?.nome ?? "—"}</span>
+                      <span className="text-neutro-700">
+                        {vendido} {vendido === 1 ? "vendido" : "vendidos"}
+                      </span>
+                    </div>
+                    {item.qtd_sobra > 0 && (
+                      <p className="text-xs text-neutro-500">
+                        {item.qtd_sobra} {item.qtd_sobra === 1 ? "unidade" : "unidades"} ·{" "}
+                        {item.destino_sobra === "estoque" ? "Devolução ao estoque" : "Perda"}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            {encomenda.acerto.observacoes && (
+              <p className="mb-3 text-xs text-neutro-700">
+                {encomenda.acerto.observacoes}
+              </p>
+            )}
+
+            <div className="flex items-center justify-between border-t border-salvia/20 pt-2">
+              <span className="flex items-center gap-1 text-sm font-medium text-salvia-text">
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                Recebido
+              </span>
+              <span className="text-base font-semibold text-salvia-text">
+                {reais(encomenda.acerto.valor_recebido)}
+              </span>
+            </div>
+          </div>
+        ) : (
+          !modoEdicao && (
+            <p className="text-xs text-neutro-500">
+              {encomenda.status === "cancelado" ? "Esta encomenda foi cancelada." : "O valor recebido entra no Financeiro quando o acerto é registrado."}
+            </p>
+          )
+        )}
+      </div>
     </Modal>
   );
 }

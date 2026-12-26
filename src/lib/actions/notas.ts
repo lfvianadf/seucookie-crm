@@ -173,7 +173,7 @@ export async function validarItemNota(params: {
   await recalcularTotalNota(supabase, notaId);
 
   revalidatePath(`/insumos/notas/${notaId}`);
-  revalidatePath("/insumos");
+  revalidatePath("/insumos", "layout");
 }
 
 export async function criarInsumoRapido(nome: string, unidadeBase: string) {
@@ -190,6 +190,6 @@ export async function criarInsumoRapido(nome: string, unidadeBase: string) {
     .single();
 
   if (error) throw error;
-  revalidatePath("/insumos");
+  revalidatePath("/insumos", "layout");
   return data;
 }

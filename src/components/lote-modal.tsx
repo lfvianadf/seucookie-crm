@@ -7,6 +7,8 @@ import { Label, Input, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { editarLoteInsumo, excluirLoteInsumo } from "@/lib/actions/insumos";
+import { diaDoFormulario } from "@/lib/competencia";
+import { formatarMoeda } from "@/lib/formatacao";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
 import type { UnidadeBase } from "@/lib/types/database";
 
@@ -20,12 +22,10 @@ type Lote = {
 
 export function LoteModal({
   lote,
-  insumoId,
   unidadeBase,
   trigger,
 }: {
   lote: Lote;
-  insumoId: string;
   unidadeBase: UnidadeBase;
   trigger: React.ReactNode;
 }) {
@@ -44,14 +44,14 @@ export function LoteModal({
   const [valorPago, setValorPago] = useState(
     String((Number(lote.quantidade) * Number(lote.preco_unitario)).toFixed(2))
   );
-  const [data, setData] = useState(lote.data.slice(0, 10));
+  const [data, setData] = useState(diaDoFormulario(lote.data));
 
   const consumido = Number(lote.quantidade) - Number(lote.quantidade_restante);
   const intocado = consumido <= 0;
 
   const qtd = Number(quantidade);
   const valor = Number(valorPago);
-  const precoUnitario = qtd > 0 && valor > 0 ? (valor / qtd).toFixed(2) : null;
+  const precoUnitario = qtd > 0 && valor > 0 ? formatarMoeda(valor / qtd) : null;
 
   function salvar() {
     setErro(null);
@@ -59,7 +59,7 @@ export function LoteModal({
       setErro("Informe a quantidade comprada.");
       return;
     }
-    if (Number.isNaN(valor) || valor < 0) {
+    if (!valorPago.trim() || !Number.isFinite(valor) || valor < 0) {
       setErro("Informe quanto você pagou.");
       return;
     }
@@ -68,10 +68,9 @@ export function LoteModal({
       try {
         await editarLoteInsumo({
           loteId: lote.id,
-          insumoId,
           quantidade: qtd,
           valorPago: valor,
-          data: data ? new Date(data).toISOString() : undefined,
+          data: data ? new Date(`${data}T00:00:00-03:00`).toISOString() : undefined,
         });
         setOpen(false);
         toast("Entrada corrigida, custo recalculado");
@@ -89,7 +88,7 @@ export function LoteModal({
     setErro(null);
     startTransition(async () => {
       try {
-        await excluirLoteInsumo(lote.id, insumoId);
+        await excluirLoteInsumo(lote.id);
         setOpen(false);
         toast("Entrada excluída");
       } catch (e) {
@@ -114,7 +113,7 @@ export function LoteModal({
         maxWidth="max-w-md"
       >
         <FieldGroup className="mb-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid items-end gap-4 min-[390px]:grid-cols-2">
             <div>
               <Label htmlFor="lote-quantidade">Quantidade ({unidade})</Label>
               <Input
@@ -156,7 +155,7 @@ export function LoteModal({
 
           {precoUnitario && (
             <p className="text-xs text-neutro-500">
-              Sai a R$ {precoUnitario} / {unidade} nessa compra.
+              {precoUnitario} por {unidade} nesta compra.
             </p>
           )}
 
@@ -176,7 +175,7 @@ export function LoteModal({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
           {intocado ? (
             <Button
               type="button"
@@ -189,7 +188,7 @@ export function LoteModal({
           ) : (
             <span />
           )}
-          <div className="flex gap-2">
+          <div className="ml-auto flex flex-wrap gap-2">
             <Button
               type="button"
               variant="ghost"

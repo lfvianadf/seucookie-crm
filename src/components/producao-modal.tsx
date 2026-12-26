@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Plus, AlertCircle } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Label, Input, Select, FieldGroup } from "@/components/ui/field";
@@ -25,11 +25,13 @@ export function ProducaoModal({
   produtos,
   producaoExistente,
   trigger,
+  abrirAoEntrar = false,
 }: {
   receitas: Receita[];
   produtos: Produto[];
   producaoExistente?: ProducaoExistente;
   trigger?: React.ReactNode;
+  abrirAoEntrar?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [receitaId, setReceitaId] = useState(producaoExistente?.receita_id ?? "");
@@ -43,6 +45,17 @@ export function ProducaoModal({
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
+
+  useEffect(() => {
+    if (!abrirAoEntrar) return;
+    const frame = requestAnimationFrame(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("nova");
+      window.history.replaceState(null, "", url);
+      setOpen(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [abrirAoEntrar]);
 
   function selecionarReceita(id: string) {
     setReceitaId(id);

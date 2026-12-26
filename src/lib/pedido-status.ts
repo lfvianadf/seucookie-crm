@@ -28,15 +28,6 @@ export const STATUS_TONE: Record<PedidoStatus, BadgeTone> = {
   cancelado: "erro",
 };
 
-export const STATUS_COLUNA_ACCENT: Record<PedidoStatus, string> = {
-  novo: "border-t-neutro-300",
-  em_producao: "border-t-atencao",
-  pronto: "border-t-salvia",
-  saiu_entrega: "border-t-atencao",
-  entregue: "border-t-salvia",
-  cancelado: "border-t-erro",
-};
-
 export const STATUS_SELECT_CLASSES: Record<BadgeTone, string> = {
   neutral: "bg-berinjela-50 text-neutro-700",
   salvia: "bg-salvia-bg text-salvia-text",

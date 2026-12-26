@@ -36,14 +36,13 @@ export async function registrarAcerto(params: {
   if (sobras.length === 0) {
     throw new Error("Informe ao menos um item entregue.");
   }
-  if (Number.isNaN(valorRecebido) || valorRecebido < 0) {
+  if (!Number.isFinite(valorRecebido) || valorRecebido < 0) {
     throw new Error("Valor recebido inválido.");
   }
   for (const s of sobras) {
-    if (s.qtdSobra > s.qtdEntregue) {
-      throw new Error(
-        "A sobra não pode ser maior do que o que foi entregue."
-      );
+    if (!Number.isInteger(s.qtdEntregue) || s.qtdEntregue < 1 ||
+        !Number.isInteger(s.qtdSobra) || s.qtdSobra < 0 || s.qtdSobra > s.qtdEntregue) {
+      throw new Error("Confira as quantidades entregues e as sobras.");
     }
   }
 

@@ -9,6 +9,7 @@ import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatarMoeda } from "@/lib/formatacao";
 import { formatarTelefone } from "@/lib/telefone";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
@@ -188,6 +189,7 @@ export function PedidoDetalheModal({
   return (
     <Modal
       open={!!pedido}
+      maxWidth="max-w-xl"
       onClose={() => {
         setModoEdicao(false);
         onClose();
@@ -198,23 +200,26 @@ export function PedidoDetalheModal({
       description={
         pedido
           ? new Date(pedido.data_pedido).toLocaleDateString("pt-BR", {
+              timeZone: "America/Fortaleza",
               day: "2-digit",
               month: "long",
               year: "numeric",
+              hour: "2-digit", minute: "2-digit",
             })
           : undefined
       }
     >
       {pedido && (
         <div className="space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <select
+                aria-label="Etapa do pedido"
                 value={pedido.status}
                 onChange={(e) =>
                   onStatusChange(pedido.id, e.target.value as PedidoStatus)
                 }
-                className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-medium outline-none transition-colors duration-150 ${STATUS_SELECT_CLASSES[STATUS_TONE[pedido.status]]}`}
+                className={`min-h-11 max-w-full cursor-pointer rounded-xl border-0 px-3 py-1 text-sm font-semibold transition-colors duration-150 ${STATUS_SELECT_CLASSES[STATUS_TONE[pedido.status]]}`}
               >
                 {STATUS_ORDEM.map((value) => (
                   <option key={value} value={value}>
@@ -243,27 +248,21 @@ export function PedidoDetalheModal({
             )}
           </div>
 
-          <div className="rounded-lg bg-berinjela-50 p-3">
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-neutro-500">
-              Cliente
-            </p>
-            <p className="mb-1 text-sm font-medium text-berinjela">
-              {pedido.clientes?.nome ?? "—"}
-            </p>
-            {pedido.clientes?.telefone && (
-              <p className="mb-1 flex items-center gap-1.5 text-sm text-neutro-700">
-                <Phone className="h-3.5 w-3.5 shrink-0 text-neutro-400" strokeWidth={1.75} />
-                {formatarTelefone(pedido.clientes.telefone)}
-              </p>
-            )}
-            {pedido.clientes?.endereco && (
-              <p className="flex items-center gap-1.5 text-sm text-neutro-700">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-neutro-400" strokeWidth={1.75} />
-                {pedido.clientes.endereco}
-              </p>
-            )}
-            <WhatsAppPedido pedido={pedido} />
-          </div>
+          {(pedido.clientes?.telefone || pedido.clientes?.endereco) && (
+            <div className="space-y-2.5 rounded-2xl bg-berinjela-50 p-4 text-sm text-neutro-700">
+              {pedido.clientes.telefone && (
+                <a href={`tel:${pedido.clientes.telefone}`} className="flex items-center gap-2 font-medium hover:underline">
+                  <Phone className="size-4 shrink-0" />{formatarTelefone(pedido.clientes.telefone)}
+                </a>
+              )}
+              {pedido.clientes.endereco && (
+                <p className="flex items-start gap-2 wrap-anywhere">
+                  <MapPin className="mt-0.5 size-4 shrink-0" />{pedido.clientes.endereco}
+                </p>
+              )}
+              <WhatsAppPedido pedido={pedido} />
+            </div>
+          )}
 
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutro-500">
@@ -271,15 +270,15 @@ export function PedidoDetalheModal({
             </p>
 
             {!modoEdicao ? (
-              <ul className="divide-y divide-border rounded-lg border border-border">
+              <ul className="divide-y divide-border rounded-xl border border-border">
                 {pedido.pedido_itens.map((item) => (
-                  <li key={item.id} className="px-3 py-2 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-berinjela">
+                  <li key={item.id} className="px-4 py-3 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 font-medium wrap-anywhere">
                         {item.quantidade}x {item.produtos?.nome ?? "—"}
                       </span>
-                      <span className="text-neutro-500">
-                        R$ {(item.quantidade * item.preco_unitario).toFixed(2)}
+                      <span className="shrink-0 text-neutro-700">
+                        {formatarMoeda(item.quantidade * item.preco_unitario)}
                       </span>
                     </div>
                     {item.pedido_item_composicao.length > 0 && (
@@ -295,11 +294,11 @@ export function PedidoDetalheModal({
             ) : (
               <div className="space-y-2">
                 {itensEdicao.length > 0 && (
-                  <ul className="divide-y divide-border rounded-lg border border-border">
+                  <ul className="divide-y divide-border rounded-xl border border-border">
                     {itensEdicao.map((item) => {
                       const ehBox = item.pedido_item_composicao.length > 0;
                       return (
-                        <li key={item.key} className="px-3 py-2 text-sm">
+                        <li key={item.key} className="px-4 py-3 text-sm">
                           <div className="flex items-center justify-between gap-2">
                             <span className="min-w-0 flex-1 truncate text-berinjela">
                               {item.produtos?.nome ?? "—"}
@@ -309,19 +308,20 @@ export function PedidoDetalheModal({
                             ) : (
                               <input
                                 type="number"
+                                aria-label={`Quantidade de ${item.produtos?.nome ?? "produto"}`}
                                 min={1}
                                 value={item.quantidade}
                                 onChange={(e) =>
                                   alterarQuantidade(item.key, Number(e.target.value))
                                 }
-                                className="w-16 rounded-md border border-border-strong px-2 py-1 text-sm outline-none focus:border-rosa"
+                                className="min-h-11 w-20 rounded-xl border border-border-strong px-2 py-1 text-sm outline-none focus:border-rosa"
                               />
                             )}
                             <button
                               type="button"
                               onClick={() => removerItem(item.key)}
                               aria-label={`Remover ${item.produtos?.nome}`}
-                              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
+                              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
                             >
                               <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
@@ -340,11 +340,12 @@ export function PedidoDetalheModal({
                   </ul>
                 )}
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Select
+                    aria-label="Produto a adicionar"
                     value={produtoParaAdicionar}
                     onChange={(e) => setProdutoParaAdicionar(e.target.value)}
-                    className="flex-1"
+                    className="min-w-0 flex-1 basis-44"
                   >
                     <option value="">Adicionar produto...</option>
                     {produtos
@@ -358,7 +359,7 @@ export function PedidoDetalheModal({
                       )
                       .map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.nome} · R$ {p.preco.toFixed(2)}
+                          {p.nome} · {formatarMoeda(p.preco)}
                         </option>
                       ))}
                   </Select>
@@ -391,6 +392,7 @@ export function PedidoDetalheModal({
                 Observações
               </p>
               <Textarea
+                aria-label="Observações do pedido"
                 value={observacoesEdicao}
                 onChange={(e) => setObservacoesEdicao(e.target.value)}
                 rows={2}
@@ -399,7 +401,7 @@ export function PedidoDetalheModal({
           )}
 
           {erro && (
-            <div className="flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
+            <div role="alert" className="flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
               <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               {erro}
             </div>
@@ -412,11 +414,10 @@ export function PedidoDetalheModal({
                 : "Total"}
             </span>
             <span className="text-base font-semibold text-berinjela">
-              R${" "}
-              {(modoEdicao
+              {formatarMoeda(modoEdicao
                 ? itensEdicao.reduce((s, i) => s + i.quantidade * i.preco_unitario, 0)
                 : Number(pedido.valor_total)
-              ).toFixed(2)}
+              )}
             </span>
           </div>
 
@@ -426,13 +427,13 @@ export function PedidoDetalheModal({
                 Recebido de fato
               </span>
               <span className="text-base font-semibold text-erro-text">
-                R$ {Number(pedido.valor_liquido_recebido).toFixed(2)}
+                {formatarMoeda(pedido.valor_liquido_recebido)}
               </span>
             </div>
           )}
 
           {modoEdicao && (
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
                 variant="ghost"

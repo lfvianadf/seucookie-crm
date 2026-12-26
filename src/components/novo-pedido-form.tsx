@@ -291,7 +291,7 @@ export function NovoPedidoForm({
           observacoes: observacoes.trim() || undefined,
           tipoVenda,
           dataEntregaPrevista: dataEntregaPrevista
-            ? new Date(dataEntregaPrevista).toISOString()
+            ? new Date(dataEntregaPrevista + "T00:00:00-03:00").toISOString()
             : undefined,
           origem,
           valorLiquidoRecebido:

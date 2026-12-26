@@ -1,18 +1,14 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
+import { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { LinkFicha } from "./link-ficha";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, Cookie, Factory, Pencil } from "lucide-react";
-import { ProducaoModal } from "@/components/producao-modal";
-import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+import { ArrowUpRight, Cookie, Factory } from "lucide-react";
 import { Busca } from "@/components/ui/busca";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/ui/icon-button";
 import { Select } from "@/components/ui/field";
-import { excluirProducao } from "@/lib/actions/producao";
 import { dataLocal, instanteProducao, mesValido, rotuloMes } from "@/lib/competencia";
 import { textoParaBusca } from "@/lib/formatacao";
 import type { Database } from "@/lib/types/database";
@@ -22,9 +18,7 @@ type Producao = Database["public"]["Tables"]["producoes"]["Row"] & {
   produtos: { nome: string; foto_url: string | null } | null;
 };
 
-export function ProducoesLista({ producoes, receitas, produtos }: {
-  producoes: Producao[];
-} & Pick<ComponentProps<typeof ProducaoModal>, "receitas" | "produtos">) {
+export function ProducoesLista({ producoes }: { producoes: Producao[] }) {
   const [busca, setBusca] = useState("");
   const filtro = useSearchParams().get("mes");
   const mes = mesValido(filtro) ? filtro : "";
@@ -66,8 +60,8 @@ export function ProducoesLista({ producoes, receitas, produtos }: {
           </div>
           <ul className="divide-y divide-border">
             {visiveis.map(p => (
-              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-berinjela-50/40 sm:px-6">
-                <Link href={`/insumos/producao/${p.id}`} className="group flex min-w-0 flex-1 basis-60 items-center gap-3 py-1 sm:gap-4">
+              <li key={p.id} className="transition-colors hover:bg-berinjela-50/40">
+                <LinkFicha tipo="fornada" id={p.id} className="group flex min-w-0 items-center gap-3 px-4 py-4 sm:gap-4 sm:px-6">
                   <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-berinjela-50 text-neutro-500">
                     {p.produtos?.foto_url ? <Image src={p.produtos.foto_url} alt="" fill sizes="48px" className="object-cover" />
                       : <Cookie className="size-6" strokeWidth={1.5} />}
@@ -84,16 +78,7 @@ export function ProducoesLista({ producoes, receitas, produtos }: {
                   <span className="text-right text-sm font-semibold text-salvia-text">
                     +{p.quantidade_produzida} <span className="block text-xs font-medium sm:inline">{p.quantidade_produzida === 1 ? "cookie" : "cookies"}</span>
                   </span>
-                </Link>
-                <div className="ml-auto flex items-center gap-1">
-                  <ProducaoModal receitas={receitas} produtos={produtos} producaoExistente={p} trigger={
-                    <IconButton aria-label={`Editar produção de ${p.produtos?.nome ?? "cookies"}`} title="Editar produção">
-                      <Pencil className="size-4" />
-                    </IconButton>
-                  } />
-                  <ConfirmDeleteButton itemName={`Produção de ${p.quantidade_produzida} ${p.produtos?.nome ?? "cookies"}`}
-                    label="produção" onConfirm={excluirProducao.bind(null, p.id)} />
-                </div>
+                </LinkFicha>
               </li>
             ))}
           </ul>

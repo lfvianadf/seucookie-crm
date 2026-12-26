@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@custom-variant computador {
+  @media (width >= 48rem) and (hover: hover) and (pointer: fine) {
+    @slot;
+  }
+}
+
 :root {
   --background: #f7f7f5;
   --foreground: #32252d;
@@ -83,6 +89,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body:has(> dialog[open]) {
+  overflow: hidden;
+}
+
 html {
   text-size-adjust: 100%;
 }
@@ -119,6 +129,45 @@ textarea {
 
 aside [aria-current="page"]:focus-visible {
   outline-color: #f7b8c9;
+}
+
+/* A coluna reserva só a faixa de ícones. O menu aberto flutua sobre o conteúdo. */
+@variant computador {
+  .menu-lateral {
+    width: 4.75rem;
+    transition: width 180ms ease-out, box-shadow 180ms ease-out;
+  }
+
+  .menu-lateral:is(:hover, :has(:focus-visible)) {
+    width: 15.5rem;
+    box-shadow: 12px 0 36px -16px rgb(57 40 50 / 22%);
+  }
+
+  .menu-lateral .rotulo-menu {
+    white-space: nowrap;
+    transition: opacity 120ms ease-out;
+  }
+
+  .menu-lateral:not(:hover, :has(:focus-visible)) {
+    .rotulo-menu { opacity: 0; }
+    .grupo-menu { position: relative; }
+    .grupo-menu::after {
+      content: "";
+      position: absolute;
+      inset: 50% 0.75rem auto;
+      height: 1px;
+      background-color: var(--border-strong);
+    }
+    .pendencias-menu {
+      position: absolute;
+      top: 0;
+      right: 0;
+      min-width: 1rem;
+      padding-inline: 3px;
+      font-size: 10px;
+      line-height: 1rem;
+    }
+  }
 }
 
 /* No Safari, a aparência nativa reduz a área de toque mesmo com min-height. */

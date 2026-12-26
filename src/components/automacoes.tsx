@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, ArrowUpRight, History, MessageCircle, Pencil, Plus, RefreshCw, Smartphone, Stamp, Trash2, Workflow } from "lucide-react";
+import { Confirmacao, type Acao } from "./confirmacao";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -31,6 +32,7 @@ type Props = { regras: Automacao[]; numeros: Numero[]; disparos: Disparo[] };
 export function Automacoes({ regras, numeros, disparos }: Props) {
   const router = useRouter();
   const toast = useToast();
+  const [acao, pedirConfirmacao] = useState<Acao | null>(null);
   const [editor, setEditor] = useState<Automacao | "nova" | null>(null);
   const [ocupado, setOcupado] = useState("");
   const [historico, setHistorico] = useState(false);
@@ -46,24 +48,23 @@ export function Automacoes({ regras, numeros, disparos }: Props) {
     setOcupado(id);
     try {
       toast(await acao());
-      router.refresh();
     } catch {
       toast("Não foi possível concluir. Atualize a página e confira o histórico.", "error");
     } finally { setOcupado(""); }
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHeader title="Automações" description="Envie mensagens de WhatsApp quando um pedido mudar de etapa no Kanban."
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Automações"
         action={<Button onClick={() => setEditor("nova")}><Plus className="size-4" /> Nova automação</Button>} />
-      <div className="mb-5 flex items-center gap-1 border-b border-border">
+      <div role="group" aria-label="Automações" className="mb-6 flex items-center gap-5 border-b border-border-strong">
         {[{ nome: "Regras", icon: Workflow }, { nome: "Histórico", icon: History }].map(({ nome, icon: Icon }, i) => (
-          <button key={nome} aria-pressed={historico === !!i} onClick={() => { setHistorico(!!i); if (i) router.refresh(); }}
-            className={`flex min-h-11 cursor-pointer items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors ${historico === !!i ? "border-b-rosa! text-berinjela" : "border-b-transparent! text-neutro-500 hover:text-berinjela"}`}>
-            <Icon className="size-4" />{nome}
+          <button key={nome} aria-pressed={historico === !!i} onClick={() => setHistorico(!!i)}
+            className="-mb-px flex min-h-12 items-center gap-2 border-b-[3px] border-transparent px-1 text-[15px] font-medium text-neutro-500 transition-colors hover:text-berinjela aria-pressed:border-rosa aria-pressed:font-bold aria-pressed:text-berinjela">
+            <Icon className="size-[18px]" />{nome}{!i && <span className="text-xs font-medium text-neutro-500">{regras.length}</span>}
           </button>
         ))}
-        <Link href="/pedidos" className="ml-auto hidden min-h-11 items-center gap-1 text-sm font-medium hover:underline sm:flex">Ver Kanban <ArrowUpRight className="size-4" /></Link>
+        <Link href="/pedidos" className="ml-auto hidden min-h-11 items-center gap-1 text-sm font-medium hover:underline sm:flex">Ver pedidos <ArrowUpRight className="size-4" /></Link>
       </div>
       {!historico ? (
         <section className="space-y-4">
@@ -72,15 +73,27 @@ export function Automacoes({ regras, numeros, disparos }: Props) {
             <span className="flex-1">Conecte um número de WhatsApp para ativar as regras. Você já pode criar e editar os textos.</span>
             <ArrowRight className="size-4 shrink-0" />
           </Link>}
-          <div className="divide-y divide-border rounded-xl border border-border bg-white">
-            {!regras.length && <p className="px-4 py-12 text-center text-sm text-neutro-500">Crie sua primeira regra para acompanhar os pedidos.</p>}
+          <div className="divide-y divide-border rounded-[1.25rem] border border-border bg-white shadow-sm">
+            {!regras.length && (
+              <div className="flex flex-col items-center px-5 py-12 text-center">
+                <div aria-hidden className="mb-5 flex items-center gap-3 text-neutro-400">
+                  <span className="grid size-12 place-items-center rounded-2xl bg-rosa/10 text-rosa"><Workflow /></span>
+                  <ArrowRight className="size-4" />
+                  <span className="grid size-12 place-items-center rounded-2xl bg-salvia-bg text-salvia-text"><MessageCircle /></span>
+                </div>
+                <h2 className="text-xl font-bold tracking-[-0.03em]">Avise o cliente quando o pedido mudar de etapa</h2>
+                <p className="mt-2 max-w-md text-sm leading-relaxed text-neutro-500">
+                  Escolha uma etapa, escreva a mensagem e confira a prévia. Você pode salvar a regra pausada.
+                </p>
+              </div>
+            )}
             {regras.map((r) => {
               const numero = numeros.find((n) => n.id === r.numero_id);
               return (
                 <div key={r.id} className="flex flex-wrap items-center gap-4 p-4 sm:p-6">
                   <div className="min-w-0 basis-full md:flex-1">
                     <div className="mb-3 flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold [overflow-wrap:anywhere]">{r.nome}</h2>
+                      <h2 className="text-lg font-bold tracking-tight wrap-anywhere">{r.nome}</h2>
                       <Badge tone={r.ativa ? "salvia" : "neutral"}><BadgeDot tone={r.ativa ? "salvia" : "neutral"} />{r.ativa ? "Ativa" : "Pausada"}</Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -89,26 +102,33 @@ export function Automacoes({ regras, numeros, disparos }: Props) {
                       <span className="inline-flex items-center gap-1.5"><MessageCircle className="size-4" />WhatsApp</span>
                       {r.cartao && <span className="inline-flex items-center gap-1.5"><Stamp className="size-4" />Cartão fidelidade</span>}
                     </div>
-                    <p className="mt-3 text-xs text-neutro-500">{r.origem ? ORIGEM_LABEL[r.origem] : "Todas as origens"} · {numero ? numero.nome + (numero.estado !== "conectado" ? " (desconectado)" : "") : "Sem número definido"}</p>
+                    <p className="mt-3 line-clamp-2 text-sm leading-relaxed wrap-anywhere text-neutro-700">{r.mensagem}</p>
+                    <p className="mt-2 text-[13px] text-neutro-500">{r.origem ? ORIGEM_LABEL[r.origem] : "Todas as origens"} · {numero ? numero.nome + (numero.estado !== "conectado" ? " (desconectado)" : "") : "Sem número definido"}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
                     <Button variant="secondary" disabled={!!ocupado} loading={ocupado === r.id}
                       onClick={() => {
                         if (!r.ativa && numero?.estado !== "conectado") { setEditor(r); return; }
-                        if (!r.ativa && !confirm(`Ativar envios pelo número ${numero?.nome} ao entrar em “${STATUS_LABEL[r.etapa]}”?`)) return;
-                        void executar(r.id, async () => {
-                          await ativarAutomacao(r.id,!r.ativa);
+                        const alterar = () => void executar(r.id, async () => {
+                          await ativarAutomacao(r.id, !r.ativa);
                           return r.ativa ? "Regra pausada." : "Regra ativada.";
+                        });
+                        if (r.ativa) alterar();
+                        else pedirConfirmacao({
+                          titulo: "Ativar envios automáticos?", botao: "Ativar envios", confirmar: alterar,
+                          texto: `O número ${numero?.nome} enviará a mensagem de “${r.nome}” quando um pedido entrar em “${STATUS_LABEL[r.etapa]}”.`,
                         });
                       }}>{r.ativa ? "Pausar" : "Ativar"}</Button>
                     <IconButton size="toque" aria-label={`Editar ${r.nome}`} onClick={() => setEditor(r)}><Pencil className="size-4" /></IconButton>
                     <IconButton size="toque" tone="destructive" disabled={!!ocupado || r.ativa} title={r.ativa ? "Pause a regra para excluir" : "Excluir regra"}
-                      aria-label={`Excluir ${r.nome}`} onClick={() => {
-                        if (confirm(`Excluir “${r.nome}”? O histórico será preservado.`)) void executar(r.id, async () => {
+                      aria-label={`Excluir ${r.nome}`} onClick={() => pedirConfirmacao({
+                        titulo: "Excluir regra?", botao: "Excluir regra", destrutiva: true,
+                        texto: `A regra “${r.nome}” será excluída. O histórico de envios será preservado.`,
+                        confirmar: () => void executar(r.id, async () => {
                           await excluirAutomacao(r.id);
                           return "Regra excluída.";
-                        });
-                      }}><Trash2 className="size-4" /></IconButton>
+                        }),
+                      })}><Trash2 className="size-4" /></IconButton>
                   </div>
                 </div>
               );
@@ -122,7 +142,7 @@ export function Automacoes({ regras, numeros, disparos }: Props) {
             <h2 className="font-semibold">Últimos 50 disparos</h2>
             <IconButton size="toque" aria-label="Atualizar histórico" onClick={() => router.refresh()}><RefreshCw className="size-4" /></IconButton>
           </div>
-          <div className="divide-y divide-border rounded-xl border border-border bg-white">
+          <div className="divide-y divide-border rounded-[1.25rem] border border-border bg-white shadow-sm">
             {!disparos.length && <p className="p-8 text-center text-sm text-neutro-500">Nenhum envio automático registrado.</p>}
             {disparos.map((d) => (
               <div key={d.id} className="flex flex-wrap items-center gap-3 p-4">
@@ -134,18 +154,21 @@ export function Automacoes({ regras, numeros, disparos }: Props) {
                 <Badge tone={situacao[d.estado][1]}>{situacao[d.estado][0]}</Badge>
                 {d.conversa_id && <Link href={`/chat?conversa=${d.conversa_id}`} className="inline-flex min-h-11 items-center text-xs font-medium underline">Ver conversa</Link>}
                 {(d.estado === "falhou" || d.estado === "pendente") && <Button variant="secondary" disabled={!!ocupado} loading={ocupado === d.id}
-                  onClick={() => {
-                    if (confirm("Tentar o envio desta mensagem agora?")) void executar(d.id, async () => {
+                  onClick={() => pedirConfirmacao({
+                    titulo: "Tentar o envio agora?", botao: "Tentar envio",
+                    texto: `A mensagem de “${d.nome}” será enviada pelo WhatsApp para o pedido #${d.pedido_id.slice(0, 8)}.`,
+                    confirmar: () => void executar(d.id, async () => {
                       const retorno = await repetirDisparo(d.id);
                       if (retorno.erro) throw new Error(retorno.erro);
                       return situacao[retorno.estado][0];
-                    });
-                  }}>Tentar envio</Button>}
+                    }),
+                  })}>Tentar envio</Button>}
               </div>
             ))}
           </div>
         </section>
       )}
+      {acao && <Confirmacao acao={acao} fechar={() => pedirConfirmacao(null)} />}
       {editor && <Editor regra={editor === "nova" ? undefined : editor} numeros={numeros} fechar={() => setEditor(null)} />}
     </div>
   );

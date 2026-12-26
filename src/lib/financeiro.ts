@@ -1,3 +1,4 @@
+import { todas } from "@/lib/supabase/todas";
 import { createClient } from "@/lib/supabase/server";
 import { custoEmbalagens } from "@/lib/embalagens";
 import { instanteProducao, mesDe, mesesInterceptados, parcelaNoPeriodo, type Periodo } from "@/lib/competencia";
@@ -91,21 +92,6 @@ export type ResumoFinanceiro = {
     herdado: boolean;
   }[];
 };
-
-// Um ano pode ultrapassar o limite de linhas de uma resposta do PostgREST.
-// A ordem por id desempata registros da mesma data.
-async function todas<T>(consulta: {
-  range(inicio: number, fim: number): PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
-}) {
-  const data: T[] = [];
-  const tamanho = 500;
-  while (true) {
-    const pagina = await consulta.range(data.length, data.length + tamanho - 1);
-    if (pagina.error) throw new Error(pagina.error.message);
-    data.push(...(pagina.data ?? []));
-    if (pagina.data?.length !== tamanho) return data;
-  }
-}
 
 export async function producoesNoPeriodo(supabase: Awaited<ReturnType<typeof createClient>>, { inicio, fim }: Periodo) {
   // Inclui a meia-noite UTC para ler o dia de produção do formulário antigo.

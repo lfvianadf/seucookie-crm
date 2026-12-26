@@ -72,9 +72,7 @@ export async function excluirProducao(id: string) {
 // produção mexe em insumo, produto e no cálculo das receitas — as três
 // telas precisam ser invalidadas junto.
 function revalidarInsumos() {
-  revalidatePath("/insumos/producao");
-  revalidatePath("/insumos");
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
   revalidatePath("/produtos");
   revalidatePath("/");
   revalidatePath("/okrs");

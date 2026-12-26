@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { LinkFicha } from "./link-ficha";
+import { AlertTriangle, ArrowUpRight } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { formatarMoeda } from "@/lib/formatacao";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
@@ -46,7 +47,9 @@ export function ReceitaCustoModal({
           {itens.map(item => (
             <li key={item.insumoId} className="py-4">
               <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
-                <p className="min-w-0 wrap-anywhere">{item.nome}</p>
+                <LinkFicha tipo="insumo" id={item.insumoId} className="group inline-flex min-w-0 items-center gap-1.5 wrap-anywhere hover:text-rosa hover:underline">
+                  {item.nome}<ArrowUpRight aria-hidden className="size-3.5 shrink-0 text-neutro-400 group-hover:text-rosa" />
+                </LinkFicha>
                 <p className="shrink-0">{formatarMoeda(item.custoNaReceita)}</p>
               </div>
               <p className="mt-1 text-[13px] text-neutro-500">

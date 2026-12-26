@@ -151,6 +151,7 @@ export async function criarProduto(formData: FormData) {
   await sincronizarBoxItens(supabase, produto.id, tipoProduto, canal, formData);
 
   revalidatePath("/produtos");
+  revalidatePath("/insumos", "layout");
   return produto;
 }
 
@@ -219,6 +220,7 @@ export async function atualizarProduto(id: string, formData: FormData) {
   if (!produto.codigo_natal) await sincronizarBoxItens(supabase, id, tipoProduto, canal, formData);
 
   revalidatePath("/produtos");
+  revalidatePath("/insumos", "layout");
 }
 
 export async function alternarDisponibilidade(id: string, disponivel: boolean) {
@@ -232,4 +234,5 @@ export async function excluirProduto(id: string) {
   const supabase = await createClient();
   await supabase.from("produtos").delete().eq("id", id).throwOnError();
   revalidatePath("/produtos");
+  revalidatePath("/insumos", "layout");
 }

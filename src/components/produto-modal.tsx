@@ -1,14 +1,50 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { ImagePlus } from "lucide-react";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Modal } from "@/components/modal";
 import { Label, Input, Select, Textarea, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { criarProduto, atualizarProduto } from "@/lib/actions/produtos";
+import { criarProduto, atualizarProduto, excluirProduto } from "@/lib/actions/produtos";
 import { CANAL_ORDEM, CANAL_LABEL, CANAL_HINT } from "@/lib/encomenda";
 import type { TipoProduto, ProdutoCanal } from "@/lib/types/database";
+
+function FotoProduto({ atual }: { atual?: string | null }) {
+  const [previa, setPrevia] = useState<string>();
+  const foto = previa || atual;
+  useEffect(() => () => { if (previa) URL.revokeObjectURL(previa); }, [previa]);
+
+  return (
+    <label className="relative flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border-strong p-2.5 transition-colors hover:border-rosa focus-within:outline-2 focus-within:outline-rosa">
+      {foto ? (
+        <Image src={foto} alt="" width={64} height={64} unoptimized={!!previa} className="size-14 shrink-0 rounded-lg object-cover" />
+      ) : (
+        <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-rosa/10 text-rosa"><ImagePlus className="size-5" /></span>
+      )}
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{foto ? "Trocar foto" : "Adicionar foto"}</span>
+        <span className="block text-xs text-neutro-500">{previa ? "A nova foto será enviada ao salvar." : "Escolha uma imagem ou arraste o arquivo aqui."}</span>
+      </span>
+      <input
+        name="foto"
+        type="file"
+        accept="image/*"
+        aria-label="Foto do produto"
+        onChange={({ currentTarget }) => {
+          const arquivo = currentTarget.files?.[0];
+          const invalido = arquivo && !arquivo.type.startsWith("image/");
+          currentTarget.setCustomValidity(invalido ? "Escolha um arquivo de imagem." : "");
+          currentTarget.reportValidity();
+          setPrevia(arquivo && !invalido ? URL.createObjectURL(arquivo) : undefined);
+        }}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      />
+    </label>
+  );
+}
 
 type Receita = { id: string; nome: string };
 type CookieOpcao = { id: string; nome: string };
@@ -45,6 +81,7 @@ export function ProdutoModal({
   trigger: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [erro, setErro] = useState("");
   const [isPending, startTransition] = useTransition();
   const [tipoProduto, setTipoProduto] = useState<TipoProduto>(
     produtoExistente?.tipo_produto ?? "cookie"
@@ -70,17 +107,29 @@ export function ProdutoModal({
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    setErro("");
     startTransition(async () => {
-      if (produtoExistente) {
-        await atualizarProduto(produtoExistente.id, formData);
-      } else {
-        await criarProduto(formData);
-        formRef.current?.reset();
-        setCookiesSelecionados(new Set());
+      try {
+        if (produtoExistente) {
+          await atualizarProduto(produtoExistente.id, formData);
+        } else {
+          await criarProduto(formData);
+          formRef.current?.reset();
+        }
+        setOpen(false);
+        toast(produtoExistente ? "Produto salvo" : "Produto criado");
+      } catch {
+        setErro("Não foi possível salvar. Confira os dados do produto e tente novamente.");
       }
-      setOpen(false);
-      toast(produtoExistente ? "Produto salvo" : "Produto criado");
     });
+  }
+
+  function abrir() {
+    setErro("");
+    setTipoProduto(produtoExistente?.tipo_produto ?? "cookie");
+    setCanal(produtoExistente?.canal ?? "varejo");
+    setCookiesSelecionados(new Set(boxCookieIdsExistentes ?? []));
+    setOpen(true);
   }
 
   const ehBox = tipoProduto === "box";
@@ -88,50 +137,17 @@ export function ProdutoModal({
 
   return (
     <>
-      <span onClick={() => setOpen(true)}>{trigger}</span>
+      <span className={produtoExistente ? "flex flex-1" : undefined} onClick={abrir}>{trigger}</span>
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!isPending) setOpen(false); }}
+        maxWidth="max-w-2xl"
         title={produtoExistente ? "Editar produto" : "Novo produto"}
       >
         <form ref={formRef} onSubmit={handleSubmit}>
-          <FieldGroup className="mb-6">
-            <div>
-              <Label htmlFor="foto">
-                Foto{" "}
-                {produtoExistente?.foto_url && "(enviar nova substitui a atual)"}
-              </Label>
-              <div className="relative">
-                {produtoExistente?.foto_url && (
-                  <Image
-                    src={produtoExistente.foto_url}
-                    alt={produtoExistente.nome}
-                    width={64}
-                    height={64}
-                    className="pointer-events-none absolute top-1/2 left-3 size-16 -translate-y-1/2 rounded-lg object-cover"
-                  />
-                )}
-                <input
-                  id="foto"
-                  name="foto"
-                  type="file"
-                  accept="image/*"
-                  aria-describedby="foto-ajuda"
-                  onChange={({ currentTarget }) => {
-                    const foto = currentTarget.files?.[0];
-                    currentTarget.setCustomValidity(
-                      foto && !foto.type.startsWith("image/") ? "Escolha um arquivo de imagem." : ""
-                    );
-                    currentTarget.reportValidity();
-                  }}
-                  className={`w-full cursor-pointer rounded-lg border border-dashed border-border-strong py-8 pr-3 text-sm text-neutro-500 hover:border-rosa focus-visible:outline-rosa file:mr-2 file:cursor-pointer file:font-medium file:text-berinjela ${produtoExistente?.foto_url ? "pl-24" : "pl-3"}`}
-                />
-              </div>
-              <p id="foto-ajuda" className="mt-1 text-xs text-neutro-500">
-                Arraste a foto para o campo ou clique para escolher uma imagem.
-              </p>
-            </div>
+          <FieldGroup className="mb-5 sm:grid sm:grid-cols-2 sm:items-start sm:gap-4 sm:space-y-0!">
+            <FotoProduto atual={produtoExistente?.foto_url} />
 
             <div>
               <Label htmlFor="nome">Nome</Label>
@@ -174,7 +190,7 @@ export function ProdutoModal({
               <p className="mt-1 text-xs text-neutro-500">{CANAL_HINT[canal]}</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid items-end gap-4 min-[390px]:grid-cols-2 sm:col-span-2">
               <div>
                 <Label htmlFor="numero_receita">Nº receita</Label>
                 <Input
@@ -190,6 +206,8 @@ export function ProdutoModal({
                   id="preco"
                   name="preco"
                   type="number"
+                  min={0}
+                  inputMode="decimal"
                   step="0.01"
                   defaultValue={produtoExistente?.preco}
                   required
@@ -210,8 +228,7 @@ export function ProdutoModal({
                   placeholder="ex: 4"
                 />
                 <p className="mt-1 text-xs text-neutro-500">
-                  O pedido só aceita a box com exatamente essa quantidade.
-                  Deixe vazio pra permitir qualquer combinação.
+                  Deixe em branco para aceitar qualquer quantidade.
                 </p>
               </div>
             ) : (
@@ -227,14 +244,29 @@ export function ProdutoModal({
                   defaultValue={produtoExistente?.acrescimo_box ?? 0}
                 />
                 <p className="mt-1 text-xs text-neutro-500">
-                  Quanto esse sabor soma ao preço da box, por unidade. Deixe 0
-                  se ele não encarece a caixa.
+                  Valor extra por unidade deste sabor na caixa.
                 </p>
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
+            <div>
+              <Label htmlFor="receita_id">Receita (ficha técnica)</Label>
+              <Select
+                id="receita_id"
+                name="receita_id"
+                defaultValue={produtoExistente?.receita_id ?? ""}
+              >
+                <option value="">Nenhuma</option>
+                {receitas.map((receita) => (
+                  <option key={receita.id} value={receita.id}>
+                    {receita.nome}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="grid items-end gap-4 min-[390px]:grid-cols-2 sm:col-span-2">
+              <div className={ehBox || sobDemanda ? "min-[390px]:col-span-2" : ""}>
                 <Label htmlFor="capitulo">Seção do cardápio</Label>
                 <Input
                   id="capitulo"
@@ -257,7 +289,7 @@ export function ProdutoModal({
             </div>
 
             {ehBox && !sobDemanda && (
-              <div>
+              <div className="sm:col-span-2">
                 <Label>Cookies que podem ir dentro dessa box</Label>
                 <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border-strong p-2">
                   {cookiesDisponiveis.length === 0 && (
@@ -283,29 +315,12 @@ export function ProdutoModal({
                   ))}
                 </div>
                 <p className="mt-1 text-xs text-neutro-500">
-                  O estoque e a disponibilidade da box são calculados a
-                  partir desses cookies — não dá pra editar manualmente.
+                  Os sabores selecionados determinam o estoque e a disponibilidade da caixa.
                 </p>
               </div>
             )}
 
-            <div>
-              <Label htmlFor="receita_id">Receita (ficha técnica)</Label>
-              <Select
-                id="receita_id"
-                name="receita_id"
-                defaultValue={produtoExistente?.receita_id ?? ""}
-              >
-                <option value="">Nenhuma</option>
-                {receitas.map((receita) => (
-                  <option key={receita.id} value={receita.id}>
-                    {receita.nome}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div>
+            <div className="sm:col-span-2">
               <Label htmlFor="descricao">Descrição</Label>
               <Textarea
                 id="descricao"
@@ -316,7 +331,7 @@ export function ProdutoModal({
             </div>
 
             {canal !== "encomenda" && (
-              <div>
+              <div className="sm:col-span-2">
                 <label className="flex items-center gap-2 text-sm text-berinjela">
                   <input
                     type="checkbox"
@@ -331,14 +346,21 @@ export function ProdutoModal({
                   {sobDemanda
                     ? "O cardápio de Natal é feito sob demanda e não desconta o estoque de pronta entrega."
                     : ehBox
-                    ? "Pra box, isso é automático: fica disponível enquanto algum dos cookies selecionados tiver estoque."
-                    : "Fica indisponível sozinho quando o estoque chega a 0 (cada pedido desconta a quantidade vendida)."}
+                    ? "A box fica disponível enquanto houver estoque de algum sabor selecionado."
+                    : "O produto sai do site quando o estoque acaba."}
                 </p>
               </div>
             )}
           </FieldGroup>
 
-          <div className="flex justify-end gap-2 border-t border-border pt-5">
+          {erro && <p role="alert" className="mb-3 rounded-xl bg-erro-bg p-3 text-sm text-erro-text">{erro}</p>}
+          <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-white px-4 py-3 sm:-bottom-6 sm:-mx-7 sm:-mb-6 sm:px-7 sm:py-4">
+            {produtoExistente && (
+              <div className="mr-auto">
+                <ConfirmDeleteButton label="produto" itemName={produtoExistente.nome} size="toque"
+                  onConfirm={async () => { await excluirProduto(produtoExistente.id); setOpen(false); }} />
+              </div>
+            )}
             <Button
               type="button"
               variant="ghost"

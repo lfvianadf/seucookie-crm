@@ -60,7 +60,6 @@ export function NovoPedidoModal({
         open={open}
         onClose={fechar}
         title="Novo pedido"
-        description="Telefone, itens, confirmar. O mais rápido possível."
         maxWidth="max-w-3xl"
       >
         <NovoPedidoForm

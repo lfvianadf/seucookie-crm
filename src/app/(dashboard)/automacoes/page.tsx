@@ -1,10 +1,12 @@
 import { consultarAutomacoes } from "@/lib/actions/automacoes";
 import { Automacoes } from "@/components/automacoes";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function AutomacoesPage() {
-  const db = await createClient();
-  const { data } = await db.from("chat_equipe").select("usuario_id").maybeSingle();
-  if (!data) return <p role="alert">Acesso restrito à equipe de atendimento.</p>;
-  return <Automacoes {...await consultarAutomacoes()} />;
+  // A consulta já verifica o acesso à equipe antes de ler regras e disparos.
+  const restrito = "Acesso restrito à equipe de atendimento.";
+  const dados = await consultarAutomacoes().catch(erro => {
+    if (erro instanceof Error && erro.message === restrito) return null;
+    throw erro;
+  });
+  return dados ? <Automacoes {...dados} /> : <p role="alert">{restrito}</p>;
 }

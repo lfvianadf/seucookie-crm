@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { todas } from "@/lib/supabase/todas";
 import { createClient } from "@/lib/supabase/server";
 import { normalizarTelefone } from "@/lib/telefone";
 
@@ -110,15 +111,11 @@ export async function atualizarCliente(id: string, formData: FormData) {
 
 export async function buscarPedidosDoCliente(clienteId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
+  return todas(supabase
     .from("pedidos")
-    .select(
-      "id, status, valor_total, data_pedido, pedido_itens(quantidade, produtos(nome))"
-    )
+    .select("id, status, tipo_venda, valor_total, data_pedido, pedido_itens(quantidade, produtos(nome))")
     .eq("cliente_id", clienteId)
-    .order("data_pedido", { ascending: false }).throwOnError();
-
-  return data ?? [];
+    .order("data_pedido", { ascending: false }).order("id"));
 }
 
 export async function excluirCliente(id: string) {

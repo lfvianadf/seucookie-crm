@@ -47,11 +47,11 @@ export function PeriodoMeta({ referencia, onChange }: {
   return (
     <fieldset disabled={pendente} className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full" aria-busy={pendente}>
       <legend className="sr-only">Período da meta</legend>
-      <div className="flex w-full rounded-xl bg-berinjela-100/60 p-1 sm:w-auto">
+      <div className="flex w-full rounded-xl border border-border bg-white p-1 shadow-sm sm:w-auto">
         {Object.entries(opcoes).map(([chave, label]) => (
           <button key={chave} type="button" aria-pressed={tipo === chave}
             onClick={() => escolherPeriodo(chave)}
-            className="min-h-11 flex-1 cursor-pointer rounded-lg px-2 text-sm font-medium text-neutro-500 transition-colors hover:text-berinjela aria-pressed:bg-white aria-pressed:text-berinjela aria-pressed:shadow-sm sm:px-3">
+            className="min-h-11 flex-1 rounded-lg px-2 text-[13px] font-semibold text-neutro-500 transition-colors hover:bg-berinjela-50 aria-pressed:bg-berinjela aria-pressed:text-white sm:min-h-10 sm:px-3 sm:text-sm">
             {label}
           </button>
         ))}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/sidebar";
 
@@ -14,6 +15,7 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const botaoMenu = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const chat = pathname === "/chat";
 
@@ -28,24 +30,33 @@ export function DashboardShell({
   // trava o scroll do body enquanto o drawer mobile está aberto
   useEffect(() => {
     if (!open) return;
+    const desktop = window.matchMedia("(min-width: 48rem) and (hover: hover) and (pointer: fine)");
+    const aoRedimensionar = () => { if (desktop.matches) setOpen(false); };
+    const botao = botaoMenu.current;
+    const overflow = document.body.style.overflow;
+    document.querySelector<HTMLButtonElement>("#menu-principal button")?.focus({ preventScroll: true });
     function fechar(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
+    desktop.addEventListener("change", aoRedimensionar);
     document.addEventListener("keydown", fechar);
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", fechar);
-      document.body.style.overflow = "";
+      desktop.removeEventListener("change", aoRedimensionar);
+      document.body.style.overflow = overflow;
+      botao?.focus({ preventScroll: true });
     };
   }, [open]);
 
   return (
-    <div className={`flex flex-col bg-neutro-50 md:h-dvh md:flex-row md:overflow-hidden ${chat ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
+    <div className={`flex flex-col bg-neutro-50 computador:h-dvh computador:flex-row computador:overflow-hidden ${chat ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:p-3">
         Ir para o conteúdo
       </a>
-      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-white/95 px-3 py-2 backdrop-blur-md md:hidden">
+      <header inert={open} className="sticky top-0 z-30 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white/95 px-3 py-2 backdrop-blur-md computador:hidden">
         <button
+          ref={botaoMenu}
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Abrir menu"
@@ -55,21 +66,23 @@ export function DashboardShell({
         >
           <Menu className="h-5 w-5" strokeWidth={1.75} />
         </button>
-        <Image src="/logo-mascote.png" alt="" width={32} height={32} className="rounded-full" />
-        <span className="text-[17px] font-bold tracking-[-0.04em]">Seu Cookie</span>
+        <Link href="/" aria-label="Seu Cookie, ir ao início" className="flex min-h-11 items-center gap-2 rounded-lg pr-1">
+          <span className="text-[17px] font-bold tracking-[-0.04em]">Seu Cookie</span>
+          <Image src="/logo-mascote.png" alt="" width={36} height={36} className="rounded-full" />
+        </Link>
       </header>
 
       {open && (
         <button
           type="button"
-          aria-label="Fechar menu"
+          aria-hidden tabIndex={-1}
           onClick={() => setOpen(false)}
-          className="animate-overlay-in fixed inset-0 z-40 cursor-default bg-berinjela/40 backdrop-blur-[2px] md:hidden"
+          className="animate-overlay-in fixed inset-0 z-40 cursor-default bg-berinjela/40 backdrop-blur-[2px] computador:hidden"
         />
       )}
 
       <div id="menu-principal"
-        className={`fixed inset-y-0 left-0 z-50 transition-transform duration-200 ease-out md:static md:z-auto md:flex md:visible md:h-dvh md:shrink-0 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 transition-transform duration-200 ease-out computador:relative computador:w-[4.75rem] computador:flex computador:visible computador:h-dvh computador:shrink-0 computador:translate-x-0 ${
           open ? "translate-x-0" : "invisible -translate-x-full"
         }`}
       >
@@ -81,8 +94,8 @@ export function DashboardShell({
       </div>
 
       {/* só o conteúdo rola: a sidebar fica fixa no desktop */}
-      <main id="conteudo" tabIndex={-1} className={`min-w-0 flex-1 scroll-mt-16 focus:outline-none ${chat ?
-        "min-h-0 overflow-hidden bg-white" : "overflow-x-hidden px-4 py-6 md:overflow-y-auto md:p-6 lg:p-8 xl:px-10 xl:py-9 2xl:px-12"}`}>
+      <main id="conteudo" inert={open} tabIndex={-1} className={`min-w-0 flex-1 scroll-mt-16 focus:outline-none ${chat ?
+        "min-h-0 overflow-hidden bg-white" : "overflow-x-hidden px-4 py-6 computador:overflow-y-auto computador:p-6 lg:p-8 xl:px-10 xl:py-9 2xl:px-12"}`}>
         {children}
       </main>
     </div>

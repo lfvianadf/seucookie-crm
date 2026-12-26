@@ -17,10 +17,9 @@ export const CANAL_LABEL: Record<ProdutoCanal, string> = {
 
 // Só aparece no seletor de cadastro do produto, pra ajudar a decidir.
 export const CANAL_HINT: Record<ProdutoCanal, string> = {
-  varejo: "vende no site, pro amigo, no balcão — preço normal",
-  ambos: "o mesmo produto serve os dois canais",
-  encomenda:
-    "preço de atacado, só aparece ao criar encomenda — nunca no site, mesmo se marcado disponível",
+  varejo: "Venda pelo site ou no balcão.",
+  ambos: "O mesmo preço vale para os dois canais.",
+  encomenda: "Exclusivo para encomendas, fora do site.",
 };
 
 export function agruparPorCanal<T extends { canal: ProdutoCanal }>(
@@ -62,13 +61,15 @@ export type SituacaoEncomenda =
   | "agendada"
   | "atrasada"
   | "entregue_pendente"
-  | "acertada";
+  | "acertada"
+  | "cancelada";
 
 export const SITUACAO_ENCOMENDA_LABEL: Record<SituacaoEncomenda, string> = {
   agendada: "Agendada",
   atrasada: "Atrasada",
   entregue_pendente: "Aguardando acerto",
   acertada: "Acertada",
+  cancelada: "Cancelada",
 };
 
 export const SITUACAO_ENCOMENDA_TONE: Record<SituacaoEncomenda, BadgeTone> = {
@@ -76,23 +77,33 @@ export const SITUACAO_ENCOMENDA_TONE: Record<SituacaoEncomenda, BadgeTone> = {
   atrasada: "erro",
   entregue_pendente: "atencao",
   acertada: "salvia",
+  cancelada: "neutral",
 };
 
-/**
- * Deriva a situação a partir do que já existe (status, data prevista,
- * existência de acerto) — nunca guardada, pelo mesmo motivo de o cartão
- * fidelidade não guardar contador: um campo redundante desanda em silêncio
- * quando o pedido é editado por outro caminho.
- */
 export function situacaoEncomenda(pedido: {
   status: string;
-  data_entrega_prevista: string | null;
-  temAcerto: boolean;
-}): SituacaoEncomenda {
-  if (pedido.temAcerto) return "acertada";
+  entrega: string | null;
+  acerto: { valor_recebido: number } | null;
+}, hoje: string): SituacaoEncomenda {
+  if (pedido.status === "cancelado") return "cancelada";
+  if (pedido.acerto) return "acertada";
   if (pedido.status === "entregue") return "entregue_pendente";
-  const atrasada =
-    !!pedido.data_entrega_prevista &&
-    new Date(pedido.data_entrega_prevista) < new Date();
-  return atrasada ? "atrasada" : "agendada";
+  return pedido.entrega && pedido.entrega < hoje ? "atrasada" : "agendada";
+}
+
+export function resumirEncomendas(lista: {
+  situacao: SituacaoEncomenda;
+  valor_total: number;
+  acerto: { valor_recebido: number } | null;
+}[]) {
+  const quantidades = { agendada: 0, atrasada: 0, entregue_pendente: 0, acertada: 0, cancelada: 0 };
+  let entregar = 0, receber = 0, recebido = 0;
+  for (const e of lista) {
+    quantidades[e.situacao]++;
+    if (e.situacao === "cancelada") continue;
+    if (e.acerto) recebido += Number(e.acerto.valor_recebido);
+    else if (e.situacao === "entregue_pendente") receber += Number(e.valor_total);
+    else entregar += Number(e.valor_total);
+  }
+  return { quantidades, entregar, receber, recebido };
 }

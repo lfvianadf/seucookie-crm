@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Send, Gift, Copy, Check } from "lucide-react";
+import { Confirmacao } from "./confirmacao";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { registrarResgate } from "@/lib/actions/fidelidade";
@@ -22,6 +23,7 @@ export function FidelidadeAcoes({
 }) {
   const [isPending, startTransition] = useTransition();
   const [enviando, setEnviando] = useState(false);
+  const [confirmar, setConfirmar] = useState(false);
   const [copiada, setCopiada] = useState(false);
   const toast = useToast();
   const [erro, setErro] = useState("");
@@ -101,7 +103,6 @@ export function FidelidadeAcoes({
   }
 
   function resgatar() {
-    if (!window.confirm(`Confirmar a entrega da cortesia para ${nome}?`)) return;
     setErro("");
     startTransition(async () => {
       try {
@@ -131,12 +132,17 @@ export function FidelidadeAcoes({
         </Button>
 
         {temCortesia && (
-          <Button onClick={resgatar} loading={isPending} className="flex-1 whitespace-nowrap">
+          <Button aria-haspopup="dialog" onClick={() => setConfirmar(true)} loading={isPending} className="flex-1 whitespace-nowrap">
             <Gift className="h-4 w-4" strokeWidth={1.75} />
             Entreguei
           </Button>
         )}
       </div>
+
+      {confirmar && temCortesia && <Confirmacao fechar={() => setConfirmar(false)} acao={{
+        titulo: "Registrar cortesia?", botao: "Confirmar entrega", confirmar: resgatar,
+        texto: `Uma cortesia será descontada do saldo de ${nome}.`,
+      }} />}
 
       {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
 
@@ -147,7 +153,7 @@ export function FidelidadeAcoes({
         onClick={copiarMensagem}
         className="group flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-berinjela-50/50 px-3 py-2 text-left transition-colors duration-150 hover:bg-berinjela-50"
       >
-        <span className="min-w-0 flex-1 truncate text-xs text-neutro-600">
+        <span className="min-w-0 flex-1 truncate text-xs text-neutro-700">
           {mensagem}
         </span>
         <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-neutro-500 group-hover:text-berinjela">

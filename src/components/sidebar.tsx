@@ -84,7 +84,7 @@ function ConversasPendentes() {
       void db.removeChannel(canal);
     };
   }, []);
-  return total > 0 ? <span className="ml-auto min-w-5 rounded-full bg-rosa px-1.5 text-center text-[11px] leading-5 font-semibold text-white"
+  return total > 0 ? <span className="pendencias-menu ml-auto min-w-5 rounded-full bg-rosa px-1.5 text-center text-[11px] leading-5 font-semibold text-white"
     aria-label={total === 1 ? "1 conversa pendente" : `${total} conversas pendentes`}>{total > 99 ? "99+" : total}</span> : null;
 }
 
@@ -134,33 +134,33 @@ export function Sidebar({
     return (
       <Link key={link.href} href={link.href} onClick={onNavigate}
         aria-current={atual ? "page" : undefined} ref={atual ? selecionado : null}
-        className={`group relative flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2 ${
-          link === CONFIG ? "md:min-h-10" : "md:max-h-11 md:min-h-[34px] md:flex-1 md:[@media(max-height:600px)]:min-h-[30px]!"} ${
+        className={`group relative flex min-h-11 shrink-0 items-center gap-3 overflow-hidden rounded-xl px-4 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2 ${
+          link === CONFIG ? "computador:min-h-10" : "computador:max-h-11 computador:min-h-[34px] computador:flex-1 computador:[@media(max-height:600px)]:min-h-[30px]!"} ${
           atual ? "bg-berinjela text-white shadow-sm" : "text-neutro-700 hover:bg-berinjela-50 hover:text-berinjela"}`}>
-        <Icon aria-hidden className="size-[18px] shrink-0 motion-safe:transition-transform motion-safe:group-hover:scale-105" strokeWidth={1.75} />
-        {link.label}
+        <Icon aria-hidden className="size-5 shrink-0 motion-safe:transition-transform motion-safe:group-hover:scale-105" strokeWidth={1.75} />
+        <span className="rotulo-menu">{link.label}</span>
         {link.href === "/chat" && <ConversasPendentes />}
       </Link>
     );
   }
 
   return (
-    <aside className="flex h-full w-[min(19rem,88vw)] shrink-0 flex-col border-r border-border bg-white text-berinjela md:w-52 lg:w-56 xl:w-60">
-      <div className="flex h-20 shrink-0 items-center gap-2.5 px-5 md:[@media(max-height:740px)]:h-16 md:[@media(max-height:600px)]:h-12">
+    <aside className="menu-lateral flex h-full w-[min(19rem,88vw)] shrink-0 flex-col overflow-hidden border-r border-border bg-white text-berinjela">
+      <div className="flex h-20 shrink-0 items-center gap-2.5 px-[18px] computador:[@media(max-height:740px)]:h-16 computador:[@media(max-height:600px)]:h-12">
         <Image
           src="/logo-mascote.png"
           alt=""
           width={40}
           height={40}
-          className="rounded-full md:[@media(max-height:600px)]:size-8"
+          className="shrink-0 rounded-full"
         />
-        <p className="min-w-0 flex-1 text-xl font-bold tracking-[-0.05em]">Seu Cookie</p>
+        <p className="rotulo-menu min-w-0 flex-1 text-xl font-bold tracking-[-0.05em]">Seu Cookie</p>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar menu"
-            className="-mr-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-neutro-500 transition-colors hover:bg-berinjela-50 md:hidden"
+            className="-mr-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-neutro-500 transition-colors hover:bg-berinjela-50 computador:hidden"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -172,8 +172,8 @@ export function Sidebar({
           {SECOES.map((secao) => (
             <Fragment key={secao.titulo ?? "inicio"}>
               {secao.titulo && (
-                <div className="mt-4 mb-1 shrink-0 px-3.5 text-[11px] font-bold tracking-[0.09em] text-neutro-400 uppercase md:[@media(max-height:760px)]:my-1 md:[@media(max-height:680px)]:mx-3 md:[@media(max-height:680px)]:h-px md:[@media(max-height:680px)]:bg-border md:[@media(max-height:680px)]:text-[0px]">
-                  {secao.titulo}
+                <div className="grupo-menu mt-3 mb-1 shrink-0 px-3.5 text-[11px] font-bold tracking-[0.09em] text-neutro-400 uppercase computador:[@media(max-height:760px)]:my-1 computador:[@media(max-height:680px)]:mx-3 computador:[@media(max-height:680px)]:h-px computador:[@media(max-height:680px)]:bg-border computador:[@media(max-height:680px)]:text-[0px]">
+                  <span className="rotulo-menu">{secao.titulo}</span>
                 </div>
               )}
               {secao.links.map(item)}
@@ -183,11 +183,9 @@ export function Sidebar({
         <div className="shrink-0 border-t border-border px-3 pt-1.5">{item(CONFIG)}</div>
       </nav>
 
-      <div className="flex shrink-0 items-center gap-1.5 pr-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-6">
-        <p className="min-w-0 flex-1 truncate text-[13px] text-neutro-500" title={userEmail}>{userEmail}</p>
-        <form action={logout}>
-          <LogoutButton />
-        </form>
+      <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <form action={logout}><LogoutButton /></form>
+        <p className="rotulo-menu min-w-0 flex-1 truncate text-right text-xs text-neutro-500" title={userEmail}>{userEmail}</p>
       </div>
     </aside>
   );

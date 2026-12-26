@@ -3,22 +3,36 @@
 import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { MapPin } from "lucide-react";
+import { ArrowUpRight, ClipboardList, Columns3, List, MapPin } from "lucide-react";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
 import { useToast } from "@/components/ui/toast";
-import { PedidoDetalheModal } from "@/components/pedido-detalhe-modal";
+import { SeletorMes } from "./seletor-mes";
+import { Avatar } from "./ui/avatar";
+import { Busca } from "./ui/busca";
+import { Button } from "./ui/button";
+import { EmptyState } from "./ui/empty-state";
+import { Select } from "./ui/field";
 import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import {
   STATUS_ORDEM,
   STATUS_LABEL,
-  STATUS_COLUNA_ACCENT,
+  STATUS_TONE,
 } from "@/lib/pedido-status";
 import { ORIGEM_LABEL, ORIGEM_TONE } from "@/lib/pedido-origem";
-import { Badge } from "@/components/ui/badge";
+import { Badge, BadgeDot } from "@/components/ui/badge";
 import type { PedidoOrigem, PedidoStatus, TipoProduto } from "@/lib/types/database";
-import { formatarItemPedido, formatarMoeda } from "@/lib/formatacao";
+import { formatarItemPedido, formatarMoeda, textoParaBusca } from "@/lib/formatacao";
+
+import { normalizarTelefone } from "@/lib/telefone";
+
+const PedidoDetalheModal = dynamic(() => import("./pedido-detalhe-modal").then(m => m.PedidoDetalheModal), { ssr: false });
+const dataCurta = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Fortaleza", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
+});
 
 type Item = {
   id: string;
@@ -48,10 +62,14 @@ type Pedido = {
 type Produto = { id: string; nome: string; preco: number; tipo_produto: TipoProduto };
 
 export function PedidosKanban({
+  mes,
+  fila,
   pedidosIniciais,
   produtos,
   embalagens,
 }: {
+  mes: string;
+  fila?: PedidoStatus;
   pedidosIniciais: Pedido[];
   embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
@@ -65,8 +83,10 @@ export function PedidosKanban({
         event: "INSERT", schema: "public", table: "pedidos", filter: "origem=eq.site",
       }, () => router.refresh())
       .subscribe();
+    let ocultoDesde = 0;
     const aoVoltar = () => {
-      if (!document.hidden) router.refresh();
+      if (document.hidden) ocultoDesde = Date.now();
+      else if (ocultoDesde && Date.now() - ocultoDesde > 30_000) router.refresh();
     };
     document.addEventListener("visibilitychange", aoVoltar);
     return () => {
@@ -90,17 +110,43 @@ export function PedidosKanban({
 
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [colunaAlvo, setColunaAlvo] = useState<PedidoStatus | null>(null);
-  const [pedidoSelecionadoId, setPedidoSelecionadoId] = useState<string | null>(null);
-  const primeiroStatusComPedido =
-    STATUS_ORDEM.find((status) => pedidosIniciais.some((p) => p.status === status)) ??
-    STATUS_ORDEM[0];
-  const [statusMobile, setStatusMobile] =
-    useState<PedidoStatus>(primeiroStatusComPedido);
+  const params = useSearchParams();
+  const [busca, setBusca] = useState(params.get("q") ?? "");
+  const [filtro, setFiltro] = useState("");
+  const [modo, setModo] = useState<"quadro" | "lista">(() =>
+    !fila && pedidosIniciais.some(p => p.status !== "entregue" && p.status !== "cancelado") ? "quadro" : "lista");
+  const selecionado = pedidos.find(p => p.id === params.get("pedido"));
+
+  function abrir(id?: string) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("pedido", id);
+    else url.searchParams.delete("pedido");
+    window.history.replaceState(null, "", url);
+  }
+
+  const termo = textoParaBusca(busca);
+  const telefone = /^[\d\s()+-]+$/.test(termo) ? normalizarTelefone(termo) : "";
+  const filtrados = pedidos.filter(p =>
+    !termo || p.id.startsWith(termo.replace(/^#/, "")) || textoParaBusca(p.clientes?.nome ?? "").includes(termo) ||
+    (telefone && normalizarTelefone(p.clientes?.telefone ?? "").includes(telefone)) ||
+    p.pedido_itens.some(i => textoParaBusca(formatarItemPedido(i)).includes(termo))
+  );
+  const grupos = STATUS_ORDEM.map(status => ({ status, itens: filtrados.filter(p => p.status === status) }));
+  const lista = filtrados.filter(p => !filtro || p.status === filtro);
+
+  const seletorEtapa = (
+    <Select aria-label="Filtrar por etapa" value={filtro} onChange={e => setFiltro(e.target.value)}>
+      <option value="">Todas as etapas</option>
+      {grupos.map(({ status, itens }) => <option key={status} value={status}>{STATUS_LABEL[status]} ({itens.length})</option>)}
+    </Select>
+  );
+
   const [, startTransition] = useTransition();
   const toast = useToast();
 
   function moverPedido(id: string, status: PedidoStatus) {
     const anterior = pedidos.find((p) => p.id === id)?.status;
+    if (!anterior || anterior === status) return;
     setPedidos((prev) => prev.map((p) => p.id === id ? { ...p, status } : p));
     startTransition(async () => {
       try {
@@ -118,148 +164,149 @@ export function PedidosKanban({
     });
   }
 
-  const pedidoSelecionado = pedidos.find((p) => p.id === pedidoSelecionadoId) ?? null;
-
   return (
     <>
-      <div
-        className="mb-4 flex gap-2 overflow-x-auto pb-1 md:hidden"
-        role="tablist"
-        aria-label="Status dos pedidos"
-      >
-        {STATUS_ORDEM.map((status) => {
-          const total = pedidos.filter((p) => p.status === status).length;
-          const ativo = statusMobile === status;
-          return (
-            <button
-              key={status}
-              type="button"
-              role="tab"
-              aria-selected={ativo}
-              onClick={() => setStatusMobile(status)}
-              className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition-colors ${
-                ativo
-                  ? "border-berinjela bg-berinjela text-white"
-                  : "border-border-strong bg-white text-berinjela"
-              }`}
-            >
-              {STATUS_LABEL[status]}
-              <span className={ativo ? "text-white/70" : "text-neutro-500"}>
-                {total}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {STATUS_ORDEM.map((status) => {
-        const itens = pedidos.filter((p) => p.status === status);
-        const isAlvo = colunaAlvo === status;
-
-        return (
-          <div
-            key={status}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setColunaAlvo(status);
-            }}
-            onDragLeave={() => setColunaAlvo((atual) => (atual === status ? null : atual))}
-            onDrop={(e) => {
-              e.preventDefault();
-              const id = e.dataTransfer.getData("text/plain");
-              if (id) moverPedido(id, status);
-              setArrastando(null);
-              setColunaAlvo(null);
-            }}
-            className={`min-h-48 min-w-0 flex-col rounded-2xl border border-border border-t-2 bg-berinjela-100/35 transition-shadow duration-150 md:flex ${
-              statusMobile === status ? "flex" : "hidden"
-            } ${STATUS_COLUNA_ACCENT[status]} ${
-              isAlvo ? "shadow-[0_0_0_2px_var(--rosa)]" : ""
-            }`}
-          >
-            <div className="flex items-center justify-between px-3 py-3">
-              <h2 className="text-sm font-semibold text-berinjela">
-                {STATUS_LABEL[status]}
-              </h2>
-              <span className="rounded-md bg-white px-2 py-0.5 text-xs font-medium text-neutro-500">
-                {itens.length}
-              </span>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-96 flex-wrap items-center gap-3">
+          {fila ? (
+            <div className="flex flex-col gap-0.5">
+              <strong className="text-base">{STATUS_LABEL[fila]}</strong>
+              <span className="text-xs text-neutro-500">Todos os meses</span>
             </div>
-
-            <div className="flex min-h-28 min-w-0 flex-1 flex-col gap-2.5 px-2.5 pb-2.5">
-              {itens.map((pedido) => {
-                const resumoItens = pedido.pedido_itens.map(formatarItemPedido).join(", ");
-
-                return (
-                  <div
-                    key={pedido.id}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", pedido.id);
-                      setArrastando(pedido.id);
-                    }}
-                    onDragEnd={() => setArrastando(null)}
-                    onClick={() => setPedidoSelecionadoId(pedido.id)}
-                    className={`min-w-0 cursor-pointer rounded-xl border border-border bg-white p-3.5 shadow-sm transition-all duration-150 ease-out hover:shadow-md active:cursor-grabbing ${
-                      arrastando === pedido.id ? "opacity-40" : ""
-                    }`}
-                  >
-                    <div className="mb-1 flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                        <p className="truncate text-[15px] font-semibold text-berinjela">
-                          {pedido.clientes?.nome ?? "—"}
-                        </p>
-                        {pedido.origem !== "manual" && (
-                          <Badge tone={ORIGEM_TONE[pedido.origem]} className="shrink-0">
-                            {ORIGEM_LABEL[pedido.origem]}{pedido.origem === "site" && ` #${pedido.id.slice(0, 8)}`}
-                          </Badge>
-                        )}
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold text-berinjela">
-                        {formatarMoeda(pedido.valor_total)}
-                      </span>
-                    </div>
-                    {resumoItens && (
-                      <p className="mb-1.5 text-[13px] wrap-anywhere text-neutro-700">{resumoItens}</p>
-                    )}
-                    {pedido.clientes?.endereco && (
-                      <p className="flex items-center gap-1 text-xs text-neutro-500">
-                        <MapPin className="h-3 w-3 shrink-0" strokeWidth={1.75} />
-                        <span className="truncate">{pedido.clientes.endereco}</span>
-                      </p>
-                    )}
-                    {status !== "entregue" && status !== "cancelado" && <WhatsAppPedido pedido={pedido} />}
-                  </div>
-                );
-              })}
-              {!itens.length && (
-                <p className="px-2 py-6 text-center text-xs text-neutro-400">
-                  Nenhum pedido
-                </p>
-              )}
-            </div>
+          ) : <SeletorMes mes={mes} />}
+          <div className="min-w-0 flex-1 basis-60">
+            <Busca label="Nome, telefone, produto ou #pedido" placeholder="Buscar pedido ou cliente" valor={busca} onChange={setBusca} />
           </div>
-        );
-      })}
+        </div>
+        {fila ? (
+          <Link href="/pedidos" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-strong bg-white px-4 text-sm font-semibold transition-colors hover:bg-berinjela-50">
+            Ver pedidos do mês
+          </Link>
+        ) : (
+          <div role="group" aria-label="Exibição dos pedidos" className="grid grid-cols-2 rounded-xl border border-border bg-white p-1 text-[13px] font-semibold shadow-sm max-sm:w-full">
+            {(["quadro", "lista"] as const).map(m => (
+              <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-neutro-500 transition-colors hover:bg-berinjela-50 aria-pressed:bg-berinjela aria-pressed:text-white sm:min-h-9">
+                {m === "quadro" ? <><Columns3 className="size-4" />Quadro</> : <><List className="size-4" />Lista</>}
+              </button>
+            ))}
+          </div>
+        )}
+        {modo === "quadro" && filtrados.length > 0 && <div className="w-full md:hidden">{seletorEtapa}</div>}
       </div>
 
-      <PedidoDetalheModal
+      {!filtrados.length ? (
+        <EmptyState icon={ClipboardList} title={termo ? "Nenhum pedido encontrado." : fila ? "Nenhum pedido nessa etapa." : "Nenhum pedido neste mês."}
+          action={termo ? <Button variant="secondary" onClick={() => setBusca("")}>Limpar busca</Button> : undefined} />
+      ) : modo === "lista" ? (
+        <section className="overflow-hidden rounded-[1.25rem] border border-border bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:px-5">
+            <h2 role="status" className="text-base font-bold">{lista.length} {lista.length === 1 ? "pedido" : "pedidos"}</h2>
+            {!fila && <div className="w-full min-[460px]:w-56">{seletorEtapa}</div>}
+          </div>
+          <ul className="divide-y divide-border">
+            {lista.map(p => (
+              <li key={p.id}>
+                <button type="button" aria-haspopup="dialog" onClick={() => abrir(p.id)}
+                  className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-4 text-left transition-colors hover:bg-berinjela-50/60 focus-visible:-outline-offset-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_8rem_1.25rem]">
+                  <span className="flex min-w-0 items-center gap-3 max-lg:col-span-2">
+                    <Avatar nome={p.clientes?.nome ?? "Cliente"} />
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-bold wrap-anywhere group-hover:text-rosa">{p.clientes?.nome ?? "Cliente avulso"}</span>
+                      <span className="mt-0.5 block text-[13px] wrap-anywhere text-neutro-500">{p.pedido_itens.map(formatarItemPedido).join(" · ")}</span>
+                    </span>
+                  </span>
+                  <span className="text-[13px] text-neutro-500 max-lg:col-span-2 max-lg:row-start-3">
+                    <time dateTime={p.data_pedido} className="font-medium text-neutro-700">{dataCurta.format(new Date(p.data_pedido))}</time>
+                    <span className="lg:block"><span className="lg:hidden"> · </span>{ORIGEM_LABEL[p.origem]} · #{p.id.slice(0, 8)}</span>
+                  </span>
+                  <Badge tone={STATUS_TONE[p.status]} className="justify-self-start"><BadgeDot tone={STATUS_TONE[p.status]} />{STATUS_LABEL[p.status]}</Badge>
+                  <span className={`text-right text-[15px] font-bold ${p.status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
+                  <ArrowUpRight className="size-4 text-neutro-400 group-hover:text-rosa max-lg:hidden" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!lista.length && <p className="p-6 text-sm text-neutro-500">Nenhum pedido nessa etapa.</p>}
+        </section>
+      ) : (
+        <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {grupos.map(({ status, itens }) => (
+            <section key={status} aria-label={STATUS_LABEL[status]}
+              onDragOver={e => { if (arrastando) { e.preventDefault(); setColunaAlvo(status); } }}
+              onDragLeave={() => setColunaAlvo(atual => atual === status ? null : atual)}
+              onDrop={e => {
+                e.preventDefault();
+                if (arrastando) moverPedido(arrastando, status);
+                setArrastando(null);
+                setColunaAlvo(null);
+              }}
+              className={`${filtro && filtro !== status ? "max-md:hidden" : ""} min-w-0 rounded-[1.25rem] border border-border bg-berinjela-100/45 p-2.5 transition-shadow ${
+                colunaAlvo === status ? "ring-2 ring-rosa" : ""
+              }`}>
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5">
+                <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em]">
+                  <BadgeDot tone={STATUS_TONE[status]} />{STATUS_LABEL[status]}
+                  <span className="rounded-lg bg-white px-2 py-0.5 text-xs font-semibold text-neutro-500">{itens.length}</span>
+                </h2>
+                {itens.length > 0 && status !== "cancelado" && (
+                  <span className="text-[13px] font-semibold text-neutro-500">{formatarMoeda(itens.reduce((s, p) => s + Number(p.valor_total), 0))}</span>
+                )}
+              </div>
+              <ul className="space-y-2.5">
+                {itens.map(p => (
+                  <li key={p.id} draggable
+                    onDragStart={e => { e.dataTransfer.setData("text/plain", p.id); setArrastando(p.id); }}
+                    onDragEnd={() => { setArrastando(null); setColunaAlvo(null); }}
+                    className={`rounded-2xl border border-border bg-white p-4 shadow-sm transition-shadow hover:shadow-md active:cursor-grabbing ${arrastando === p.id ? "opacity-40" : ""}`}>
+                    <button type="button" aria-haspopup="dialog" onClick={() => abrir(p.id)} className="group block w-full rounded-lg text-left">
+                      <span className="flex items-center gap-2.5">
+                        <Avatar nome={p.clientes?.nome ?? "Cliente"} className="size-9 text-[13px]" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15px] font-bold wrap-anywhere group-hover:text-rosa">{p.clientes?.nome ?? "Cliente avulso"}</span>
+                          <time dateTime={p.data_pedido} className="block text-xs text-neutro-500">{dataCurta.format(new Date(p.data_pedido))}</time>
+                        </span>
+                        <ArrowUpRight className="size-4 shrink-0 text-neutro-400 group-hover:text-rosa" />
+                      </span>
+                      <span className="mt-3 block text-sm leading-relaxed wrap-anywhere text-neutro-700">{p.pedido_itens.map(formatarItemPedido).join(" · ")}</span>
+                      {p.clientes?.endereco && (
+                        <span className="mt-1 flex items-center gap-1 text-xs text-neutro-500">
+                          <MapPin className="size-3.5 shrink-0" /><span className="truncate">{p.clientes.endereco}</span>
+                        </span>
+                      )}
+                      <span className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-3">
+                        <Badge tone={ORIGEM_TONE[p.origem]}>{ORIGEM_LABEL[p.origem]}{p.origem === "site" && ` #${p.id.slice(0, 8)}`}</Badge>
+                        <span className={`text-[15px] font-bold ${status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
+                      </span>
+                    </button>
+                    {status !== "entregue" && status !== "cancelado" && <WhatsAppPedido pedido={p} />}
+                  </li>
+                ))}
+              </ul>
+              {!itens.length && <p className="rounded-xl border border-dashed border-border-strong px-3 py-5 text-center text-[13px] text-neutro-500">
+                {arrastando ? "Solte o pedido aqui" : "Nenhum pedido"}
+              </p>}
+            </section>
+          ))}
+        </div>
+      )}
+
+      {selecionado && <PedidoDetalheModal key={selecionado.id}
         embalagens={embalagens}
-        pedido={pedidoSelecionado}
+        pedido={selecionado}
         produtos={produtos}
         onStatusChange={moverPedido}
-        onClose={() => setPedidoSelecionadoId(null)}
+        onClose={() => abrir()}
         onDeleted={(id) => {
           setPedidos((prev) => prev.filter((p) => p.id !== id));
-          setPedidoSelecionadoId(null);
+          abrir();
         }}
         onUpdated={(pedidoAtualizado) => {
           setPedidos((prev) =>
             prev.map((p) => (p.id === pedidoAtualizado.id ? pedidoAtualizado : p))
           );
         }}
-      />
+      />}
     </>
   );
 }

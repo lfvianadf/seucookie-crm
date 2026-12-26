@@ -21,7 +21,7 @@ export async function criarReceita(params: {
     p_id: null, p_nome: nome, p_rendimento: rendimento_cookies, p_itens: itens,
   });
   if (error) throw error;
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
   return { id: data };
 }
 
@@ -37,7 +37,7 @@ export async function atualizarReceita(params: {
     p_rendimento: params.rendimento_cookies, p_itens: params.itens,
   });
   if (error) throw error;
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
   return { id: data };
 }
 
@@ -91,11 +91,11 @@ export async function duplicarReceita(id: string) {
     if (copiaItensError) throw new Error(copiaItensError.message);
   }
 
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
 }
 
 export async function excluirReceita(id: string) {
   const supabase = await createClient();
   await supabase.from("receitas").delete().eq("id", id).throwOnError();
-  revalidatePath("/insumos/receitas");
+  revalidatePath("/insumos", "layout");
 }

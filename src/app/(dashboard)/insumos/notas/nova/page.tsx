@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ModalNotas } from "@/components/modal-notas";
+import { dataLocal } from "@/lib/competencia";
 import { criarNotaFiscal } from "@/lib/actions/notas";
 import { NotaUploadField } from "@/components/nota-upload-field";
 import { Label, Input, FieldGroup } from "@/components/ui/field";
@@ -7,27 +7,9 @@ import { SubmitButton } from "@/components/ui/submit-button";
 
 export default function NovaNotaFiscalPage() {
   return (
-    <div className="max-w-md">
-      <Link
-        href="/insumos/notas"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-neutro-500 transition-colors duration-150 hover:text-berinjela"
-      >
-        <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
-        Notas fiscais
-      </Link>
-
-      <h1 className="mb-1 text-2xl font-semibold text-berinjela">
-        Nova nota fiscal
-      </h1>
-      <p className="mb-6 text-sm text-neutro-500">
-        Tire uma foto do cupom. A IA sugere os itens — você confirma cada um
-        na próxima tela antes de qualquer coisa entrar no estoque.
-      </p>
-
-      <form
-        action={criarNotaFiscal}
-        className="rounded-xl border border-border bg-white p-5"
-      >
+    <ModalNotas titulo="Nova nota fiscal" nova>
+      <p className="mb-5 text-sm leading-relaxed text-neutro-500">Envie a foto do cupom. Os itens só entram no estoque depois da sua confirmação.</p>
+      <form action={criarNotaFiscal}>
         <FieldGroup className="mb-6">
           <NotaUploadField />
 
@@ -38,18 +20,13 @@ export default function NovaNotaFiscalPage() {
               type="date"
               name="data_compra"
               required
-              defaultValue={new Date().toISOString().slice(0, 10)}
+              defaultValue={dataLocal(new Date())}
             />
           </div>
         </FieldGroup>
 
-        <p className="mb-6 text-xs text-neutro-500">
-          O valor total é calculado automaticamente somando os itens que a IA
-          encontrar na foto — você confirma cada um na próxima tela.
-        </p>
-
         <SubmitButton className="w-full">Enviar e processar</SubmitButton>
       </form>
-    </div>
+    </ModalNotas>
   );
 }

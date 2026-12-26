@@ -25,14 +25,11 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const dialog = dialogRef.current!;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     dialog.showModal();
-    dialog.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)")?.focus({ preventScroll: true });
-    return () => {
-      dialog.close();
-      document.body.style.overflow = overflow;
-    };
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      dialog.querySelector<HTMLElement>("input:not([type=hidden],[type=file],:disabled), textarea:not(:disabled), select:not(:disabled)")?.focus({ preventScroll: true });
+    }
+    return () => dialog.close();
   }, [open]);
 
   if (!open) return null;
@@ -41,6 +38,7 @@ export function Modal({
     <dialog
       ref={dialogRef}
       aria-labelledby={tituloId}
+      aria-describedby={description ? `${tituloId}-descricao` : undefined}
       onCancel={e => { e.preventDefault(); e.stopPropagation(); onClose(); }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
       className={`animate-modal-in fixed inset-0 m-auto w-[calc(100%-1.5rem)] ${maxWidth} max-h-[94dvh] rounded-[1.35rem] bg-white text-berinjela shadow-modal backdrop:bg-berinjela/35 backdrop:backdrop-blur-[4px]`}
@@ -52,7 +50,7 @@ export function Modal({
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-neutro-500">{description}</p>
+              <p id={`${tituloId}-descricao`} className="mt-1 text-sm text-neutro-500">{description}</p>
             )}
           </div>
           <button

@@ -12,10 +12,10 @@ export function PageSkeleton({
 }) {
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-40" />
-          <Skeleton className="h-3.5 w-64" />
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-7 w-40 max-w-full" />
+          <Skeleton className="h-3.5 w-64 max-w-full" />
         </div>
         <Skeleton className="h-9 w-32 rounded-lg" />
       </div>

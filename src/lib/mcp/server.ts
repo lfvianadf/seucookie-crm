@@ -241,13 +241,13 @@ export function createMcpServer() {
 
   tool("editar_lote_insumo", "Corrige quantidade, valor total pago ou data de uma compra. Quantidade em kg/L/un. O banco impede reduzir a compra abaixo do que já foi consumido.", z.object({ loteId: id, quantidade: z.number().positive().max(1_000_000), valorPago: dinheiro, data: data.optional() }).strict(), false, async (args) => {
     const client = await createClient();
-    const { data: lote } = await client.from("insumo_lotes").select("insumo_id, data").eq("id", args.loteId).single().throwOnError();
-    return editarLoteInsumo({ ...args, insumoId: lote.insumo_id, data: args.data ?? lote.data });
+    const { data: lote } = await client.from("insumo_lotes").select("data").eq("id", args.loteId).single().throwOnError();
+    return editarLoteInsumo({ ...args, data: args.data ?? lote.data });
   });
   tool("excluir_lote_insumo", "Exclui uma compra/lote e recalcula estoque e custo. Lotes já consumidos só podem ser removidos conforme a validação do banco.", z.object({ loteId: id }).strict(), false, async (args) => {
     const client = await createClient();
-    const { data: lote } = await client.from("insumo_lotes").select("insumo_id").eq("id", args.loteId).single().throwOnError();
-    return excluirLoteInsumo(args.loteId, lote.insumo_id);
+    await client.from("insumo_lotes").select("id").eq("id", args.loteId).single().throwOnError();
+    return excluirLoteInsumo(args.loteId);
   });
 
   tool("registrar_acerto_encomenda", "Fecha o acerto de uma encomenda consignada, registrando recebimento e destino das sobras. Use todos os itens entregues, incluindo os sem sobra. Sobras podem voltar ao estoque ou virar perda, como no CRM.", z.object({

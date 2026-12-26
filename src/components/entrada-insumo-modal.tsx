@@ -44,7 +44,7 @@ export function EntradaInsumoModal({
       setErro("Informe a quantidade comprada.");
       return;
     }
-    if (Number.isNaN(valor) || valor < 0) {
+    if (!valorPago.trim() || !Number.isFinite(valor) || valor < 0) {
       setErro("Informe quanto você pagou.");
       return;
     }

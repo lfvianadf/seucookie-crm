@@ -29,17 +29,17 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader title="Configurações" action={
         <Link href="/chat" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-strong bg-white px-4 text-sm font-medium hover:bg-berinjela-50">
           <MessagesSquare className="size-4" /> Abrir chat
         </Link>
       } />
-      <nav aria-label="Configurações de atendimento" className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-berinjela-50 p-1 sm:flex sm:flex-wrap">
+      <nav aria-label="Configurações de atendimento" className="mb-6 grid grid-cols-2 gap-1.5 max-md:rounded-2xl max-md:bg-berinjela-100/50 max-md:p-1.5 md:flex md:flex-wrap md:gap-x-6 md:border-b md:border-border-strong">
         {abas.map(({ id, titulo, icon: Icon }) => (
           <Link key={id} href={`/configuracoes?aba=${id}`} aria-current={id === ativa ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors sm:flex-1 sm:whitespace-nowrap sm:px-4 sm:text-sm ${id === ativa ? "bg-white text-berinjela shadow-sm" : "text-neutro-500 hover:bg-white/60 hover:text-berinjela"}`}>
-            <Icon className="size-4 shrink-0" /> {titulo}
+            prefetch={false} className="inline-flex min-h-12 items-center justify-center gap-2 px-2 py-2 text-center text-[13px] font-medium text-neutro-500 transition-colors hover:text-berinjela aria-[current=page]:font-bold aria-[current=page]:text-berinjela max-md:rounded-xl max-md:aria-[current=page]:bg-white max-md:aria-[current=page]:shadow-sm md:-mb-px md:border-b-[3px] md:border-transparent md:px-1 md:text-[15px] md:aria-[current=page]:border-rosa">
+            <Icon className="size-[18px] shrink-0" /> {titulo}
           </Link>
         ))}
       </nav>

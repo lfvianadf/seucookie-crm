@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Boxes, ChevronDown, Pencil, Plus, ShoppingCart, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, Boxes, ChevronDown, Pencil, Plus, ReceiptText, Repeat, ShoppingCart, TriangleAlert, Wrench } from "lucide-react";
 import { carregarFinanceiro, type ResumoFinanceiro } from "@/lib/financeiro";
 import { datasDoPeriodo, mesAtual, periodoDasDatas, periodoDoMes, rotuloMes } from "@/lib/competencia";
 import { excluirPerda } from "@/lib/actions/perdas";
@@ -13,7 +13,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatarMoeda as reais } from "@/lib/formatacao";
 
-const painel = "min-w-0 rounded-2xl border border-border bg-white shadow-sm";
+const painel = "min-w-0 rounded-[1.25rem] border border-border bg-white shadow-sm";
 const titulo = "text-lg font-bold tracking-[-0.03em] text-berinjela";
 
 function parcela(custo: ResumoFinanceiro["custos"][number]) {
@@ -38,6 +38,7 @@ export default async function FinanceiroPage({ searchParams }: {
     if (grupo) grupo.push(c);
     else custos.set(c.id, [c]);
   }
+  const fatiaVarejo = f.vendas > 0 ? Math.max(0, Math.min(100, 100 * f.varejo.vendas / f.vendas)) : 0;
   const canais = [
     ["Pedidos", f.varejo.pedidos, f.encomenda.pedidos],
     ["Vendas", reais(f.varejo.vendas), reais(f.encomenda.vendas)],
@@ -64,9 +65,13 @@ export default async function FinanceiroPage({ searchParams }: {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.12fr]">
         <section className={painel + " flex flex-col overflow-hidden"}>
-          <div className="flex flex-1 flex-col p-4 sm:p-5">
-            <h2 className={titulo}>Resultado do período</h2>
-            <dl className="mt-3 flex flex-1 flex-col divide-y divide-border text-sm">
+          <div className="bg-berinjela px-5 py-5 text-white sm:px-6 sm:py-6">
+            <h2 className="text-sm font-semibold text-white/85">{f.lucro < 0 ? "Prejuízo" : "Lucro"}{custoZerado && " parcial"} do período</h2>
+            <strong className="mt-1 block text-3xl font-bold tracking-[-0.045em] wrap-anywhere sm:text-4xl">{reais(f.lucro)}</strong>
+            <p className="mt-2 text-[13px] text-white/85">{f.pedidos} {f.pedidos === 1 ? "pedido" : "pedidos"} · Margem bruta de {f.margemBruta.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</p>
+          </div>
+          <div className="flex flex-1 flex-col px-5 py-2 sm:px-6">
+            <dl className="flex flex-1 flex-col divide-y divide-border text-sm">
               {([
                 ["Vendas", f.vendas],
                 ["Produtos e embalagens", -f.custoDosVendidos],
@@ -75,22 +80,27 @@ export default async function FinanceiroPage({ searchParams }: {
               ] as const).map(([nome, valor]) => (
                 <div key={nome} className="flex flex-1 flex-wrap items-center justify-between gap-2 py-2.5">
                   <dt className="text-neutro-700">{nome}</dt>
-                  <dd className="font-medium">{reais(valor || 0)}</dd>
+                  <dd className={valor > 0 ? "font-bold text-salvia-text" : "font-semibold"}>{reais(valor || 0)}</dd>
                 </div>
               ))}
             </dl>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-berinjela px-5 py-4 text-white">
-            <div>
-              <p className="font-medium">{f.lucro < 0 ? "Prejuízo" : "Lucro"}{custoZerado && " parcial"}</p>
-              <p className="text-xs text-white/85">{f.pedidos} {f.pedidos === 1 ? "pedido" : "pedidos"} · Margem bruta de {f.margemBruta.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</p>
-            </div>
-            <strong className="text-2xl font-semibold tracking-tight">{reais(f.lucro)}</strong>
-          </div>
         </section>
-        <section className={painel + " p-4 sm:p-5"}>
-          <h2 className={titulo}>Por canal de venda</h2>
-          <table className="mt-3 w-full table-fixed text-right text-xs sm:text-sm">
+        <section className={painel + " p-4 sm:p-6"}>
+          <h2 className={titulo}>Vendas por canal</h2>
+          {f.vendas > 0 && (
+            <div className="mt-4">
+              <div className="flex justify-between gap-2 text-[13px] font-semibold">
+                <span>Varejo · {Math.round(fatiaVarejo)}%</span>
+                <span className="text-rosa">Encomendas · {100 - Math.round(fatiaVarejo)}%</span>
+              </div>
+              <div aria-hidden className="mt-2 h-2.5 overflow-hidden rounded-full bg-rosa">
+                <div className="barra-meta h-full bg-berinjela" style={{ width: fatiaVarejo + "%" }} />
+              </div>
+            </div>
+          )}
+          <table className="mt-5 w-full table-fixed text-right text-xs sm:text-sm">
+            <caption className="sr-only">Detalhamento por canal de venda</caption>
             <thead className="text-neutro-500">
               <tr><th className="w-[31%]"><span className="sr-only">Indicador</span></th><th className="pb-2 font-medium">Varejo</th><th className="pb-2 font-medium">Encomendas</th></tr>
             </thead>
@@ -104,8 +114,8 @@ export default async function FinanceiroPage({ searchParams }: {
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-xs leading-relaxed text-neutro-500">
-            O varejo entra na data do pedido, pelo valor líquido quando informado. Encomendas entram no acerto. Cancelamentos ficam de fora.
+          <p className="mt-3 text-[13px] leading-relaxed text-neutro-500">
+            Varejo pela data do pedido e valor líquido quando informado. Encomendas pela data e pelo valor do acerto. Cancelamentos ficam de fora.
           </p>
         </section>
       </div>
@@ -115,6 +125,7 @@ export default async function FinanceiroPage({ searchParams }: {
           <summary className="flex list-none items-center justify-between gap-3 rounded-2xl px-4 py-4 sm:px-5 [&::-webkit-details-marker]:hidden">
             <span>
               <span className={titulo}>Produtos vendidos no varejo</span>
+              <span className="ml-2 text-[13px] font-medium text-neutro-500">{f.itensVarejo.length}</span>
               {custoZerado && (
                 <span className="mt-1 flex items-start gap-1.5 text-[13px] leading-5 text-atencao-text">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -156,10 +167,14 @@ export default async function FinanceiroPage({ searchParams }: {
           <ul className="divide-y divide-border">
             {Array.from(custos.values()).map(grupo => {
               const custo = grupo[0];
+              const Icone = custo.unidades_maquinario ? Wrench : custo.tipo === "recorrente" ? Repeat : ReceiptText;
               return (
                 <li key={custo.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+                  <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-berinjela-50 text-neutro-500 sm:grid">
+                    <Icone className="size-[18px]" />
+                  </span>
                   <div className="min-w-0 flex-1 basis-40">
-                    <p className="text-sm font-medium wrap-anywhere">{custo.descricao}</p>
+                    <p className="text-[15px] font-semibold wrap-anywhere">{custo.descricao}</p>
                     <p className="mt-1 text-xs text-neutro-500">
                       {custo.unidades_maquinario ? "Maquinário · " : ""}
                       {custo.tipo === "parcelado" && grupo.length > 1 && "Parcelado em " + custo.parcela?.total + " vezes"}
@@ -174,7 +189,7 @@ export default async function FinanceiroPage({ searchParams }: {
                       </details>
                     )}
                   </div>
-                  <span className="text-sm font-semibold">{reais(grupo.reduce((s, c) => s + c.valor, 0))}</span>
+                  <span className="text-[15px] font-bold tracking-tight">{reais(grupo.reduce((s, c) => s + c.valor, 0))}</span>
                   <div className="ml-auto flex items-center gap-1">
                     <CustoMensalModal mes={custo.mes} maquinario={!!custo.unidades_maquinario} custoExistente={{ ...custo, valor: custo.valorIntegral, parcelas: custo.parcela?.total ?? null }}
                       trigger={<IconButton aria-label={"Editar " + custo.descricao} title="Editar lançamento"><Pencil className="size-4" /></IconButton>} />
@@ -231,7 +246,7 @@ export default async function FinanceiroPage({ searchParams }: {
       </div>
       {f.encomendasAbertas > 0 && (
         <section className="mt-4 rounded-2xl border border-atencao/30 bg-atencao-bg p-5">
-          <Link className="inline-flex items-center gap-2 font-semibold hover:underline" href="/encomendas">
+          <Link className="inline-flex items-center gap-2 font-semibold hover:underline" href="/encomendas" prefetch={false}>
             Encomendas em aberto ({f.encomendasAbertas}) <ArrowUpRight className="size-4" />
           </Link>
           {f.aReceber.pedidos > 0 && <p className="mt-2 text-sm">A receber pelas entregas sem acerto ({f.aReceber.pedidos}) · <strong>{reais(f.aReceber.valor)}</strong></p>}
