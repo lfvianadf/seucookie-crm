@@ -8,7 +8,7 @@ import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { CabecalhoOperacional } from "@/components/cabecalho-operacional";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
 import { agruparPorCategoria } from "@/lib/categoria-insumo";
 import { CategoriaCard } from "@/components/categoria-card";
@@ -25,9 +25,8 @@ export default async function InsumosPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Estoque"
-        description="Matéria-prima, estoque e custo médio por unidade."
+      <CabecalhoOperacional
+        aba="Insumos"
         action={
           <>
             <Link href="/insumos/notas" className="flex-1 sm:flex-none">

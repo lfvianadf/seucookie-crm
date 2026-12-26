@@ -6,7 +6,7 @@ import { ProducaoModal } from "@/components/producao-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { CabecalhoOperacional } from "@/components/cabecalho-operacional";
 
 export default async function ProducaoPage() {
   const supabase = await createClient();
@@ -26,9 +26,8 @@ export default async function ProducaoPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Produções"
-        description="Histórico de fornadas. Cada uma desconta o estoque dos insumos e repõe o estoque do produto."
+      <CabecalhoOperacional
+        aba="Produções"
         action={<ProducaoModal receitas={receitas ?? []} produtos={produtos ?? []} />}
       />
 

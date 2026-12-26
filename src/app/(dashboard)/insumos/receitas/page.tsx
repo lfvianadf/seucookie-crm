@@ -5,7 +5,7 @@ import { ReceitaModal } from "@/components/receita-modal";
 import { ReceitaCard } from "@/components/receita-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { CabecalhoOperacional } from "@/components/cabecalho-operacional";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 
 export default async function ReceitasPage() {
@@ -48,9 +48,8 @@ export default async function ReceitasPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Receitas"
-        description="Ficha técnica: custo por cookie e quanto dá pra fazer com o estoque de hoje."
+      <CabecalhoOperacional
+        aba="Receitas"
         action={
           <ReceitaModal
             insumos={insumosLista}
