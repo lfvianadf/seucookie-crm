@@ -11,6 +11,7 @@ export function Modal({
   title,
   description,
   children,
+  rodape,
   maxWidth = "max-w-lg",
 }: {
   open: boolean;
@@ -18,6 +19,7 @@ export function Modal({
   title: string;
   description?: string;
   children: React.ReactNode;
+  rodape?: React.ReactNode;
   maxWidth?: string;
 }) {
   const tituloId = useId();
@@ -59,6 +61,9 @@ export function Modal({
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-6">
           {children}
         </div>
+        {rodape && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-7 sm:py-4">
+          {rodape}
+        </div>}
       </div>
     </dialog>,
     document.body

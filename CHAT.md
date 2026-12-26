@@ -104,7 +104,7 @@ Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente
 
 1. Em **Automações**, escolha o fluxo e clique no frasco **Simular fluxo**. O simulador usa as edições atuais do quadro, inclusive as que ainda não foram salvas.
 2. Busque um cliente por nome, apelido ou telefone. Escolha um dos dez pedidos de varejo mais recentes que não foram cancelados ou crie um cenário fictício com canal, valor e quantidade de cookies.
-3. Escolha o evento. Confira quais ações seriam executadas, as mensagens, a linha, o aviso interno e a prévia do cartão. Um alerta indica ações já registradas para o mesmo pedido, etapa e destino.
+3. Escolha o evento e clique em **Simular fluxo** no rodapé. Confira as ações, as mensagens, a linha, o aviso interno e a prévia do cartão. Um alerta indica ações já registradas para o mesmo pedido, etapa e destino. Use **Editar cenário** para mudar os dados e repetir o teste.
 4. O saldo atual já inclui os pedidos em aberto. Um cenário fictício soma a quantidade indicada. Um cancelamento simulado desconta a quantidade do pedido real. A simulação não salva alterações, ativa regras ou envia mensagens.
 
 ## Remarketing manual

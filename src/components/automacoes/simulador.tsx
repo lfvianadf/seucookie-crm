@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, FlaskConical, RefreshCw, UserRoundSearch } from "lucide-react";
+import { ArrowLeft, Check, FlaskConical, RefreshCw, UserRoundSearch } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { simularFluxo, type CenarioFluxo } from "@/lib/automacoes";
 import { diaChat, exibirTelefone } from "@/lib/chat";
@@ -15,6 +15,7 @@ import { Modal } from "../modal";
 import { CartaoFidelidade } from "../cartao-fidelidade";
 import { BuscarCliente } from "../chat/perfil";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { IconButton } from "../ui/icon-button";
 import { Input, Label, Select } from "../ui/field";
 import { blocos, evento } from "./quadro";
@@ -41,7 +42,8 @@ async function carregar(cliente: string, regra?: string) {
   return { ...ficha.data, pedidos:vendas.data, anteriores };
 }
 
-function Cenario({ cliente, id, regra, linha, destino, trocar }: Omit<Props,"fechar"> & { cliente:ClienteChat; trocar:()=>void }) {
+function Cenario({ cliente, id, regra, linha, destino, trocar, fechar }: Props & { cliente:ClienteChat; trocar:()=>void }) {
+  const [teste, resultado] = useState<ReturnType<typeof simularFluxo>>();
   const [dados, mostrar] = useState<Awaited<ReturnType<typeof carregar>> | null>();
   const [tentativa, tentar] = useState(0);
   const [pedidoId, selecionar] = useState("");
@@ -70,14 +72,67 @@ function Cenario({ cliente, id, regra, linha, destino, trocar }: Omit<Props,"fec
     (item.pedido_item_composicao.reduce((q,c) => q + c.quantidade,0) || 1),0) : 0;
   const saldo = (dados?.cookies_no_cartao ?? 0) - estorno + (venda || cancelado ? 0 : +cookies);
   const telefone = "55" + (dados?.telefone ?? cliente.cliente_telefone).replace(/^55(?=\d{10,11}$)/,"");
-  const teste = dados && Number.isFinite(total) && total >= 0 && total < 1e9 && quantidadeValida ?
-    simularFluxo(regra, {
+  const valido = Number.isFinite(total) && total >= 0 && total < 1e9 && quantidadeValida;
+  function simular() {
+    if (!dados || !valido) return;
+    resultado(simularFluxo(regra, {
       nome:dados.nome, telefone, saldo, total, origem:venda?.origem ?? origem,
       pedido:venda?.id ?? "simulado", criacao:etapa === "criado", etapa:status,
       anteriores:dados.anteriores.filter(a => a.pedido_id === pedidoId),
-    },linha,destino) : null;
-  return <div className="grid items-start gap-5 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-    <div className="min-w-0 space-y-4">
+    },linha,destino));
+  }
+
+  if (teste && dados) {
+    const validas = teste.acoes.filter(a=>!a.bloqueio).length;
+    return <Modal key="resultado" open title="Resultado da simulação" onClose={fechar} maxWidth="max-w-xl"
+      description="Apenas uma prévia. Nenhuma mensagem foi enviada."
+      rodape={<>
+        <Button variant="secondary" className="mr-auto" onClick={() => resultado(undefined)}><ArrowLeft className="size-4" />Editar cenário</Button>
+        <Button onClick={fechar}>Concluir</Button>
+      </>}>
+      <div className="space-y-4">
+        <div className="rounded-xl bg-berinjela-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold wrap-anywhere">{dados.nome}</h3>
+            <Badge tone={teste.gatilho || !validas ? "atencao" : "salvia"}>{teste.gatilho || "Gatilho atendido"}</Badge>
+          </div>
+          <p className="mt-1 text-[13px] text-neutro-700">
+            {venda ? "#"+venda.id.slice(0,8) : "Pedido fictício"} · {ORIGEM_LABEL[venda?.origem ?? origem]} · {formatarMoeda(total)}
+          </p>
+          <p className="mt-2 text-sm font-semibold">Evento simulado · {etapa==="criado" ? "Criação do pedido · " : ""}{STATUS_LABEL[status]}</p>
+          <p className="mt-1 text-[13px] text-neutro-700">Gatilho do fluxo · {evento(regra)}</p>
+          <p className="mt-2 text-sm font-semibold">{!validas ? "Nenhuma ação seria executada" :
+            validas===1 ? "1 ação seria executada" : validas+" ações seriam executadas"}</p>
+        </div>
+        {teste.problema && <p role="alert" className="text-sm text-erro-text">{teste.problema}</p>}
+        {teste.acoes.map(a=>{
+          const {icone:Icon, nome}=blocos[a.destino];
+          return <section key={a.destino} className="rounded-xl border border-border p-4">
+            <h4 className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4" />{nome}
+              {!a.bloqueio && <Check aria-label="Ação válida" className="ml-auto size-4 text-salvia-text" />}
+            </h4>
+            <p className="mt-1.5 text-xs leading-relaxed text-neutro-500 wrap-anywhere">
+              {a.destino === "aviso" ? regra.nome || "Aviso no CRM" :
+                [linha?.nome, a.destino==="cliente"?dados.nome:destino?.nome, a.telefone && exibirTelefone(a.telefone)].filter(Boolean).join(" · ")}
+            </p>
+            {a.bloqueio && <p className="mt-2 text-xs font-semibold text-atencao-text">Não executaria. {a.bloqueio}</p>}
+            <p className="mt-3 rounded-xl bg-neutro-50 p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{a.texto || "Mensagem vazia"}</p>
+            {a.cartao && !cancelado && <div className="mt-4"><CartaoFidelidade nome={dados.nome} fidelidade={calcularFidelidade(saldo)} /></div>}
+          </section>;
+        })}
+      </div>
+    </Modal>;
+  }
+
+  return <Modal key="cenario" open title="Simular fluxo" onClose={fechar}
+    description="Escolha o pedido e o evento. O teste não salva alterações nem envia mensagens."
+    rodape={<>
+      <Button variant="ghost" onClick={fechar}>Cancelar</Button>
+      <Button type="submit" form="simular-cenario" disabled={!dados || !valido} loading={dados===undefined}>
+        {dados!==undefined && <FlaskConical className="size-4" />}Simular fluxo
+      </Button>
+    </>}>
+    <form id="simular-cenario" className="space-y-4" onSubmit={e => { e.preventDefault(); simular(); }}>
       <div className="flex items-center justify-between gap-2 rounded-xl bg-berinjela-50 p-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold wrap-anywhere">{dados?.nome ?? cliente.cliente_nome}</p>
@@ -129,47 +184,23 @@ function Cenario({ cliente, id, regra, linha, destino, trocar }: Omit<Props,"fec
           </p>
         </div>
       </>}
-    </div>
-    <div aria-live="polite" className="min-w-0 space-y-3">
       {dados === undefined ? <p role="status">Buscando pedidos e fidelidade…</p> :
         !dados ? <div role="alert" className="flex items-center gap-2 text-sm text-erro-text">
           Não foi possível carregar o cliente.
-          <IconButton aria-label="Tentar novamente" onClick={() => tentar(n=>n+1)}><RefreshCw /></IconButton>
-        </div> : !teste ? <p role="alert" className="text-sm text-erro-text">Confira o valor e a quantidade de cookies do exemplo.</p> :
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-semibold"><FlaskConical className="size-4" />{evento(regra)}</h3>
-            <Badge tone={teste.gatilho?"atencao":"salvia"}>{teste.gatilho || "Gatilho atendido"}</Badge>
-          </div>
-          {teste.problema && <p role="alert" className="text-sm text-erro-text">{teste.problema}</p>}
-          {teste.acoes.map(a=>{
-            const {icone:Icon, nome}=blocos[a.destino];
-            return <section key={a.destino} className="rounded-xl border border-border p-4">
-              <h4 className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4" />{nome}
-                {!a.bloqueio && <Check aria-label="Ação válida" className="ml-auto size-4 text-salvia-text" />}
-              </h4>
-              <p className="mt-1.5 text-xs leading-relaxed text-neutro-500 wrap-anywhere">
-                {a.destino === "aviso" ? regra.nome || "Aviso no CRM" :
-                  [linha?.nome, a.destino==="cliente"?dados.nome:destino?.nome, a.telefone && exibirTelefone(a.telefone)].filter(Boolean).join(" · ")}
-              </p>
-              {a.bloqueio && <p className="mt-2 text-xs font-semibold text-atencao-text">Não executaria. {a.bloqueio}</p>}
-              <p className="mt-3 rounded-xl bg-neutro-50 p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{a.texto || "Mensagem vazia"}</p>
-              {a.cartao && !cancelado && <div className="mt-4"><CartaoFidelidade nome={dados.nome} fidelidade={calcularFidelidade(saldo)} /></div>}
-            </section>;
-          })}
-        </>}
-    </div>
-  </div>;
+          <IconButton aria-label="Tentar novamente" onClick={() => { mostrar(undefined); tentar(n=>n+1); }}><RefreshCw /></IconButton>
+        </div> : !valido && <p role="alert" className="text-sm text-erro-text">Confira o valor e a quantidade de cookies do exemplo.</p>}
+    </form>
+  </Modal>;
 }
 
-export default function Simulador({ fechar, ...props }: Props) {
+export default function Simulador(props: Props) {
   const [cliente, escolher] = useState<ClienteChat>();
-  return <Modal open title="Simular fluxo" maxWidth={cliente?"max-w-4xl":"max-w-lg"} onClose={fechar}
-    description="Teste a versão que está no quadro como se estivesse ativa. Nada será enviado, salvo ou alterado.">
-    {cliente ? <Cenario cliente={cliente} {...props} trocar={() => escolher(undefined)} /> :
-      <div className="space-y-3">
-        <h3 className="text-sm font-semibold">Escolha um cliente para testar</h3>
-        <BuscarCliente escolher={escolher} />
-      </div>}
+  if (cliente) return <Cenario cliente={cliente} {...props} trocar={() => escolher(undefined)} />;
+  return <Modal open title="Simular fluxo" onClose={props.fechar}
+    description="Teste as alterações do quadro antes de ativar o fluxo.">
+    <div className="space-y-3">
+      <h3 className="text-sm font-semibold">Escolha um cliente para testar</h3>
+      <BuscarCliente escolher={escolher} />
+    </div>
   </Modal>;
 }
