@@ -116,7 +116,7 @@ export function ConfigurarAgente({ config, integracoes, atualizarIntegracoes, ba
             <div>
               <h2 className="flex items-center gap-2 text-lg font-semibold"><Bot className="size-5 text-rosa" /> Agente de vendas</h2>
               <p className="mt-1 max-w-md text-[13px] leading-relaxed text-neutro-500">{ativo ?
-                "Atende no WhatsApp, confere o estoque e registra o pedido após a confirmação." :
+                "Aguarda 10 segundos de silêncio no WhatsApp, confere o estoque e registra o pedido após a confirmação." :
                 "As novas conversas ficam com a equipe."}</p>
             </div>
             <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold">
@@ -179,7 +179,7 @@ export function ConfigurarAgente({ config, integracoes, atualizarIntegracoes, ba
 const fontes = {
   retirada: { nome: "Endereço de retirada", icone: MapPin, detalhe: "Escreva somente o endereço. Ele aparece no resumo do pedido. Só um endereço pode estar ativo." },
   cardapio: { nome: "Cardápio", icone: Cookie, detalhe: "Consulta preços, disponibilidade e sabores das caixas de varejo a cada resposta." },
-  pedidos: { nome: "Pedidos", icone: ClipboardList, detalhe: "Consulta os três últimos pedidos de varejo quando o telefone confere com o cadastro vinculado." },
+  pedidos: { nome: "Pedidos", icone: ClipboardList, detalhe: "Com o telefone confirmado, usa os cinco últimos pedidos de varejo para identificar a compra sem pedir o código." },
   texto: { nome: "Texto livre", icone: BookOpen, detalhe: "Usa as informações escritas nesta base." },
 };
 

@@ -32,39 +32,48 @@ export function respostaOpenAI(json: {status?: string; output?: {content?: {type
 
 // O código que já vem no link do site é uma pista opcional. Sem ele,
 // compare só as compras do telefone verificado, da mais recente à mais antiga.
-function localizarPedido(pedidos: Pedido[], falas: string[], escolha: string, referencia?: string) {
-  if (referencia) {
-    const citados = pedidos.filter(p => p.id.startsWith(referencia));
-    return citados.length === 1 ? citados[0] : undefined;
-  }
-  if (pedidos.length === 1) return pedidos[0];
-  if (/\b(?:primeir[oa]|mais recente|[uú]ltim[oa] pedido)\b/i.test(escolha)) return pedidos[0];
-  if (/\bsegund[oa]\b/i.test(escolha)) return pedidos[1];
-  if (/\bterceir[oa]\b/i.test(escolha)) return pedidos[2];
+function localizarPedido(pedidos: Pedido[], falas: string[], lista = false) {
   const limpar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
   for (const fala of falas) {
-    const valores = Array.from(fala.matchAll(/(?:r\$\s*|(?:o de|valor de|deu)\s+)(\d{1,5}(?:[.,]\d{1,2})?)\b(?!\s+(?:cookies?|caixas?|de)\b)/gi), m => Number(m[1].replace(",",".")));
-    const palavras = new Set(limpar(fala).match(/[a-z]{3,}/g));
-    const coincide = pedidos.filter(p => {
-      if (valores.length) return valores.includes(Number(p.valor_total));
-      return p.pedido_itens?.flatMap(i => [i,...(i.pedido_item_composicao ?? [])]).some(item =>
-        limpar(item.produtos?.nome ?? "").split(/\W+/).some(parte => parte.length >= 4 && palavras.has(parte)));
-    });
-    if (coincide.length === 1) return coincide[0];
+    const texto = limpar(fala);
+    if (/\b(?:mais recente|ultim[oa] (?:pedido|compra))\b/.test(texto)) return pedidos[0];
+    if (lista) {
+      const posicao = texto.match(/^(?:(?:quero|prefiro|e|era|seria|foi|opcao|o|a|pedido|compra)\s+)*(?:([1-5])[ºª°]?|(primeir|segund|terceir|quart|quint)[oa])(?=\s|[.!?,]|$)/);
+      if (posicao && !/^\d+\s+(?:de|cookies?|caixas?)\b/.test(texto)) {
+        const indice = posicao[1] ? Number(posicao[1]) - 1 : ["primeir","segund","terceir","quart","quint"].indexOf(posicao[2]);
+        return pedidos[indice];
+      }
+    }
+    const valores = Array.from(texto.matchAll(/(?:r\$\s*|(?:o de|valor de|deu)\s+|^)(\d{1,5}(?:[.,]\d{1,2})?)\b(?!\s+(?:cookies?|caixas?|de)\b)/g), m => Number(m[1].replace(",",".")));
+    const palavras = new Set(texto.match(/[a-z]{3,}/g));
+    const porValor = valores.length ? pedidos.filter(p => valores.includes(Number(p.valor_total))) : pedidos;
+    if (porValor.length === 1) return porValor[0];
+    const porItens = porValor.filter(p =>
+      p.pedido_itens?.flatMap(i => [i,...(i.pedido_item_composicao ?? [])]).some(item =>
+        limpar(item.produtos?.nome ?? "").split(/\W+/).some(parte => parte.length >= 4 && palavras.has(parte))));
+    if (porItens.length === 1) return porItens[0];
+    if (valores.length) return;
   }
 }
 
 const inicioPergunta = "Encontrei mais de um pedido em aberto.";
-function diferenciarPedidos(pedidos: Pedido[]) {
-  const opcoes = pedidos.map((p,i) => {
-    const itens = p.pedido_itens.slice(0,3).map(item => item.quantidade + "× " + item.produtos?.nome).join(", ");
-    return (i+1) + ". " + itens + " · R$ " + Number(p.valor_total).toFixed(2).replace(".",",");
+function descreverPedido(p: Pedido) {
+  const itens = (p.pedido_itens ?? []).slice(0,3).map(item => {
+    const sabores = (item.pedido_item_composicao ?? []).map(s => s.produtos?.nome).filter(Boolean).join(", ");
+    return item.quantidade + "× " + (item.produtos?.nome || "item") + (sabores ? " (" + sabores + ")" : "");
+  }).join(", ");
+  const data = p.data_pedido && new Date(p.data_pedido).toLocaleString("pt-BR", {
+    timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
   });
+  return [data, itens.slice(0,150), "R$ " + Number(p.valor_total).toFixed(2).replace(".",",")].filter(Boolean).join(" · ");
+}
+function diferenciarPedidos(pedidos: Pedido[]) {
+  const opcoes = pedidos.map((p,i) => (i+1) + ". " + descreverPedido(p));
   return [inicioPergunta,...opcoes,"Qual deles você quer combinar?"].join("\n");
 }
 
 function pedeCodigo(texto: string) {
-  return /\b(?:c[oó]digo|identificador|n[uú]mero (?:d[aeo] (?:sua? |seu )?)?(?:compra|pedido)|oito caracteres|8 (?:caracteres|d[ií]gitos)|print do pedido)\b/i.test(texto);
+  return /\b(?:c[oó]digo|identificador|(?:n[uú]mero|n[º°o])\s+(?:d[aeo] )?(?:sua? |seu )?(?:compra|pedido)|(?:passe|envie|informe|manda|qual [ée]) (?:o )?(?:n[uú]mero|id|refer[eê]ncia)|oito caracteres|8 (?:caracteres|d[ií]gitos)|print do pedido)\b/i.test(texto);
 }
 
 function limparTexto(valor: string) {
@@ -244,33 +253,45 @@ export async function sugerir(db: SupabaseClient, chave: string, conversaId: str
     for (const m of mensagens.reverse()) {
       historico.push({ autor: m.saida ? "loja" : "cliente", texto: limparTexto(m.texto || `[${m.tipo}]`) });
     }
-    const falas = historico.filter(m => m.autor === "cliente").reverse().map(m => m.texto.trim());
-    const codigo = falas.map(texto => texto.match(/(?:#\s*|\b(?:pedido|c[oó]digo)(?:\s+[ée])?[:\s]+|^)([a-f0-9]{8})\b/i)?.[1])
+    // A memória continua após o fechamento. Uma referência de uma venda
+    // concluída, porém, não pode esconder os próximos pedidos do cliente.
+    const fechou = mensagens.findLastIndex(m => m.pedido_agente_id);
+    const atual = fechou < 0 ? historico : historico.slice(historico.length - mensagens.length + fechou + 1);
+    const lista = atual.findLastIndex(m => m.autor === "loja" && m.texto.startsWith(inicioPergunta));
+    const falas = atual.slice(lista+1).filter(m => m.autor === "cliente").reverse().map(m => m.texto.trim());
+    const novas = atual.slice(atual.findLastIndex(m => m.autor === "loja") + 1).map(m => m.texto).join(" ");
+    const doSite = /\b(?:fiz|comprei|pedi|conclu[ií]|finalizei|enviei|meu pedido|meu carrinho|pedido #\w+)\b.{0,64}\bsite\b|\b(?:pedido|compra) (?:do|pelo) site\b/i;
+    const veioDoSite = falas.some(texto => doSite.test(texto));
+    const outraCompra = doSite.test(novas) || /(?:[uú]ltim[oa]s? (?:pedidos?|compras?)|mais recente|outr[oa] (?:pedido|compra))/i.test(novas);
+    const codigo = (outraCompra ? [novas] : falas).map(texto =>
+      texto.match(/(?:#\s*|\b(?:pedido|c[oó]digo)(?:\s+[ée])?[:\s]+|^)([a-f0-9]{8})\b/i)?.[1])
       .find(Boolean)?.toLowerCase();
-    const veioDoSite = falas.some(texto => /\b(?:fiz|comprei|pedi|conclu[ií]|finalizei|enviei|meu pedido|meu carrinho|pedido #\w+)\b.{0,64}\bsite\b|\b(?:pedido|compra) (?:do|pelo) site\b/i.test(texto));
     const usaPedidos = bases.some(b => b.fonte === "pedidos");
     if (usaPedidos && cadastro) {
       const { data } = await db.from("pedidos")
         .select("id,status,origem,pagamento_recebido,data_pedido,data_entrega_prevista,valor_total,pedido_itens(quantidade,produtos(nome),pedido_item_composicao(quantidade,produtos(nome)))")
         .eq("cliente_id", cadastro).eq("tipo_venda","varejo")
         .order("data_pedido",{ascending:false}).order("id",{ascending:false}).limit(5).returns<Pedido[]>().throwOnError();
-      const citado = codigo ? localizarPedido(data,[], "", codigo) : undefined;
-      pedidos = codigo ? (citado ? [citado] : []) : data;
+      const citados = codigo ? data.filter(p => p.id.startsWith(codigo)) : [];
+      pedidos = codigo ? (citados.length === 1 ? citados : []) : data;
       const abertos = pedidos.filter(p => p.origem === "site" && p.status === "novo" && !p.pagamento_recebido && p.id !== pedidoDaConversa);
-      const pergunta = historico.findLast(m => m.autor === "loja")?.texto.startsWith(inicioPergunta);
-      const combinando = veioDoSite || codigo || pergunta || /\b(?:retirada|retirar|uber|pix|cart[aã]o|meu pedido)\b/i.test(falas[0]);
+      const combinando = veioDoSite || codigo || lista >= 0 || /\b(?:retirada|retirar|uber|pix|cart[aã]o|meu pedido)\b/i.test(novas);
+      if (inicio && lista >= 0 && !abertos.length) conferirSite = true;
       if (inicio && abertos.length && combinando) {
-        const escolha = pergunta ? (falas[0] ?? "").replace(/^([123])$/, n => ["","primeiro","segundo","terceiro"][Number(n)]) : "";
-        const encontrado = localizarPedido(abertos, falas, escolha, codigo);
+        // Só interprete "o segundo" na mesma lista que foi realmente exibida.
+        const mudou = lista >= 0 && atual[lista].texto !== diferenciarPedidos(abertos);
+        const encontrado = mudou ? undefined : localizarPedido(abertos, falas, lista >= 0);
         if (encontrado) {
           const { data: resumo } = await db.rpc("chat_resumo_site",{p_conversa:conversaId,p_codigo:encontrado.id.slice(0,8)}).throwOnError();
           if (resumo?.id === encontrado.id && Array.isArray(resumo.itens) && resumo.itens.length) site = resumo as PedidoSite;
-        } else if (pergunta) conferirSite = true;
+        } else if (lista >= 0) conferirSite = true;
         else duvida = diferenciarPedidos(abertos);
       }
-      conferirExistente = !site && (abertos.length > 0 || !!pedidoDaConversa || !!codigo || veioDoSite);
+      const emAndamento = data.some(p => p.id === pedidoDaConversa && !["entregue","cancelado"].includes(p.status));
+      conferirExistente = !site && (abertos.length > 0 || emAndamento || !!codigo || veioDoSite);
     }
-    if (inicio && (veioDoSite || codigo) && !pedidos.length) conferirSite = true;
+    const acompanhando = /\b(?:cad[eê]|acompanhar|andamento|status|onde est[aá]) (?:d[oa] )?(?:o |a )?(?:meu |minha )?(?:pedido|compra)\b|\b(?:j[aá] fiz (?:o |a |um |uma )?(?:pedido|compra)|(?:pedido|compra) que (?:eu )?fiz|combinar.{0,50}(?:meu pedido|minha compra))\b/i.test(novas);
+    if (inicio && (veioDoSite || codigo || lista >= 0 || acompanhando) && !pedidos.length) conferirSite = true;
   } else {
     // O simulador só tem histórico local. Não aceita identificador de venda ou de conversa.
     if (Array.isArray(historicoTeste)) for (const m of historicoTeste.slice(-22)) {
@@ -348,6 +369,19 @@ export async function sugerir(db: SupabaseClient, chave: string, conversaId: str
   const links = [linkCardapio, "https://www.sigaseucookie.com.br/", ...respostas.flatMap(a => a.texto.match(/https:\/\/[^\s]+/gi) ?? [])];
   const semLinks = sugestao.replace(/https:\/\/[^\s]+/gi, url => links.includes(url.replace(/[.,!)]+$/, "")) ? "" : url);
   const prometeu = /\b(?:pedido|compra|venda|reserva|pagamento)\s*(?:#\w+\s*)?(?:(?:está|foi|já|ficou|tá)\s+)*(?:fechad|confirmad|registrad|finalizad|garantid|recebid|reservad)|\b(?:fechei|confirmei|registrei|reservei|finalizei|anotei (?:o|seu) pedido)\b/i;
+  // Se a IA pedir uma referência, use o pedido identificado com segurança.
+  // O texto do modelo nunca decide a situação do pedido nesta resposta.
+  if (decisao === "continuar" && pedeCodigo(sugestao) && pedidos.length &&
+      entradas.some(m => /\b(?:pedidos?|compras?|status|andamento)\b/i.test(m.texto))) {
+    const situacao: Record<string, string> = {
+      novo: "recebido", em_producao: "em preparo", pronto: "pronto",
+      saiu_entrega: "a caminho", entregue: "entregue", cancelado: "cancelado",
+    };
+    const p = localizarPedido(pedidos, entradas.map(m => m.texto).reverse());
+    if (p && situacao[p.status] && Number.isFinite(Number(p.valor_total)) && p.pedido_itens?.length) {
+      return { sugestao: "Seu pedido consta como " + situacao[p.status] + ".\n" + descreverPedido(p), decisao };
+    }
+  }
   if (!sugestao || sugestao.length > 1200 || /https?:|www\.|@|(?:\d[ ().-]*){10}|\[número\]|\[e-mail\]|\[link de cadastro\]/i.test(semLinks)
     || prometeu.test(sugestao) || pedeCodigo(sugestao))
     return repassar("conferir","Verificar a resposta antes de continuar.");

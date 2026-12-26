@@ -32,15 +32,24 @@ Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone 
 - **Assumir** interrompe a resposta se ainda não tiver sido reservada. Uma resposta manual também assume. **Passar para o agente** e **Voltar para o agente** retomam a conversa após confirmação. Se a loja respondeu por último, o agente espera uma nova mensagem. **Encerrar** arquiva e libera o próximo atendimento.
 - Se o cliente pedir uma pessoa, enviar comprovante ou anexo, precisar de encomenda especial, mudança de pedido, conferência de alergia ou outra verificação, a equipe recebe o atendimento. Em caso de falha, confira o alerta e o histórico. Salvar uma chave não dispara respostas retroativas.
 - Em cada consulta automática, a ferramenta MCP `consultar_cardapio` lê produtos, estoque e sabores permitidos nas caixas. O agente pode oferecer alternativas e enviar o [cardápio](https://www.sigaseucookie.com.br/#cardapio). O acesso ao catálogo não dá ao modelo credenciais nem permissão para gravar vendas.
-- A engrenagem do Chat reúne os filtros, as respostas rápidas e as preferências de leitura e envio. Uma sugestão manual pode consultar os últimos três pedidos do cliente vinculado quando o número corresponde.
+- A engrenagem do Chat reúne os filtros, as respostas rápidas e as preferências de leitura e envio. Com o número confirmado e a base de pedidos ativa, o agente e as sugestões manuais consultam os últimos cinco pedidos de varejo. A ficha do Chat permite abrir o pedido no Kanban e voltar à conversa.
+- Passe o cursor sobre os ícones ou use Tab para ver o nome de cada ação. No celular, mantenha o ícone pressionado.
 
 ## Fechamento de pedidos
 
 1. A retirada fica na Rua O Marizal, 1762, Lagoa Nova. O cliente paga o deslocamento. Pode chamar o próprio Uber ou pedir que a loja chame. Neste último caso, a equipe confirma o destino e a corrida antes de somar o frete ao total.
 2. O CRM monta o resumo com quantidades, sabores, valor, forma de recebimento e pagamento. O cliente pode corrigir ou confirmar. O aceite deve vir logo após o resumo do agente, na mesma sessão, em até 20 minutos. Preço, estoque, vínculo e disponibilidade são conferidos de novo no banco antes de registrar a venda.
-3. A compra do **site** já existe e já consumiu estoque. O agente cruza as mensagens com os cinco pedidos de varejo mais recentes do cadastro com telefone confirmado. Se houver mais de uma compra em aberto, ele usa itens e valor para identificar a certa. Não pede código ao cliente. O resumo usa os itens e o total originais e a confirmação atualiza as observações do pedido novo. Se persistir a dúvida, a equipe confere. A venda iniciada no WhatsApp recebe a origem **WhatsApp**.
+3. A compra do **site** já existe e já consumiu estoque. O agente cruza as mensagens com os cinco pedidos de varejo mais recentes do cadastro com telefone confirmado. Se houver mais de uma compra em aberto, ele usa data, sabores e valor para identificar a certa. A escolha de uma opção da lista continua valendo nas mensagens seguintes enquanto a lista for a mesma. Não pede código ao cliente. O resumo usa os itens e o total originais e a confirmação atualiza as observações do pedido novo. Se persistir a dúvida, a equipe confere. A venda iniciada no WhatsApp recebe a origem **WhatsApp**.
 4. O cliente recebe o código do pedido. O sino **Avisos da equipe** mostra os itens para preparo, valor, forma de recebimento e pendência, com acesso ao pedido e à conversa. Marcar o aviso como lido vale para toda a equipe.
 5. No Pix, o servidor envia o CNPJ e o nome configurados apenas ao cliente após o fechamento. A chave fica no Vault. Na mensagem armazenada aparece apenas o final. No cartão, a equipe assume para gerar e enviar o link. O pedido fica com o pagamento pendente até a conferência do extrato. Não há conexão bancária nem baixa por comprovante.
+
+### Cobrança pelo Nubank PJ
+
+A chave Pix configurada aqui identifica a conta para transferência. O CRM não acessa a conta bancária. Para cartão, a equipe gera o link com o valor do pedido em [Cobranças do Nu Empresas](https://nubank.com.br/empresas/solucoes-para-cobranca) e envia pela conversa. Para Pix, confira a entrada e o valor no extrato antes de registrar o recebimento. [Orientação do Nubank sobre comprovantes](https://www.blog.nubank.com.br/comprovante-de-pix-falso-como-identificar-esse-golpe/).
+
+A documentação pública consultada em dezembro de 2026 não traz uma API da conta PJ comum para emitir essas cobranças. O [NuPay for Business](https://docs.nupaybusiness.com.br/checkout/docs/openapi/index.html) documenta um checkout próprio com autorização e credenciais de lojista.
+
+Para automatizar a baixa no futuro, o provedor precisa disponibilizar uma API de cobrança. Para Pix, use uma referência exclusiva por pedido, grave a associação ao `txid`, autentique a notificação e consulte a transação no provedor. Valide o recebedor, o valor e a liquidação antes de registrar um único recebimento. [Especificação da API Pix do Banco Central](https://github.com/bacen/pix-api/blob/master/openapi.yaml).
 
 ## Notas internas
 

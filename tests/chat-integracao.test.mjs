@@ -902,6 +902,7 @@ test("distingue consulta sobre o site de compra existente e não revela a venda 
   assert.equal(dados.chat_mensagens.at(-1).proposta_agente.pedido_site,pedido.id);
   dados.chat_caixa=[{...conversa,cliente_confirmado:false}];
   assert.equal(await receber(texto),"Vou chamar a equipe.");
+  assert.equal(await receber("Queria combinar a retirada ou entrega do meu pedido"),"Vou chamar a equipe.");
   assert.equal(registros.filter(r=>r.tabela==="chat_resumo_site").length,3);
   assert.equal(registros.filter(r=>r.tabela==="chat_confirmar_pedido").length,0);
   assert.ok(registros.filter(r=>r.tabela==="pedidos").every(r=>r.params.get("limit")==="5" && r.params.get("cliente_id")==="eq."+conversa.cliente_id));
@@ -934,11 +935,64 @@ test("identifica a compra pelos sabores ou pelo valor entre pedidos recentes, se
   assert.match(await receber("O segundo",dados.chat_mensagens.reverse()),/2× Nutella.*21,80/);
   assert.match(await receber("Quero retirar meu pedido de Nutella"),/2× Nutella.*21,80/);
   assert.match(await receber("Meu pedido do site, o de R$ 21,80"),/2× Nutella.*21,80/);
+  assert.match(await receber("Como está meu último pedido?"),/recebido[.][\s\S]*Pistache/);
   assert.equal(await receber("Como eu compro?"),"Vou chamar a equipe.");
   const contexto=JSON.parse(chamadas.filter(c=>c.path==="/v1/responses").at(-1).body.input);
   assert.equal(contexto.pedidosRecentes.length,2);
   assert.deepEqual(contexto.pedidosRecentes.map(p=>p.total),[26,21.80]);
   assert.equal(registros.filter(r=>r.tabela==="chat_confirmar_pedido").length,0);
+});
+
+test("mantém a escolha do quinto pedido até o Pix e não associa a posição se a lista mudar",async t=>{
+  const fila={id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"novo"};
+  const pedidos=["Kinder","Pistache","Churros","Baunilha","Nutella"].map((nome,i)=>({
+    id:id(),cliente_id:conversa.cliente_id,tipo_venda:"varejo",origem:"site",status:"novo",
+    data_pedido:new Date(Date.now()-i*600000).toISOString(),valor_total:21.8,
+    pedido_itens:[{quantidade:2,produtos:{nome},pedido_item_composicao:[]}],
+  }));
+  const quinto=pedidos[4];
+  const {enviar,credenciais,chamadas,dados,registros}=ambiente(t,{
+    chat_conversas:[fila],chat_agente:[{...agente,repasse:"Vou chamar a equipe."}],pedidos,
+    site:{id:quinto.id,total:2180,itens:[{nome:"Nutella",produto:linhaVenda.id,quantidade:2,preco:1090,composicao:[]}]},
+    chat_bases:[{fonte:"retirada",ativa:true,conteudo:"Rua O Marizal, 1762, Lagoa Nova"},
+      {titulo:"Cardápio",fonte:"cardapio",ativa:true,conteudo:"Consulte o estoque."},
+      {titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Use o histórico."}],
+  },(p,b)=>{
+    if (p!=="/v1/responses") return {messageid:id(),status:"Sent"};
+    const entrada=JSON.parse(b.input);
+    return respostaModelo({acao:"continuar",resposta:"Qual o número do seu pedido?",
+      carrinho:entrada.pedidoDoSite ? {...montarPedido,itens:[],pagamento:/pix/i.test(entrada.historico.at(-1).texto)?"pix":"indefinido"} : null});
+  });
+  credenciais.set("openai","chave-teste");
+  async function receber(text,anteriores=[]) {
+    dados.chat_mensagens=anteriores.map(m=>({...m,via_kanban:false,importada:false}));
+    Object.assign(fila,{atendimento:"novo",agente_entrada:null});
+    await enviar({...pergunta,message:{...pergunta.message,messageid:id(),text,messageTimestamp:Date.now()}},"/webhook/"+linha.id,false);
+    const resposta=chamadas.at(-1).body.text;
+    assert.doesNotMatch(resposta,/número|código|identificador|print/i);
+    return resposta;
+  }
+  const opcoes=await receber("Quero retirar meu pedido do site");
+  assert.match(opcoes,/1\. .*Kinder[\s\S]*5\. .*Nutella/);
+  const inicial=dados.chat_mensagens.toReversed();
+  assert.match(await receber("O quinto",inicial),/Pix ou cartão/);
+  // O banco devolve a resposta mais recente antes das entradas.
+  const [escolha,,,loja]=dados.chat_mensagens;
+  assert.match(await receber("Pix, por favor",[loja,escolha,...inicial]),/2× Nutella.*21,80/);
+  assert.equal(dados.chat_mensagens.at(-1).proposta_agente.pedido_site,quinto.id);
+  assert.match(await receber("5",inicial),/Pix ou cartão/);
+  assert.match(await receber("O de Nutella que deu R$ 21,80",inicial),/Pix ou cartão/);
+  const leituras=registros.filter(r=>r.tabela==="chat_resumo_site");
+  assert.equal(leituras.length,4);
+  assert.ok(leituras.every(r=>r.body.p_codigo===quinto.id.slice(0,8)));
+  pedidos.reverse();
+  assert.equal(await receber("O quinto",inicial),"Vou chamar a equipe.");
+  assert.equal(registros.filter(r=>r.tabela==="chat_resumo_site").length,4);
+  assert.equal(registros.filter(r=>r.tabela==="chat_confirmar_pedido").length,0);
+  const anterior={id:id(),conversa_id:conversa.id,saida:false,tipo:"texto",texto:"Fiz o pedido #aaaa1111 pelo site",estado:"recebida"};
+  const fechado={...anterior,saida:true,estado:"entregue",texto:"Pedido registrado!",pedido_agente_id:id()};
+  assert.match(await receber("Vou retirar meu pedido de Nutella e pagar no Pix",[fechado,anterior]),/2× Nutella.*21,80/);
+  assert.equal(JSON.parse(chamadas.filter(c=>c.path==="/v1/responses").at(-1).body.input).pedidosRecentes.length,5);
 });
 
 test("WhatsApp interno só usa o contato autorizado, mesmo que o cliente tenha um cartão",async t=>{
