@@ -77,12 +77,20 @@ export type BaseConhecimento = {
   id: string; titulo: string; fonte: "texto" | "cardapio" | "pedidos" | "retirada"; conteudo: string; ativa: boolean;
 };
 export type Atalho = { id: string; codigo: string; titulo: string; mensagem: string; agente: boolean };
+export type NoFluxo = "gatilho" | "cliente" | "aviso" | "equipe";
+export type Posicoes = Partial<Record<NoFluxo,{ x: number; y: number }>>;
+export type DestinoInterno = { id: string; nome: string; telefone: string };
 export type Regra = {
   nome: string;
   etapa: PedidoStatus;
   origem: PedidoOrigem | null;
   numero_id: string | null;
-  mensagem: string;
+  ao_criar: boolean;
+  mensagem: string | null;
+  mensagem_interna: string | null;
+  destino_id: string | null;
+  aviso_interno: string | null;
+  posicoes?: Posicoes;
   cartao: boolean;
   ativa: boolean;
 };
@@ -94,6 +102,7 @@ export type AvisoEquipe = {
 export type Disparo = {
   id: string;
   automacao_id: string;
+  destino: "cliente" | "equipe";
   nome: string;
   pedido_id: string;
   numero_id: string;
@@ -121,6 +130,7 @@ export type ChatTabelas = {
   chat_agente: Tabela<Configuracao & { id: boolean }, Partial<Configuracao>>;
   chat_bases: Tabela<BaseConhecimento, Partial<Omit<BaseConhecimento,"id">>, Omit<BaseConhecimento,"id">>;
   chat_atalhos: Tabela<Atalho, Omit<Atalho, "id">, Omit<Atalho, "id">>;
+  chat_destinos_internos: Tabela<DestinoInterno, never, Omit<DestinoInterno,"id">>;
   chat_automacoes: Tabela<Automacao, Partial<Regra>, Regra>;
   chat_disparos: Tabela<Disparo>;
   chat_avisos: Tabela<AvisoEquipe, Pick<AvisoEquipe, "lido_em">>;

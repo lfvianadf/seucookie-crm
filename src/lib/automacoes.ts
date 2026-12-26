@@ -5,15 +5,23 @@ import type { PedidoStatus } from "@/lib/types/database";
 import type { Regra } from "@/lib/types/chat";
 
 export const CAMPOS = ["nome", "pedido", "total", "etapa", "carimbos", "faltam", "cortesias", "fidelidade"] as const;
-export const COLUNAS_DISPAROS = "id,automacao_id,nome,pedido_id,numero_id,etapa,estado,erro,conversa_id,criado_em,atualizado_em";
+export const CAMPOS_INTERNOS = ["nome","pedido","total","etapa"] as const;
+export const COLUNAS_DISPAROS = "id,automacao_id,destino,nome,pedido_id,numero_id,etapa,estado,erro,conversa_id,criado_em,atualizado_em";
 
 export function validarRegra(regra: Regra) {
   if (!regra.nome.trim() || regra.nome.length > 80) return "Informe um nome de até 80 caracteres.";
-  if (regra.ativa && !regra.numero_id) return "Escolha uma linha conectada antes de ativar.";
-  if (regra.cartao && regra.etapa === "cancelado") return "Remova o cartão de fidelidade de pedidos cancelados.";
-  if (!regra.mensagem.trim() || regra.mensagem.length > 1000) return "Escreva uma mensagem de até 1.000 caracteres.";
-  if (/[{}]/.test(regra.mensagem.replace(/\{\{(\w+)\}\}/g, (campo, chave) =>
-    CAMPOS.some((nome) => nome === chave) ? "" : campo))) return "Confira os campos entre chaves na mensagem.";
+  const cliente = regra.mensagem != null, equipe = regra.mensagem_interna != null;
+  if (!cliente && !equipe && regra.aviso_interno == null) return "Adicione pelo menos uma ação ao fluxo.";
+  if (regra.ativa && (cliente || equipe) && !regra.numero_id) return "Escolha uma linha conectada antes de ativar.";
+  if (regra.ativa && equipe && !regra.destino_id) return "Escolha o WhatsApp da equipe antes de ativar.";
+  if (!equipe && regra.destino_id) return "Remova o destino ou adicione uma mensagem para a equipe.";
+  if (regra.cartao && (!cliente || regra.etapa === "cancelado")) return "O cartão exige uma mensagem ao cliente e um pedido não cancelado.";
+  for (const [mensagem,campos] of [[regra.mensagem,CAMPOS],[regra.mensagem_interna,CAMPOS_INTERNOS],[regra.aviso_interno,CAMPOS_INTERNOS]] as const) {
+    if (mensagem == null) continue;
+    if (!mensagem.trim() || mensagem.length > 1000) return "Escreva uma mensagem de até 1.000 caracteres para cada ação.";
+    if (/[{}]/.test(mensagem.replace(/\{\{(\w+)\}\}/g, (campo, chave) =>
+      campos.some(nome => nome === chave) ? "" : campo))) return "Confira os campos entre chaves em cada mensagem.";
+  }
 }
 
 export type DadosDisparo = {

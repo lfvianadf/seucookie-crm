@@ -940,3 +940,29 @@ test("identifica a compra pelos sabores ou pelo valor entre pedidos recentes, se
   assert.deepEqual(contexto.pedidosRecentes.map(p=>p.total),[26,21.80]);
   assert.equal(registros.filter(r=>r.tabela==="chat_confirmar_pedido").length,0);
 });
+
+test("WhatsApp interno só usa o contato autorizado, mesmo que o cliente tenha um cartão",async t=>{
+  const equipe={id:id(),telefone:"5584993005678"};
+  const regra={id:id(),ativa:true,mensagem:"Olá!",cartao:true,etapa:"novo",ao_criar:true,numero_id:linha.id,
+    destino_id:equipe.id,mensagem_interna:"Preparar {{pedido}}."};
+  const venda={id:id(),tipo_venda:"varejo",origem:"site",valor_total:12,status:"pronto",cliente_id:conversa.cliente_id};
+  const job={id:id(),chave:id(),pedido_id:venda.id,cliente_id:venda.cliente_id,numero_id:linha.id,automacao_id:regra.id,
+    telefone:equipe.telefone,estado:"pendente",etapa:"pronto",mensagem:regra.mensagem_interna,cartao:false,destino:"equipe",ao_criar:true};
+  const cliente={cliente_id:job.cliente_id,nome:"Clara",telefone:conversa.telefone.slice(2),cookies_no_cartao:9};
+  const {enviar,chamadas,dados}=ambiente(t,{
+    chat_caixa:[{...conversa,telefone:equipe.telefone,cliente_id:null}],chat_destinos_internos:[equipe],
+    chat_disparos:[job],chat_automacoes:[regra],pedidos:[venda],fidelidade_clientes:[cliente],
+  },path=>path==="/chat/check"?[{isInWhatsapp:true,jid:equipe.telefone+"@s.whatsapp.net"}]:{messageid:id(),status:"Sent"});
+  const chamar=(acao)=>enviar({acao,id:job.id,chave:job.chave,telefone:cliente.telefone,texto:"Preparar o pedido."},"/automacao",false);
+  const previa=await chamar("preparar");
+  assert.equal(previa.cartao,false);
+  assert.equal(previa.mensagem,regra.mensagem_interna);
+  assert.equal(previa.saldo,0);
+  assert.equal((await chamar("disparar")).estado,"enviado");
+  assert.equal(chamadas.at(-1).body.number,equipe.telefone);
+  job.estado="pendente";dados.chat_destinos_internos=[];
+  assert.equal((await chamar("disparar")).estado,"ignorado");
+  job.estado="pendente";dados.chat_destinos_internos=[equipe];cliente.telefone=equipe.telefone.slice(2);
+  assert.equal((await chamar("disparar")).estado,"ignorado");
+  assert.equal(chamadas.filter(c=>c.path==="/send/text").length,1);
+});

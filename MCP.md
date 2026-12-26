@@ -43,7 +43,9 @@ A aba **Entregas** ainda não possui operações implementadas na interface; o M
 
 ### Regras do Kanban
 
-`consultar_automacoes` retorna as regras, linhas e os 50 últimos disparos, com filtro opcional por `pedidoId`. Use `salvar_automacao` para criar ou substituir uma regra inteira. Ela fica pausada. Para uma entrega com o cartão, use `etapa: "entregue"`, `mensagem: "{{fidelidade}}"`, `cartao: true` e `numero_id` da linha. A origem pode ser `manual`, `site`, `ifood` ou nula para todas.
+`consultar_automacoes` retorna as regras, as linhas, os nomes e IDs de destinos internos autorizados e os 50 últimos disparos, com filtro opcional por `pedidoId`. Use `salvar_automacao` para criar ou substituir uma regra inteira. Ela fica pausada. Para uma entrega com o cartão, use `etapa: "entregue"`, `mensagem: "{{fidelidade}}"`, `cartao: true` e `numero_id` da linha. A origem pode ser `manual`, `site`, `whatsapp`, `ifood` ou nula para todas.
+
+Para disparar na criação de uma venda de varejo, informe `ao_criar: true` e `etapa: "novo"`. Use `mensagem` para o WhatsApp do cliente, `mensagem_interna` com `destino_id` para o WhatsApp da equipe e `aviso_interno` para o sino do CRM. Cada fluxo precisa de pelo menos uma ação. As mensagens internas aceitam `{{nome}}`, `{{pedido}}`, `{{total}}` e `{{etapa}}`. O MCP salva o fluxo pausado e preserva as posições do quadro.
 
 Use `ativar_automacao` com o ID e `ativa: true` apenas com autorização expressa para disparos reais. Para pausar, use `ativa: false`. `excluir_automacao` só remove regras pausadas e preserva o histórico. Criar ou mover um pedido para a etapa de uma regra ativa pode enviar uma mensagem. Veja [configuração do Chat](CHAT.md).
 

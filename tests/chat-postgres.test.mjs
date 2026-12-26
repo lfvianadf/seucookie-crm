@@ -364,10 +364,10 @@ test("Kanban cria um disparo por regra e etapa, sem bloquear vendas ou publicar 
       create table storage.objects(bucket_id text);
       create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int);
       create type pedido_status as enum ('novo','em_producao','pronto','saiu_entrega','entregue','cancelado');
-      create type pedido_origem as enum ('site','manual','ifood');
+      create type pedido_origem as enum ('site','manual','ifood','whatsapp');
       create table clientes(id uuid primary key, nome text, telefone text);
       insert into clientes values ('${cliente}','Ana','84912345678');
-      create table pedidos(id uuid primary key default gen_random_uuid(), cliente_id uuid default '${cliente}', tipo_venda text default 'varejo', origem pedido_origem default 'manual', status pedido_status default 'novo');
+      create table pedidos(id uuid primary key default gen_random_uuid(), cliente_id uuid default '${cliente}', tipo_venda text default 'varejo', data_pedido timestamptz default now(), valor_total numeric(10,2) default 0, origem pedido_origem default 'manual', status pedido_status default 'novo');
       create table requisicoes(destino text, dados jsonb);
       create function net.http_post(url text, body jsonb, timeout_milliseconds int) returns bigint language plpgsql as $$
         begin insert into public.requisicoes values (url,body); return 10; end $$;
@@ -379,6 +379,15 @@ test("Kanban cria um disparo por regra e etapa, sem bloquear vendas ou publicar 
       .replace("create extension if not exists pg_net with schema extensions;","null;"));
     await db.exec(await readFile("supabase/migrations/20261226014217_aviso_kanban.sql","utf8"));
     await db.exec(await readFile("supabase/migrations/20261226015520_vinculo_cliente_chat.sql","utf8"));
+    await db.exec(`
+      alter table public.chat_equipe add column gerencia_integracoes boolean not null default false;
+      alter table public.chat_mensagens add column pedido_agente_id uuid;
+      alter table public.chat_conversas add column agente_entrada uuid, add column agente_inicio timestamptz, add column agente_desde timestamptz;
+      create table public.chat_avisos(pedido_id uuid, titulo text, texto text, data_pedido timestamptz, conversa_id uuid);
+    `);
+    const nono = await readFile("supabase/migrations/20261226033806_vinculo_nono_digito_chat.sql","utf8");
+    await db.exec(nono.slice(0,nono.indexOf("create index")));
+    await db.exec(await readFile("supabase/migrations/20261226154620_fluxos_de_comunicacao_kanban.sql","utf8"));
     await db.exec(`insert into chat_numeros(id,nome,servidor,instancia,aviso_url) values ('${numero}','Atendimento','a','a','https://teste.invalid/kanban');
       insert into pedidos(status) values ('entregue'); set role authenticated;`);
     assert.equal(await valor("select count(id)::int from chat_disparos"),0);
@@ -408,7 +417,28 @@ test("Kanban cria um disparo por regra e etapa, sem bloquear vendas ou publicar 
     assert.equal(await valor("select count(*)::int from chat_automacoes"),0);
     await db.exec("insert into pedidos(status) values ('entregue'); reset role");
     assert.equal(await valor("select count(*)::int from chat_disparos"),3);
+    await db.exec("set role authenticated");
+    await assert.rejects(db.query("insert into chat_destinos_internos(nome,telefone) values ('Cozinha','5584999001122')"),/row-level security/);
+    await db.exec(`reset role; set app.uid='${admin}'; update chat_equipe set gerencia_integracoes=true; set role authenticated;`);
+    const destino=await valor("insert into chat_destinos_internos(nome,telefone) values ('Cozinha','5584999001122') returning id");
+    await assert.rejects(db.query("insert into chat_automacoes(nome,etapa) values ('Vazia','novo')"),/fluxo_acoes/);
+    await db.exec(`insert into chat_automacoes(nome,etapa,ao_criar,aviso_interno,ativa,origem)
+      values ('Aviso sem linha','novo',true,'{{nome}} · {{etapa}} · {{total}} · {{pedido}}',true,'whatsapp');
+      insert into chat_automacoes(nome,etapa,numero_id,destino_id,mensagem,mensagem_interna,ativa,origem)
+      values ('Duas saídas','pronto','${numero}','${destino}','Oi, {{nome}}','Separar {{pedido}}',true,'whatsapp');`);
+    await db.exec("begin");
+    const compra=await valor("insert into pedidos(origem,status) values ('whatsapp','em_producao') returning id");
+    await db.query("update pedidos set valor_total=21.80 where id=$1",[compra]);
+    await db.exec("commit;reset role");
+    assert.equal(await valor("select texto from chat_avisos where pedido_id=$1",[compra]),"Ana · Em produção · R$ 21,80 · #"+compra.slice(0,8));
+    await db.query("update pedidos set status='pronto' where id=$1",[compra]);
+    await db.query("update pedidos set status='em_producao' where id=$1",[compra]);
+    await db.query("update pedidos set status='pronto' where id=$1",[compra]);
+    assert.deepEqual((await db.query("select destino,telefone,mensagem from chat_disparos where pedido_id=$1 order by destino",[compra])).rows,
+      [{destino:"cliente",telefone:"84912345678",mensagem:"Oi, {{nome}}"},{destino:"equipe",telefone:"5584999001122",mensagem:"Separar {{pedido}}"}]);
+    assert.equal(await valor("select count(*)::int from chat_avisos where pedido_id=$1",[compra]),1);
     await db.exec("set role anon");
+    await assert.rejects(db.query("select * from chat_destinos_internos"),/permission denied/);
     await assert.rejects(db.query("select * from chat_automacoes"), /permission denied/);
   } finally { await db.close(); }
 });

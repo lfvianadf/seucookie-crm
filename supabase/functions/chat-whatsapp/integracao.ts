@@ -449,10 +449,16 @@ async function automacao(db: SupabaseClient, entrada: Dados, manual: boolean) {
     db.from("pedidos").select("cliente_id,valor_total,status,tipo_venda,origem").eq("id", job.pedido_id).maybeSingle().throwOnError(),
     db.from("fidelidade_clientes").select("nome,telefone,cookies_no_cartao").eq("cliente_id", job.cliente_id).maybeSingle().throwOnError(),
   ]);
-  if (!regra?.ativa || regra.numero_id !== job.numero_id || regra.etapa !== job.etapa ||
-    regra.mensagem !== job.mensagem || regra.cartao !== job.cartao ||
+  const interno = job.destino === "equipe";
+  const autorizado = interno && regra?.destino_id ? (await db.from("chat_destinos_internos")
+    .select("telefone").eq("id",regra.destino_id).maybeSingle().throwOnError()).data : null;
+  const comprador = "55" + texto(cliente?.telefone).replace(/^55(?=\d{10,11}$)/, "");
+  const contatoValido = interno ? autorizado?.telefone === job.telefone && !mesmoDestino(comprador, job.telefone)
+    : cliente?.telefone === job.telefone;
+  if (!regra?.ativa || regra.numero_id !== job.numero_id || regra.ao_criar !== job.ao_criar || (!regra.ao_criar && regra.etapa !== job.etapa) ||
+    (interno ? regra.mensagem_interna !== job.mensagem || job.cartao : regra.mensagem !== job.mensagem || regra.cartao !== job.cartao) ||
     pedido?.status !== job.etapa || pedido?.tipo_venda !== "varejo" || pedido.cliente_id !== job.cliente_id ||
-    !cliente || cliente.telefone !== job.telefone || (regra.origem && regra.origem !== pedido.origem)) {
+    !cliente || !contatoValido || (regra.origem && regra.origem !== pedido.origem)) {
     await db.from("chat_disparos").update({
       estado: "ignorado", erro: "A regra, o pedido ou o contato mudou.", atualizado_em: new Date().toISOString(),
     }).eq("id", id).eq("estado", job.estado).throwOnError();
@@ -461,11 +467,11 @@ async function automacao(db: SupabaseClient, entrada: Dados, manual: boolean) {
   if (entrada.acao === "preparar") {
     return {
       pedido: job.pedido_id, etapa: job.etapa, total: pedido.valor_total, nome: cliente.nome,
-      saldo: cliente.cookies_no_cartao, mensagem: regra.mensagem, cartao: regra.cartao,
+      saldo: interno ? 0 : cliente.cookies_no_cartao, mensagem: job.mensagem, cartao: job.cartao,
     };
   }
   const arquivo = entrada.arquivo instanceof File ? entrada.arquivo : undefined;
-  if (regra.cartao !== Boolean(arquivo) || (arquivo && arquivo.type !== "image/png"))
+  if (job.cartao !== Boolean(arquivo) || (arquivo && arquivo.type !== "image/png"))
     throw new Falha("Confira o cartão da automação.");
   const { data: reserva } = await db.from("chat_disparos")
     .update({ estado: "processando", erro: null, atualizado_em: new Date().toISOString() })
@@ -481,8 +487,10 @@ async function automacao(db: SupabaseClient, entrada: Dados, manual: boolean) {
     const nacional = texto(job.telefone).replace(/^55(?=\d{10,11}$)/, "");
     const conversa = await abrir(db, n, "55" + nacional);
     conversa_id = conversa.id;
-    const { data: contato } = await db.from("chat_caixa").select("cliente_id").eq("id", conversa.id).single().throwOnError();
-    if (contato.cliente_id !== job.cliente_id) throw new Falha("Confira o vínculo do cliente na conversa antes de tentar de novo.");
+    const { data: contato } = await db.from("chat_caixa").select("cliente_id,telefone").eq("id", conversa.id).single().throwOnError();
+    if (!mesmoDestino(conversa.telefone, contato.telefone) ||
+        (interno ? contato.cliente_id === job.cliente_id : contato.cliente_id !== job.cliente_id))
+      throw new Falha("Confira o destinatário da automação antes de tentar de novo.");
     iniciou = true;
     const resultado = await enviar(db, n, conversa.id, crypto.randomUUID(), texto(entrada.texto), arquivo, { via_kanban: true });
     estado = resultado.estado === "incerta" ? "incerto" : resultado.estado === "falhou" ? "falhou" : "enviado";

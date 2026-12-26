@@ -60,7 +60,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       chat_equipe: [{ usuario_id: claims.sub }],
       chat_numeros: [{ id: clienteId, nome: 'Loja', estado: 'conectado', telefone: '558500000000' }],
       chat_automacoes: [{ id: produtoId, nome: 'Entrega', numero_id: clienteId, ativa: false, cartao: true, etapa: 'entregue', mensagem: '{{fidelidade}}' }],
-      chat_disparos: [],
+      chat_disparos: [], chat_destinos_internos:[{id:clienteId,nome:"Cozinha",telefone:"5584997777666"}],
       produtos: [{ id: produtoId, nome: 'Cookie', tipo_produto: 'cookie', receita_id: receitaId, qtd_estoque: 17, preco: 10.9, canal: 'varejo', disponivel: true, produto_box_itens: [] }],
       insumos: [{ id: insumoId, nome: claims.sub, unidade_base: 'g', categoria: 'secos', custo_medio_por_unidade: 40, estoque_atual: 1000 }],
       receitas: [{ id: receitaId, nome: 'Massa', rendimento_cookies: 10 }],
@@ -200,6 +200,15 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     const nova = await call('salvar_automacao', regra);
     assert.equal(nova.ativa, false);
     assert.equal(nova.origem, null);
+    assert.deepEqual(regras.destinos,[{id:clienteId,nome:"Cozinha"}]);
+    const fluxo = await call('salvar_automacao',{nome:"Pedido criado",etapa:"novo",ao_criar:true,origem:"whatsapp",aviso_interno:"Separar {{pedido}}",mensagem_interna:"Oi, {{nome}}",destino_id:clienteId,numero_id:clienteId});
+    assert.equal(fluxo.ativa,false);
+    assert.equal(fluxo.mensagem,null);
+    assert.equal(fluxo.ao_criar,true);
+    assert.equal(fluxo.destino_id,clienteId);
+    await reject('salvar_automacao', { nome:"Vazia",etapa:"novo" });
+    await reject('salvar_automacao', { ...regra,aviso_interno:"{{fidelidade}}" });
+    await reject('salvar_automacao', { ...regra, destino_id:clienteId });
     await reject('salvar_automacao', { ...regra, ativa: true });
     await reject('salvar_automacao', { ...regra, etapa: 'cancelado' });
     await reject('salvar_automacao', { ...regra, mensagem: '{{desconhecido}}' });

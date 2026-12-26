@@ -211,11 +211,18 @@ export function createMcpServer() {
     if (r.erro) throw new Error(r.erro);
     return r.pedido;
   });
-  tool("consultar_automacoes", "Lista regras do Kanban, linhas de WhatsApp e os 50 disparos mais recentes. O filtro por pedido se aplica ao histórico.", z.object({ pedidoId: id.optional() }).strict(), true, async ({ pedidoId }) => consultarAutomacoes(pedidoId));
-  tool("salvar_automacao", "Cria ou substitui a regra completa de varejo, sempre pausada. Finalizado corresponde a entregue. Campos da mensagem: {{nome}}, {{pedido}}, {{etapa}}, {{total}}, {{carimbos}}, {{faltam}}, {{cortesias}}, {{fidelidade}}. O último gera o texto completo de agradecimento. cartao anexa o PNG de fidelidade. Consulte a regra antes de editar.", z.object({
+  tool("consultar_automacoes", "Lista fluxos do Kanban, linhas, destinos internos autorizados e os 50 disparos mais recentes. O filtro por pedido se aplica ao histórico.", z.object({ pedidoId: id.optional() }).strict(), true, async ({ pedidoId }) => {
+    const { regras, numeros, destinos, disparos } = await consultarAutomacoes(pedidoId);
+    return { regras, numeros, destinos: destinos.map(({id,nome}) => ({id,nome})), disparos };
+  });
+  tool("salvar_automacao", "Cria ou substitui a regra completa de varejo, sempre pausada. Finalizado corresponde a entregue. Campos da mensagem: {{nome}}, {{pedido}}, {{etapa}}, {{total}}, {{carimbos}}, {{faltam}}, {{cortesias}}, {{fidelidade}}. O último gera o texto completo de agradecimento. cartao anexa o PNG de fidelidade. Para pedido criado use ao_criar=true e etapa=novo. mensagem é o WhatsApp do cliente, mensagem_interna usa destino_id autorizado, aviso_interno aparece no sino do CRM. Equipe e sino aceitam {{nome}}, {{pedido}}, {{etapa}} e {{total}}. Informe ao menos uma ação. Consulte a regra antes de editar.", z.object({
     id: id.optional(), nome: z.string().trim().min(1).max(80), etapa: status,
     origem: z.enum(["site","manual","ifood","whatsapp"]).nullable().default(null),
-    numero_id: id.nullable().default(null), mensagem: z.string().trim().min(1).max(1000),
+    numero_id: id.nullable().default(null), ao_criar: z.boolean().default(false),
+    mensagem: z.string().trim().min(1).max(1000).nullable().default(null),
+    aviso_interno: z.string().trim().min(1).max(1000).nullable().default(null),
+    mensagem_interna: z.string().trim().min(1).max(1000).nullable().default(null),
+    destino_id: id.nullable().default(null),
     cartao: z.boolean().default(false),
   }).strict(), false, async ({ id: regraId, ...regra }) => salvarAutomacao({ ...regra, ativa: false }, regraId));
   tool("ativar_automacao", "Pausa ou ativa a regra. Ativar autoriza envios reais por WhatsApp nos próximos pedidos que entrarem nessa etapa. Ative somente a pedido explícito e em linha conectada.", z.object({ id, ativa: z.boolean() }).strict(), false, async ({ id, ativa }) => ativarAutomacao(id, ativa));
