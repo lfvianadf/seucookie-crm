@@ -122,7 +122,7 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
   const nacional = /^55[1-9]\d{9,10}$/.test(pessoa.telefone);
   async function vincular(cliente: ClienteChat | null, criar = false) {
     if (!pessoa.contato_id || ocupado) return;
-    if (cliente && cliente.telefone !== pessoa.telefone &&
+    if (cliente && cliente.contato_id !== pessoa.contato_id && cliente.telefone !== pessoa.telefone &&
       !confirm(`O telefone de ${cliente.cliente_nome} é diferente. Vincular mesmo assim? O agente não consultará pedidos desse cadastro.`)) return;
     if (!cliente && !criar && !confirm("Desvincular este cliente sem apagar as conversas?")) return;
     setOcupado(true);
@@ -130,12 +130,18 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
     try {
       let id = cliente?.cliente_id ?? null;
       if (criar) {
-        const form = new FormData();
-        form.set("nome", nome.trim());
-        form.set("telefone", pessoa.telefone.slice(2));
-        const novo = await criarCliente(form);
-        if (!novo) throw new Error();
-        id = novo.id;
+        const { data } = await createClient().from("chat_diretorio").select("cliente_id")
+          .eq("contato_id", pessoa.contato_id).limit(2).throwOnError();
+        if (data.length > 1) return setErro("Há mais de uma ficha para este número. Use Vincular cliente e escolha a ficha correta.");
+        if (data.length) id = data[0].cliente_id;
+        else {
+          const form = new FormData();
+          form.set("nome", nome.trim());
+          form.set("telefone", pessoa.telefone.slice(2));
+          const novo = await criarCliente(form);
+          if (!novo) throw new Error();
+          id = novo.id;
+        }
       }
       await createClient().from("chat_contatos").update({ cliente_id: id })
         .eq("id", pessoa.contato_id).select("id").single().throwOnError();
@@ -169,7 +175,7 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
   );
 }
 
-type Pedido = Awaited<ReturnType<typeof buscarPedidosDoCliente>>[number];
+type Pedido = Omit<Awaited<ReturnType<typeof buscarPedidosDoCliente>>[number], "tipo_venda">;
 
 export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos }: {
   pessoa: Pessoa; atualizar: () => void; iniciar?: () => void; revisaoPedidos: number;
@@ -212,7 +218,7 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos }: {
         {cliente && <>
           <p className="flex items-start gap-1.5 text-sm font-medium [overflow-wrap:anywhere]"><Check className="mt-0.5 size-4 shrink-0 text-salvia-text" /> {pessoa.cliente_nome}</p>
           {"cliente_confirmado" in pessoa && !pessoa.cliente_confirmado &&
-            <p className="text-xs text-atencao-text">Telefone diferente do cadastro. O agente não consulta estes pedidos.</p>}
+            <p className="text-xs text-atencao-text">Não foi possível confirmar uma única ficha pelo telefone. O agente não consulta estes pedidos.</p>}
         </>}
         {!("vinculo" in pessoa) && <Vinculo pessoa={pessoa} atualizar={atualizar} />}
         {cliente && <Link href={`/pedidos?novo=${cliente}`} className="flex min-h-10 items-center gap-1.5 text-sm font-medium hover:underline"><Plus className="size-4" /> Novo pedido</Link>}

@@ -13,6 +13,8 @@
 
 ## Conversas e pedidos
 
+O Chat reconhece um único cadastro brasileiro pelo DDD e número, com ou sem o DDI 55 e com ou sem o nono dígito dos celulares compatíveis. Preserva os números fixos e o telefone do cadastro. Se houver mais de uma ficha para o mesmo número, a equipe escolhe o vínculo e o agente fica sem acesso aos pedidos até a duplicidade ser resolvida.
+
 Em [Chat](https://admin.sigaseucookie.com.br/chat), a aba **Clientes** funciona antes do pareamento. A busca aceita nome, apelidos ou telefone. A edição do nome no Chat preserva o nome do cadastro. O mesmo contato pode conversar com vários números da loja, com um histórico por linha. Se a conversa vier antes do primeiro pedido, o cadastro posterior vincula o contato pelo telefone. O sistema preserva os desvínculos feitos pela equipe.
 
 Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone brasileiro com DDD. A conversa abre sem enviar nada. Abra a ficha pelo nome para vincular, cadastrar ou desvincular um cliente e iniciar um pedido preenchido. No celular, a ficha abre sobre a conversa.
@@ -53,7 +55,7 @@ Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente
 
 O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Os membros compartilham o histórico e as configurações de atendimento. Apenas quem tem `chat_equipe.gerencia_integracoes` pode cadastrar ou remover credenciais, parear aparelhos e importar históricos. O administrador original tem essa autorização. Novos membros ficam sem ela por padrão. Os próprios membros não podem alterar esse acesso.
 
-Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat` e `protecao_credenciais_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
+Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat` e `vinculo_nono_digito_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
 
 ## Credenciais e segurança
 

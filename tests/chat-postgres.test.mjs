@@ -88,6 +88,12 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     assert.equal(atual.nao_lidas,1);
     assert.match(atual.busca,/Clarinha Clá/);
     assert.equal(atual.previa,"Tem caixa?");
+    const antiga = await eventoNa(conta,{externo_id:"antiga",telefone:"558477778888"});
+    await db.exec("reset role; insert into clientes(nome,telefone) values ('Anterior','84977778888')");
+    assert.equal((await row("select cliente_id from chat_caixa where id=$1",[antiga.conversa_id])).cliente_id,null);
+    await db.exec(await readFile("supabase/migrations/20261226033806_vinculo_nono_digito_chat.sql","utf8"));
+    assert.equal((await row("select cliente_confirmado from chat_caixa where id=$1",[antiga.conversa_id])).cliente_confirmado,true);
+    assert.equal((await conversa()).cliente_id,null);
     await db.exec(`reset role; insert into clientes(nome,telefone) values ('Fernanda','84987654321');
       set role authenticated;
       insert into chat_contatos(telefone,cliente_id,apelidos)
@@ -116,13 +122,41 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
       set role service_role;`);
     const buscar = (evento) => row("select * from chat_caixa where id=$1",[evento.conversa_id]);
     assert.equal((await buscar(anterior)).cliente_nome,"Rosa Lima");
-    assert.equal((await buscar(semNono)).cliente_id,null);
+    assert.equal((await buscar(semNono)).cliente_nome,"Paulo Costa");
+    assert.equal((await buscar(semNono)).cliente_confirmado,true);
+    await db.exec("set role authenticated");
+    const diretorio = await row("select * from chat_diretorio where cliente_nome='Paulo Costa'");
+    assert.equal(diretorio.contato_id,(await buscar(semNono)).contato_id);
+    assert.equal(diretorio.vinculo,diretorio.cliente_id);
+    assert.match(diretorio.busca,/558488887777/);
+    await db.exec(`set app.uid='${crypto.randomUUID()}'`);
+    assert.equal((await row("select chat_cliente_do_numero('558488887777') id")).id,null);
+    await db.exec(`set app.uid='${membro}'; reset role;
+      insert into clientes(nome,telefone) values ('Com DDI','5584977779999'),('Fixo','8433338888'),
+      ('Máscara','+55 (84) 98888-6543'),('DDD 55','55977776666'),('Antigo','8477774444'),
+      ('Duplo A','84966668888'), ('Duplo B','8466668888'); set role service_role`);
+    const contato = async telefone => buscar(await eventoNa(conta,{externo_id:crypto.randomUUID(),telefone}));
+    assert.equal((await contato("558477779999")).cliente_nome,"Com DDI");
+    assert.equal((await contato("558488886543")).cliente_nome,"Máscara");
+    assert.equal((await contato("555577776666")).cliente_nome,"DDD 55");
+    assert.equal((await contato("5584977774444")).cliente_nome,"Antigo");
+    assert.equal((await contato("558433338888")).cliente_nome,"Fixo");
+    for(const tel of ["5584933338888","551177778888","558477778889","18477778888","558466668888"]){
+      const c = await contato(tel);
+      assert.equal(c.cliente_confirmado,false);
+      assert.equal(c.cliente_id,null);
+    }
+    await db.query("update chat_contatos set apelidos=array['Pau'] where id=$1",[diretorio.contato_id]);
+    const alternada = await contato("5584988887777");
+    assert.equal(alternada.id,semNono.conversa_id);
+    assert.deepEqual(alternada.apelidos,["Pau"]);
     assert.equal((await row("select chat_abrir($1,'558488887777',null,'5584988887777') as id",[conta])).id,semNono.conversa_id);
     assert.equal((await buscar(semNono)).cliente_nome,"Paulo Costa");
     assert.equal((await buscar(semNono)).cliente_confirmado,true);
     await db.exec(`set role authenticated; update chat_contatos set cliente_id=null where telefone='5584966665555';
       reset role; update clientes set telefone=telefone where nome='Rosa Lima'; set role service_role`);
     assert.equal((await buscar(anterior)).cliente_id,null);
+    assert.equal((await contato("558466665555")).cliente_id,null);
     assert.equal((await conversa()).cliente_id,null);
     await db.exec("set role authenticated; update chat_agente set ativo=true,automatico=true,repasse='A equipe vai continuar.'");
     await assert.rejects(db.query("update chat_conversas set agente_entrada=gen_random_uuid()"),/permission denied/);
@@ -188,6 +222,15 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     const convite = async (id=oi.conversa_id) => (await row("select chat_criar_convite($1) as token",[id])).token;
     const cadastrar = async (token,tel="84912223333") =>
       (await row("select chat_cadastrar($1,'Teste do Chat',$2) as ok",[token,tel])).ok;
+    const viaLink = await contato("558499998833");
+    const conviteCelular = await convite(viaLink.id);
+    assert.equal(await cadastrar(conviteCelular,"85999998833"),false);
+    assert.equal(await cadastrar(conviteCelular,"84999998833"),true);
+    assert.equal((await row("select cliente_confirmado from chat_caixa where id=$1",[viaLink.id])).cliente_confirmado,true);
+    const duplo = await contato("558466668888");
+    assert.equal(await cadastrar(await convite(duplo.id),"84966668888"),false);
+    assert.equal(await cadastrar(await convite(semNono.conversa_id),"84988887777"),true);
+    assert.equal((await buscar(semNono)).cliente_nome,"Paulo Costa");
     const token = await convite();
     assert.ok(token);
     assert.equal(await convite(),token);
@@ -225,6 +268,7 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     await assert.rejects(db.query(atalho,["retirada"]),/duplicate key/);
     await db.exec("update chat_atalhos set agente=true where codigo='retirada'; delete from chat_atalhos where codigo='retirada'");
     await db.exec("set role anon");
+    await assert.rejects(db.query("select chat_cliente_do_numero('558488887777')"),/permission denied/);
     await assert.rejects(db.query("select * from chat_atalhos"),/permission denied/);
     await assert.rejects(cadastrar(token),/permission denied/);
     await assert.rejects(db.query("select * from chat_caixa"),/permission denied/);
