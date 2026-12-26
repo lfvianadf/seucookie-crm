@@ -16,6 +16,9 @@ export default async function ChatPage({ searchParams }: {
       .order("atividade", { ascending: false }).limit(1).maybeSingle();
     conversa = data?.id;
   }
-  const { data: numeros } = await db.from("chat_numeros").select("id,nome,estado,telefone").order("nome").throwOnError();
-  return <Chat key={conversa ?? cliente ?? "inicio"} config={config} numeros={numeros} conversaInicial={conversa} clienteInicial={cliente} />;
+  const [numeros, atalhos] = await Promise.all([
+    db.from("chat_numeros").select("id,nome,estado,telefone").order("nome").throwOnError(),
+    db.from("chat_atalhos").select("*").order("codigo").throwOnError(),
+  ]);
+  return <Chat key={conversa ?? cliente ?? "inicio"} config={config} numeros={numeros.data} atalhos={atalhos.data} conversaInicial={conversa} clienteInicial={cliente} />;
 }

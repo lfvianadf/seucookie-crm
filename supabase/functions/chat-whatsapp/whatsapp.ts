@@ -80,8 +80,10 @@ export function mensagemWhatsApp(dados: Dados) {
   const chat = objeto(dados.chat);
   const jid = texto(m.chatid || m.chatId);
   const saida = m.fromMe === true;
+  const kind = texto(m.messageType || m.type).toLowerCase();
   if (typeof m.fromMe !== "boolean" || m.isGroup || chat.wa_isGroup ||
-      /@(g\.us|broadcast|newsletter)$/i.test(jid) || m.messageType === "ProtocolMessage") return null;
+      /@(g\.us|broadcast|newsletter)$/i.test(jid) ||
+      /^(?:protocol|reaction|edited|senderkeydistribution)(?:message)?$/.test(kind)) return null;
 
   // @lid é um identificador interno. Nunca o use como telefone ou o remetente da loja como destino.
   const telefone = telefoneJid(jid) ?? telefoneJid(chat.wa_chatid) ??
@@ -91,7 +93,6 @@ export function mensagemWhatsApp(dados: Dados) {
   if (m.owner && telefoneJid(m.owner) !== telefoneJid(dados.owner)) return null;
   const c = objeto(m.content);
   const mime = texto(c.mimetype || m.mimetype).split(";")[0].toLowerCase().slice(0, 120);
-  const kind = texto(m.messageType || m.type).toLowerCase();
   const tipo = /document/.test(kind) ? "documento"
     : /image|sticker/.test(kind) ? "imagem"
     : /video|ptv/.test(kind) ? "video"

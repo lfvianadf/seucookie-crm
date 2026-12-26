@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { NumerosWhatsApp } from "@/components/chat/numeros";
 import { ConfigurarAgente, PreferenciasChat, BasesConhecimento } from "@/components/chat/configuracao";
+import { GerenciarAtalhos } from "@/components/chat/atalhos";
 import type { Integracoes } from "@/lib/chat";
 
 const abas = [
@@ -20,10 +21,11 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
   const { data: config, error } = await db.from("chat_agente").select("*").maybeSingle();
   if (!config) return <p role="alert">{error ? "Configurações indisponíveis." : "Acesso restrito à equipe de atendimento."}</p>;
 
-  const [numeros, bases, integracoes] = await Promise.all([
-    ativa === "whatsapp" ? db.from("chat_numeros").select("id,nome,estado,telefone").order("nome").throwOnError() : null,
+  const [numeros, bases, integracoes, atalhos] = await Promise.all([
+    ativa === "whatsapp" ? db.from("chat_numeros").select("id,nome,estado,telefone,credencial_removida").order("nome").throwOnError() : null,
     ativa === "bases" ? db.from("chat_bases").select("*").order("titulo").throwOnError() : null,
     ["agente","whatsapp"].includes(ativa) ? db.functions.invoke<Integracoes>("chat-whatsapp", { body: { acao: "configuracao" } }) : null,
+    ativa === "chat" ? db.from("chat_atalhos").select("*").order("codigo").throwOnError() : null,
   ]);
 
   return (
@@ -42,10 +44,13 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
         ))}
       </nav>
       {integracoes?.error && <p role="alert" className="mb-4 text-sm text-erro-text">Não foi possível consultar as credenciais. Atualize a página para tentar novamente.</p>}
-      {numeros && <NumerosWhatsApp iniciais={numeros.data} criacaoDireta={!!integracoes?.data?.criacaoDireta} />}
+      {numeros && <NumerosWhatsApp iniciais={numeros.data} criacaoDireta={!!integracoes?.data?.criacaoDireta} gerencia={!!integracoes?.data?.gerencia} />}
       {ativa === "agente" && <ConfigurarAgente config={config} integracoes={integracoes?.data ?? null} />}
       {bases && <BasesConhecimento bases={bases.data} />}
-      {ativa === "chat" && <PreferenciasChat config={config} />}
+      {atalhos && <div className="grid items-start gap-5 lg:grid-cols-2">
+        <PreferenciasChat config={config} />
+        <div className="min-w-0 rounded-xl border border-border bg-white p-4 sm:p-6"><GerenciarAtalhos atalhos={atalhos.data} /></div>
+      </div>}
     </div>
   );
 }

@@ -10,9 +10,12 @@ import {
 type Config = { url: string; servidor: string; admin: string; openai: string };
 type Numero = { id: string; servidor: string; estado: string; telefone: string | null; token: string };
 type Anexo = { id: string; externo_id: string; tipo: string; conversa_id: string };
+type Recebida = Anexo & { saida: boolean; criada_em: string };
 class Falha extends Error {}
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const bucket = "chat-anexos";
+const origemCRM = "https://admin.sigaseucookie.com.br";
+const acoesRestritas = new Set(["adicionar","chave","conectar","desconectar","removerAcesso","status","sincronizar"]);
 
 function validarId(id: unknown) {
   if (!uuid.test(texto(id))) throw new Falha("Identificador inválido.");
@@ -20,6 +23,7 @@ function validarId(id: unknown) {
 }
 
 async function uazapi(n: Pick<Numero, "servidor" | "token">, rota: string, corpo?: Dados) {
+  if (!servidorValido(n.servidor)) throw new Falha("Confira o servidor HTTPS da UAZAPI.");
   const resposta = await fetch(n.servidor + rota, {
     method: corpo ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(25000),
     headers: {
@@ -69,14 +73,18 @@ async function status(db: SupabaseClient, n: Numero, dados?: Dados) {
   return { id: n.id, ...atual };
 }
 
-async function conectar(db: SupabaseClient, n: Numero, url: string) {
+async function webhookDaLoja(n: Numero, url: string) {
   const destino = `${url}/functions/v1/chat-whatsapp/webhook/${n.id}`;
-  await db.from("chat_numeros").update({ aviso_url: `${url}/functions/v1/chat-whatsapp/kanban` })
-    .eq("id", n.id).throwOnError();
   const hooks = await uazapi(n, "/webhook");
   const lista = hooks === null ? [] : Array.isArray(hooks) ? hooks : hooks?.webhooks;
   if (!Array.isArray(lista)) throw new Falha("Não foi possível conferir os webhooks da instância.");
-  const atual = lista.find((h: Dados) => h.url === destino);
+  return { destino, atual: lista.find((h: Dados) => h.url === destino) };
+}
+
+async function conectar(db: SupabaseClient, n: Numero, url: string) {
+  const { destino, atual } = await webhookDaLoja(n, url);
+  await db.from("chat_numeros").update({ aviso_url: `${url}/functions/v1/chat-whatsapp/kanban` })
+    .eq("id", n.id).throwOnError();
   await uazapi(n, "/webhook", {
     ...(atual?.id ? { action: "update", id: atual.id } : { action: "add" }),
     enabled: true, url: destino, events: ["messages","messages_update","connection"],
@@ -93,7 +101,7 @@ async function adicionar(db: SupabaseClient, config: Config, entrada: Dados) {
   const ambiente = entrada.origem === "ambiente";
   const servidor = ambiente ? config.servidor : texto(entrada.servidor).replace(/\/$/, "").toLowerCase();
   let token = ambiente ? config.admin : texto(entrada.token);
-  if (!servidorValido(servidor) || !token || token.length > 512 || /\s/.test(token))
+  if (!servidorValido(servidor) || !token || token.length > 512 || /\s/.test(token) || /^sk-/i.test(token))
     throw new Falha("Confira a URL HTTPS da UAZAPI e o token.");
   if (ambiente || entrada.origem === "admin") {
     const criada = await uazapi({ servidor, token }, "/instance/create", {
@@ -136,10 +144,35 @@ async function receber(db: SupabaseClient, n: Numero, eventos: Dados[], historic
   const { data } = await db.rpc("chat_receber", {
     p_numero_id: n.id, p_mensagens: mensagens, p_historico: historico,
   }).throwOnError();
-  return data as Anexo[];
+  return data as Recebida[];
 }
 
-async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: (tarefa: Promise<unknown>) => void) {
+async function responderERepassar(db: SupabaseClient, n: Numero, m: Recebida, chaveAmbiente: string) {
+  let aviso = "O agente não conseguiu responder. Confira a conversa antes de enviar.";
+  try {
+    // A última mensagem de uma sequência curta inclui as anteriores na mesma resposta.
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const { data: pendente } = await db.from("chat_conversas").select("agente_inicio")
+      .eq("id", m.conversa_id).eq("agente_entrada", m.id).eq("numero_id", n.id)
+      .eq("atendimento", "aguardando").eq("arquivada", false).maybeSingle().throwOnError();
+    if (!pendente?.agente_inicio) return;
+    const chave = chaveAmbiente || await segredo(db, "openai");
+    if (!chave) throw new Falha("O agente está sem a chave da OpenAI.");
+    const r = await sugerir(db, chave, m.conversa_id, "", pendente.agente_inicio);
+    if (r.erro) throw new Falha(r.erro);
+    await enviar(db, n, m.conversa_id, crypto.randomUUID(), r.sugestao, undefined, { resposta_agente_a: m.id });
+    return;
+  } catch (e) {
+    if (e instanceof Falha) aviso = e.message;
+  }
+  // Não sobrescreva uma nova entrada, um envio já reservado ou a tomada pela equipe.
+  const { error } = await db.from("chat_conversas").update({
+    agente_entrada: null, agente_inicio: null, aviso_repasse: aviso,
+  }).eq("id", m.conversa_id).eq("agente_entrada", m.id);
+  if (error) console.error("Falha ao registrar o repasse do agente.");
+}
+
+async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: (tarefa: Promise<unknown>) => void, chaveAmbiente: string) {
   const recebido = Buffer.from(texto(evento.token));
   if (!recebido.length || recebido.length > 512) return false;
   const n = await numero(db, id);
@@ -175,6 +208,9 @@ async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: 
     // Sem rastreio, o eco do envio pode chegar antes da resposta do POST.
     if (m.fromMe === true && m.wasSentByApi === true) return true;
     const [nova] = await receber(db, n, [evento], false);
+    if (nova && !nova.saida && Date.parse(nova.criada_em) >= Date.now() - 60000) {
+      aguardar(responderERepassar(db, n, nova, chaveAmbiente));
+    }
     if (nova && nova.tipo !== "texto") {
       // O registro já está salvo. Se o download falhar, o operador pode tentar de novo.
       aguardar(baixar(db, n, nova).catch(() => undefined));
@@ -196,7 +232,8 @@ async function abrir(db: SupabaseClient, n: Numero, telefone: string) {
   return { id, telefone: destino };
 }
 
-async function enviar(db: SupabaseClient, n: Numero, conversaId: string, id: string, mensagem: string, file?: File) {
+async function enviar(db: SupabaseClient, n: Numero, conversaId: string, id: string, mensagem: string, file?: File,
+  origem?: { resposta_agente_a: string } | { via_kanban: true }) {
   const tipo = file && tipoArquivo(file.type);
   if (file && (!tipo || file.size < 1 || file.size > MAX_ANEXO)) throw new Falha("Confira o formato e o tamanho do anexo (até 10 MB).");
   if ((!file && !mensagem) || mensagem.length > (file ? 1024 : 4096)) throw new Falha("Confira o tamanho da mensagem.");
@@ -206,7 +243,7 @@ async function enviar(db: SupabaseClient, n: Numero, conversaId: string, id: str
 
   // A reserva vem antes do efeito externo. Repetir o mesmo POST não reenvia o WhatsApp.
   const registro = {
-    id, numero_id: n.id, conversa_id: conversaId, saida: true, estado: "enviando", texto: mensagem,
+    id, numero_id: n.id, conversa_id: conversaId, saida: true, estado: "enviando", texto: mensagem, ...origem,
     tipo: tipo ?? "texto", mime: file?.type || null, arquivo_nome: file ? nomeArquivo(file.name) : null,
   };
   const { error } = await db.from("chat_mensagens").insert(registro);
@@ -230,6 +267,7 @@ async function enviar(db: SupabaseClient, n: Numero, conversaId: string, id: str
       anexo = { tipo, url: data.signedUrl, mime: file.type, nome: nomeArquivo(file.name) };
     }
     const { rota, corpo } = envio(conversa.telefone, id, mensagem, anexo);
+    if ("linkPreview" in corpo && mensagem.includes("/cadastro#")) corpo.linkPreview = false;
     if ("linkPreview" in corpo && corpo.linkPreview) {
       const { data } = await db.from("chat_agente").select("previa_links").single().throwOnError();
       corpo.linkPreview = data.previa_links;
@@ -297,7 +335,7 @@ async function automacao(db: SupabaseClient, entrada: Dados, manual: boolean) {
     const { data: contato } = await db.from("chat_caixa").select("cliente_id").eq("id", conversa.id).single().throwOnError();
     if (contato.cliente_id !== job.cliente_id) throw new Falha("Confira o vínculo do cliente na conversa antes de tentar de novo.");
     iniciou = true;
-    const resultado = await enviar(db, n, conversa.id, crypto.randomUUID(), texto(entrada.texto), arquivo);
+    const resultado = await enviar(db, n, conversa.id, crypto.randomUUID(), texto(entrada.texto), arquivo, { via_kanban: true });
     estado = resultado.estado === "incerta" ? "incerto" : resultado.estado === "falhou" ? "falhou" : "enviado";
     erro = resultado.erro ?? null;
   } catch (e) {
@@ -316,7 +354,7 @@ async function avisarKanban(db: SupabaseClient, id: string) {
     .eq("estado", "pendente").maybeSingle().throwOnError();
   if (!data) return;
   try {
-    const r = await fetch("https://admin.sigaseucookie.com.br/api/automacoes", {
+    const r = await fetch(origemCRM + "/api/automacoes", {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(58000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, chave: data.chave }),
@@ -328,16 +366,22 @@ async function avisarKanban(db: SupabaseClient, id: string) {
   }).eq("id", id).eq("estado", "pendente").throwOnError();
 }
 
-async function executar(db: SupabaseClient, config: Config, entrada: Dados) {
+async function executar(db: SupabaseClient, config: Config, entrada: Dados, gerencia: boolean) {
   const acao = entrada.acao;
   if (acao === "preparar" || acao === "disparar") return automacao(db, entrada, true);
+  if (acao === "convite") {
+    const { data } = await db.rpc("chat_criar_convite", { p_conversa: validarId(entrada.conversaId) }).throwOnError();
+    if (!data) throw new Falha("Confira o telefone brasileiro e o vínculo do cliente antes de gerar o link.");
+    return { convite: data };
+  }
   if (acao === "adicionar") return adicionar(db, config, entrada);
-  if (acao === "configuracao" || acao === "sugerir") {
+  if (acao === "configuracao") return {
+    openai: Boolean(config.openai) || (await db.rpc("chat_openai_configurada").throwOnError()).data === true,
+    ambiente: Boolean(config.openai), gerencia,
+    criacaoDireta: gerencia && Boolean(config.admin && config.servidor),
+  };
+  if (acao === "sugerir") {
     const chave = config.openai || await segredo(db, "openai");
-    if (acao === "configuracao") return {
-      openai: Boolean(chave), ambiente: Boolean(config.openai),
-      criacaoDireta: Boolean(config.admin && config.servidor),
-    };
     if (!chave) throw new Falha("Configure a chave da OpenAI em Agente.");
     const conversa = entrada.conversaId ? validarId(entrada.conversaId) : "";
     if (!conversa && !texto(entrada.teste)) throw new Falha("Escreva uma pergunta de teste.");
@@ -354,6 +398,17 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados) {
   switch (acao) {
     case "status": return status(db, n);
     case "conectar": return conectar(db, n, config.url);
+    case "removerAcesso": {
+      // Apagar a credencial e pausar os disparos não depende da disponibilidade do provedor.
+      await segredo(db, n.id, "");
+      try {
+        const { atual } = await webhookDaLoja(n, config.url);
+        if (atual?.id) await uazapi(n, "/webhook", { action: "delete", id: atual.id });
+        return { ok: true, webhookRemovido: !atual || Boolean(atual.id) };
+      } catch {
+        return { ok: true, webhookRemovido: false };
+      }
+    }
     case "desconectar": {
       await uazapi(n, "/instance/disconnect", {});
       return status(db, n, { instance: { status: "disconnected" } });
@@ -383,41 +438,57 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados) {
 }
 
 const headers = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": origemCRM,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
 };
 function resposta(valor: unknown, status = 200) {
   return Response.json(valor, { status, headers });
 }
 
 export async function atender(req: Request, db: SupabaseClient, config: Config, aguardar: (t: Promise<unknown>) => void) {
+  const origem = req.headers.get("origin");
+  if (origem && origem !== origemCRM) return resposta({}, 403);
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (req.method !== "POST") return resposta({}, 405);
   const rota = new URL(req.url).pathname;
   const hook = rota.match(/\/webhook\/([a-f0-9-]{36})$/);
   const job = rota.endsWith("/automacao");
   const aviso = rota.endsWith("/kanban");
+  const cadastro = rota.endsWith("/cadastro");
   const tamanho = Number(req.headers.get("content-length"));
-  if (tamanho > (aviso ? 512 : hook ? 2_000_000 : MAX_ANEXO + 50000)) return resposta({}, 413);
+  if (tamanho > (cadastro ? 2048 : aviso ? 512 : hook ? 2_000_000 : MAX_ANEXO + 50000)) return resposta({}, 413);
   try {
+    if (cadastro) {
+      const entrada = objeto(await req.json());
+      const nome = texto(entrada.nome);
+      const telefone = texto(entrada.telefone);
+      const convite = texto(entrada.convite);
+      if (!uuid.test(convite) || nome.length < 2 || nome.length > 100 || !/^[1-9]\d{9,10}$/.test(telefone))
+        return resposta({ ok: false });
+      const { data } = await db.rpc("chat_cadastrar", { p_token: convite, p_nome: nome, p_telefone: telefone }).throwOnError();
+      return resposta({ ok: data === true });
+    }
     if (aviso) {
       const { id } = objeto(await req.json());
       await avisarKanban(db, validarId(id));
       return resposta({ ok: true });
     }
     if (hook) {
-      const ok = await webhook(db, hook[1], objeto(await req.json()), aguardar);
+      const ok = await webhook(db, hook[1], objeto(await req.json()), aguardar, config.openai);
       return resposta({ ok }, ok ? 200 : 401);
     }
+    let gerencia = false;
     if (!job) {
       const jwt = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
       if (!jwt) return resposta({}, 401);
       const { data: { user }, error } = await db.auth.getUser(jwt);
       if (error || !user || user.is_anonymous) return resposta({}, 401);
-      const { data } = await db.from("chat_equipe").select("usuario_id").eq("usuario_id", user.id).maybeSingle().throwOnError();
+      const { data } = await db.from("chat_equipe").select("gerencia_integracoes").eq("usuario_id", user.id).maybeSingle().throwOnError();
       if (!data) return resposta({}, 403);
+      gerencia = data.gerencia_integracoes === true;
     }
     const entrada = req.headers.get("content-type")?.startsWith("multipart/form-data")
       ? Object.fromEntries(await req.formData()) : objeto(await req.json());
@@ -425,9 +496,10 @@ export async function atender(req: Request, db: SupabaseClient, config: Config, 
       if (entrada.acao !== "preparar" && entrada.acao !== "disparar") return resposta({}, 400);
       return resposta(await automacao(db, entrada, false));
     }
-    return resposta(await executar(db, config, entrada));
+    if (acoesRestritas.has(texto(entrada.acao)) && !gerencia) return resposta({}, 403);
+    return resposta(await executar(db, config, entrada, gerencia));
   } catch (erro) {
-    if (hook || job || aviso) return resposta({}, erro instanceof Falha ? 403 : 500);
+    if (hook || job || aviso || cadastro) return resposta({}, erro instanceof Falha ? 403 : 500);
     return resposta({ erro: erro instanceof Falha ? erro.message : "Não foi possível concluir. Confira a conexão e tente novamente." });
   }
 }

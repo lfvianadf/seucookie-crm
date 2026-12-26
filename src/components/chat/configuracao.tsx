@@ -15,6 +15,12 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 
 const painel = "space-y-5 rounded-xl border border-border bg-white p-4 sm:p-6";
+const niveisGPT = [
+  { nivel: "Econômico", uso: "Para perguntas simples e frequentes.", modelos: { "gpt-6-luna": "GPT-6 Luna", "gpt-5.4-nano": "GPT-5.4 nano" } },
+  { nivel: "Equilibrado", uso: "Para o dia a dia de vendas e dúvidas sobre o cardápio.", modelos: { "gpt-5.4-mini": "GPT-5.4 mini", "gpt-6.1-terra": "GPT-6.1 Terra" } },
+  { nivel: "Avançado", uso: "Para pedidos com vários detalhes e regras de atendimento.", modelos: { "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-5.4": "GPT-5.4" } },
+  { nivel: "Máximo", uso: "Para situações complexas. Pode custar mais por resposta.", modelos: { "gpt-6.3-astra": "GPT-6.3 Astra" } },
+];
 
 function Opcao({ nome, titulo, detalhe, marcada }: { nome: string; titulo: string; detalhe: string; marcada: boolean }) {
   return (
@@ -28,7 +34,7 @@ function Opcao({ nome, titulo, detalhe, marcada }: { nome: string; titulo: strin
   );
 }
 
-function useSalvar() {
+export function useSalvar() {
   const router = useRouter();
   const toast = useToast();
   const [salvando, setSalvando] = useState(false);
@@ -53,10 +59,10 @@ async function atualizar(dados: Partial<Configuracao>) {
   await createClient().from("chat_agente").update(dados).eq("id", true).select("id").single().throwOnError();
 }
 
-export function PreferenciasChat({ config }: { config: Configuracao }) {
+export function PreferenciasChat({ config, compacto = false }: { config: Configuracao; compacto?: boolean }) {
   const { salvar, salvando, erro } = useSalvar();
   return (
-    <form className={`${painel} max-w-2xl`} onSubmit={(e) => {
+    <form className={compacto ? "space-y-4" : `${painel} max-w-2xl`} onSubmit={(e) => {
       e.preventDefault();
       const form = new FormData(e.currentTarget);
       void salvar(() => atualizar({
@@ -64,7 +70,7 @@ export function PreferenciasChat({ config }: { config: Configuracao }) {
         previa_links: form.has("previa_links"), assinatura: String(form.get("assinatura")).trim(),
       }));
     }}>
-      <h2 className="text-lg font-semibold">Preferências da equipe</h2>
+      {!compacto && <h2 className="text-lg font-semibold">Preferências da equipe</h2>}
       <Opcao nome="enviar_enter" titulo="Enviar com Enter" marcada={config.enviar_enter}
         detalhe="No computador, use Shift + Enter para pular uma linha. No celular, use o botão de envio." />
       <Opcao nome="marcar_lida" titulo="Marcar como lida ao abrir" marcada={config.marcar_lida}
@@ -89,6 +95,9 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
   const [testando, setTestando] = useState(false);
   const [falha, setFalha] = useState("");
   const [temChave, setTemChave] = useState(!!integracoes?.openai);
+  const [modo, setModo] = useState(!config.ativo ? "pausado" : config.automatico ? "automatico" : "sugestoes");
+  const [modelo, setModelo] = useState(config.modelo);
+  const nivel = niveisGPT.find(n => Object.hasOwn(n.modelos, modelo));
 
   async function testar() {
     setTestando(true);
@@ -103,30 +112,55 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[1.3fr_1fr]">
-      <form className={painel} onSubmit={(e) => {
+      <form method="post" className={painel} onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        const campo = e.currentTarget.elements.namedItem("chave") as HTMLInputElement | null;
+        const campo = e.currentTarget.querySelector<HTMLInputElement>("#chave");
+        const chave = campo?.value.trim();
+        if (campo) campo.value = "";
         void salvar(async () => {
-          if (campo?.value.trim()) {
-            await chamarChat({ acao: "chave", chave: campo.value.trim() });
-            campo.value = "";
+          await atualizar({
+            nome: String(form.get("nome")).trim(), modelo,
+            ativo: modo !== "pausado", automatico: modo === "automatico",
+            repasse: String(form.get("repasse")).trim() || config.repasse, atendimento: String(form.get("atendimento")).trim(),
+          });
+          if (chave) {
+            await chamarChat({ acao: "chave", chave });
             setTemChave(true);
           }
-          await atualizar({
-            nome: String(form.get("nome")).trim(), modelo: String(form.get("modelo")).trim(),
-            ativo: form.has("ativo"), atendimento: String(form.get("atendimento")).trim(),
-          });
         });
       }}>
         <h2 className="flex items-center gap-2 text-lg font-semibold"><Bot className="size-5" /> Agente de atendimento</h2>
-        <Opcao nome="ativo" titulo="Sugerir respostas no Chat" marcada={config.ativo}
-          detalhe="A equipe revisa e envia cada resposta. O agente não confirma pedidos por conta própria." />
+        <div>
+          <Label htmlFor="modo">Modo de atendimento</Label>
+          <Select id="modo" value={modo} onChange={(e) => setModo(e.target.value)}>
+            <option value="automatico">Responder e repassar</option>
+            <option value="sugestoes">Apenas sugerir respostas</option>
+            <option value="pausado">Agente pausado</option>
+          </Select>
+          <p className="mt-2 text-xs leading-relaxed text-neutro-500">
+            {modo === "automatico" ? "O agente envia uma resposta pelo WhatsApp e coloca a conversa na fila da equipe. Só volta a responder depois que você encerrar e o cliente escrever de novo." :
+              modo === "sugestoes" ? "A equipe pede sugestões no Chat, revisa e envia cada mensagem." : "A equipe recebe as conversas sem respostas ou sugestões do agente."}
+          </p>
+        </div>
+        <div hidden={modo !== "automatico"}>
+          <Label htmlFor="repasse">Aviso de repasse ao cliente</Label>
+          <Textarea id="repasse" name="repasse" rows={2} required={modo === "automatico"} maxLength={300} defaultValue={config.repasse} />
+          <p className="mt-1 text-xs leading-relaxed text-neutro-500">Aparece no fim da resposta. Se o cliente pedir um atendente ou enviar só um anexo, recebe apenas este aviso.</p>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div><Label htmlFor="agente-nome">Nome do agente</Label><Input id="agente-nome" name="nome" defaultValue={config.nome} maxLength={60} required /></div>
-          <div><Label htmlFor="modelo">Modelo da OpenAI</Label>
-            <Input id="modelo" name="modelo" defaultValue={config.modelo} maxLength={80} pattern="[a-zA-Z0-9._\-]+" required />
+          <div><Label htmlFor="modelo">Modelo GPT</Label>
+            <Select id="modelo" name="modelo" aria-describedby="nivel-modelo" value={modelo} onChange={(e) => setModelo(e.target.value)}>
+              {!niveisGPT.some(n => Object.hasOwn(n.modelos, config.modelo)) && <option value={config.modelo}>{config.modelo} (atual)</option>}
+              {niveisGPT.map(n => <optgroup key={n.nivel} label={n.nivel}>
+                {Object.entries(n.modelos).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+              </optgroup>)}
+            </Select>
           </div>
+          <p id="nivel-modelo" className="text-xs leading-relaxed text-neutro-500 sm:col-span-2">
+            {nivel && <><strong className="font-semibold text-berinjela">{nivel.nivel}</strong> · {nivel.uso} </>}A disponibilidade depende da sua conta OpenAI.
+          </p>
         </div>
         <div>
           <Label htmlFor="atendimento">Instruções e tom de voz</Label>
@@ -137,12 +171,13 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
             <h3 className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" /> API da OpenAI</h3>
             <Badge tone={temChave ? "salvia" : "atencao"}>{temChave ? "Chave salva" : "Sem chave"}</Badge>
           </div>
-          {!integracoes?.ambiente && <>
+          {integracoes && !integracoes.gerencia && <p className="text-xs text-neutro-500">Somente a administração da loja pode alterar a chave.</p>}
+          {integracoes?.gerencia && !integracoes.ambiente && <>
             <Label htmlFor="chave">{temChave ? "Substituir chave" : "Chave da API"}</Label>
-            <Input id="chave" name="chave" type="password" maxLength={512} placeholder="sk-…" autoComplete="new-password" />
-            <p className="text-xs leading-relaxed text-neutro-500">A chave fica no cofre do servidor. Depois de salva, ela não aparece aqui.</p>
+            <Input id="chave" type="password" maxLength={512} placeholder="sk-…" autoComplete="off" spellCheck={false} aria-describedby="chave-ajuda" />
+            <p id="chave-ajuda" className="text-xs leading-relaxed text-neutro-500">A chave fica criptografada no cofre. Depois de salva, você pode substituí-la ou removê-la. O CRM nunca exibe a chave salva.</p>
             {temChave && <button type="button" disabled={salvando} className="min-h-9 cursor-pointer text-xs font-medium text-erro-text underline" onClick={() => {
-              if (confirm("Remover a chave e interromper as sugestões?")) void salvar(async () => {
+              if (confirm("Remover a chave e interromper as respostas e sugestões do agente?")) void salvar(async () => {
                 await chamarChat({ acao: "chave", remover: true });
                 setTemChave(false);
               }, "Chave removida.");
@@ -155,7 +190,8 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
       <div className={painel}>
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold"><Sparkles className="size-4 text-rosa" /> Testar resposta</h2>
-          <p className="mt-2 text-sm leading-relaxed text-neutro-500">Usa as instruções salvas e as bases ativas. O teste não consulta pedidos pessoais nem envia mensagens.</p>
+          <p className="mt-2 text-sm leading-relaxed text-neutro-500">Usa o modo salvo e as bases ativas. O teste não consulta pedidos pessoais nem envia mensagens.</p>
+          {!temChave && <p className="mt-3 rounded-lg bg-atencao-bg p-3 text-xs leading-relaxed text-atencao-text">Salve a chave da OpenAI para testar o agente. Sem a chave, as conversas vão direto para a equipe.</p>}
         </div>
         <div>
           <Label htmlFor="pergunta">Mensagem de teste</Label>

@@ -2,9 +2,14 @@ import { createClient } from "@/lib/supabase/client";
 import { formatarTelefone } from "@/lib/telefone";
 import type { ClienteChat, Conversa } from "@/lib/types/chat";
 
-export type Integracoes = { openai: boolean; ambiente: boolean; criacaoDireta: boolean };
+export type Integracoes = { openai: boolean; ambiente: boolean; criacaoDireta: boolean; gerencia: boolean };
 
 export async function chamarChat<T = { ok: boolean }>(body: FormData | Record<string, unknown>): Promise<T> {
+  if (!(body instanceof FormData) && (body.acao === "chave" || body.acao === "adicionar")) {
+    const destino = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
+    if (!window.isSecureContext || (destino.protocol !== "https:" && !["localhost","127.0.0.1"].includes(destino.hostname)))
+      throw new Error("Abra o CRM por uma conexão HTTPS para cadastrar credenciais.");
+  }
   const { data, error } = await createClient().functions.invoke<T & { erro?: string; estado?: string }>("chat-whatsapp", { body });
   if (error || !data) throw new Error("Falha ao acessar o atendimento. Confira a conexão.");
   if (data.erro && !data.estado) throw new Error(data.erro);

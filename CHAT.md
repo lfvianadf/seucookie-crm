@@ -2,9 +2,9 @@
 
 ## Primeiro acesso
 
-1. Abra [Configurações → WhatsApp](https://admin.sigaseucookie.com.br/configuracoes?aba=whatsapp). Dê um nome à linha e informe o servidor HTTPS da sua conta UAZAPI. Use o token de uma instância dedicada à loja ou escolha **Criar instância na UAZAPI** e informe o token de administração. A criação pode consumir uma vaga do plano. O sistema guarda somente o token da instância.
-2. Clique em **Conectar número**. No WhatsApp do celular, abra **Dispositivos conectados → Conectar dispositivo** e leia o QR Code. Para uma instância já pareada, confira o telefone exibido. Repita para cada número da loja. A linha fica vinculada ao telefone original para evitar misturar históricos.
-3. Em [Agente](https://admin.sigaseucookie.com.br/configuracoes?aba=agente), salve a chave da API da OpenAI, o nome, o modelo e as instruções. Use **Testar resposta** para experimentar uma pergunta sem enviar mensagens. O teste consulta as bases ativas e o cardápio, sem consultar pedidos pessoais.
+1. Abra [Configurações → WhatsApp](https://admin.sigaseucookie.com.br/configuracoes?aba=whatsapp). Escolha **Usar instância existente**. Dê um nome à linha e cole a URL do servidor (`https://seuservidor.uazapi.com`) e o token da instância. Essa conexão dispensa variáveis de ambiente e token de administração. A opção **Criar instância na UAZAPI** exige o token de administração e pode consumir uma vaga do plano.
+2. Clique em **Conectar número**. Se a instância já estiver pareada, confira o telefone e abra o Chat. Se aparecer um QR Code, abra **Dispositivos conectados → Conectar dispositivo** no WhatsApp e leia o código. O CRM registra seu próprio webhook e preserva os outros. Se a loja usa outro robô no mesmo número, pause um deles para evitar duas respostas. Repita para cada número da loja. A linha fica vinculada ao telefone original para evitar misturar históricos.
+3. Em [Agente](https://admin.sigaseucookie.com.br/configuracoes?aba=agente), escolha o modo de atendimento e o modelo GPT por nível. Salve o nome, as instruções, o aviso de repasse e a chave da API da OpenAI. O modo inicial é **Responder e repassar**. Para validar antes de atender clientes, selecione **Apenas sugerir respostas** ao salvar a chave ou cadastre a chave antes de conectar o número. Use **Testar resposta** para experimentar uma pergunta sem enviar mensagens. O teste consulta as bases ativas e o cardápio, sem consultar pedidos pessoais.
 4. Revise [Bases de conhecimento](https://admin.sigaseucookie.com.br/configuracoes?aba=bases). É possível criar, editar, pausar e excluir bases. As fontes **Cardápio** e **Pedidos** complementam o texto com dados atuais do CRM. **Texto livre** serve para frete, horários, retirada e outras orientações da loja.
 5. Em [Preferências do chat](https://admin.sigaseucookie.com.br/configuracoes?aba=chat), ajuste Enter, leitura para a equipe, prévia de links e assinatura manual.
 
@@ -16,10 +16,24 @@ Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone 
 
 - Os atendentes podem anexar um arquivo por mensagem, de até 10 MB. O chat aceita imagens, vídeos MP4, áudios, PDF, documentos do Office, texto, CSV e ZIP. É possível colar imagens, arrastar arquivos sobre o editor e gravar áudio com permissão do navegador.
 - **Cartão fidelidade** prepara o PNG atualizado e sugere o agradecimento se o campo estiver vazio. A equipe revisa antes de enviar.
-- **Sugerir resposta** consulta a OpenAI sob demanda. Aplique a sugestão ao texto, revise e envie. O agente não registra pedidos, não altera saldos e não envia respostas por conta própria.
-- O agente recebe até 14 mensagens de texto recentes, as instruções, as bases ativas e os dados das fontes habilitadas. Telefones e e-mails reconhecidos no texto são mascarados. O histórico pode conter outros dados pessoais. A API recebe `store: false`. Os arquivos ficam fora da solicitação.
-- Somente um vínculo com telefone correspondente ou confirmado pelo provedor permite consultar os três últimos pedidos de varejo para a sugestão. Vínculos com telefone divergente também desabilitam o atalho do cartão.
 - A caixa recebe novas mensagens individuais. Em WhatsApp, **Importar recentes** consulta as últimas 100 mensagens da instância e ignora grupos e duplicatas. A importação preserva as contagens de não lidas. Desconectar mantém o histórico.
+
+## Atendimento e repasse
+
+- Em **Responder e repassar**, o agente agrupa as mensagens recebidas em sequência curta, envia uma única resposta com o aviso de repasse e deixa a conversa em **Aguardando equipe**. Para um pedido de atendimento humano ou anexo sem texto, envia apenas o aviso. Conversas importadas e disparos do Kanban não iniciam o agente.
+- Clique em **Assumir** para atender. Se a equipe assumir antes da reserva de envio, o agente interrompe a resposta. Uma resposta manual também assume o atendimento. Abrir e ler a conversa mantém a posição na fila. **Encerrar** arquiva a conversa e libera o agente para o próximo contato do cliente. Reabrir manualmente mantém o atendimento com a equipe.
+- Se a chave estiver ausente ou a geração falhar, a conversa permanece na fila. Confira o alerta e o histórico antes de responder. Em **Apenas sugerir respostas**, a equipe pode clicar em **Sugerir resposta** e revisar o texto antes de enviar. **Agente pausado** desativa os dois recursos nas conversas. O agente não registra pedidos nem altera saldos.
+- A engrenagem do Chat reúne os filtros por situação e linha, as respostas rápidas e as preferências de leitura e envio.
+- A OpenAI recebe as instruções, as bases ativas, os dados habilitados e até 14 mensagens recentes. No primeiro atendimento, o histórico inclui apenas mensagens novas do cliente. Telefones, e-mails e links individuais de cadastro reconhecidos são mascarados. Outros dados pessoais podem aparecer no texto. As solicitações usam `store: false` e excluem os arquivos.
+- A consulta aos três últimos pedidos de varejo exige um cliente vinculado e o telefone correspondente ou confirmado pelo provedor. Na resposta automática, o modelo recebe apenas o código e o estado do pedido que corresponder ao código de oito caracteres enviado pelo cliente. A sugestão manual também pode consultar os itens e valores. Um telefone divergente desabilita o cartão e o convite de cadastro.
+
+## Atalhos
+
+Digite `/` no campo de mensagem ou clique em **Atalhos**. Filtre pelo nome, use as setas e confirme com Enter ou toque em uma opção. A mensagem entra no rascunho para revisão. A equipe decide quando enviar.
+
+- `/cadastro` prepara um convite individual. A página pública pede nome e WhatsApp com DDD. O convite exige o número da conversa, vale por 24 horas e funciona uma vez. A confirmação vincula o cliente sem sobrescrever um cadastro existente. O código no fragmento da URL fica fora dos registros de navegação do servidor web.
+- `/cartao` prepara o cartão fidelidade e `/sugerir` consulta o agente. `/assumir` assume uma conversa na fila.
+- `/atalhos` abre o editor de respostas rápidas, também disponível em [Configurações → Chat](https://admin.sigaseucookie.com.br/configuracoes?aba=chat). Comece com `/oi`, `/cardapio`, `/entrega`, `/sabores` e `/obrigado`. Use `{{nome}}` para inserir o primeiro nome da pessoa. As novas respostas ficam restritas à equipe até que você permita o uso pelo agente.
 
 ## Automações do Kanban
 
@@ -33,9 +47,19 @@ Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente
 
 ## Operação técnica
 
-O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Todos os integrantes dessa equipe compartilham o histórico e as configurações. As políticas de acesso protegem as tabelas e o bucket privado `chat-anexos`. As chaves cadastradas ficam no Vault.
+O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Os membros compartilham o histórico e as configurações de atendimento. Apenas quem tem `chat_equipe.gerencia_integracoes` pode cadastrar ou remover credenciais, parear aparelhos e importar históricos. O administrador original tem essa autorização. Novos membros ficam sem ela por padrão. Os próprios membros não podem alterar esse acesso.
 
-Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban` e `vinculo_cliente_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. O endereço de retorno de produção está em `avisarKanban`, em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste-o ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da tela de Fidelidade.
+Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat` e `protecao_credenciais_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
+
+## Credenciais e segurança
+
+A administração cadastra credenciais apenas na tela de Configurações do CRM, em HTTPS. No envio, o navegador passa o valor no corpo da requisição autenticada para a função do Supabase. O campo fica vazio depois de enviar. Quem tem acesso ao dispositivo durante o cadastro pode inspecionar a chave digitada. Use um dispositivo confiável. Nunca cole chaves em conversas, instruções do agente ou bases de conhecimento.
+
+O [Vault do Supabase](https://supabase.com/docs/guides/database/vault) criptografa a chave da OpenAI e os tokens de instância. A função do servidor lê a credencial para usar o provedor. A tela recebe apenas a indicação de chave cadastrada. A política de acesso do navegador aceita o domínio do CRM. Os endpoints de gerenciamento exigem uma sessão e a permissão de gestão. Visitantes e usuários autenticados não podem consultar o Vault nem executar a função de leitura dos segredos. As tabelas do Chat usam [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) e os anexos ficam no bucket privado `chat-anexos`. Reserve o acesso administrativo ao banco e à chave de serviço para infraestrutura confiável.
+
+- Em **Agente**, use **Substituir chave** ou **Remover chave**. Para uma rotação, valide a nova chave no teste do agente e revogue a antiga no provedor.
+- Em **WhatsApp**, escolha **Adicionar número** e informe a mesma instância para trocar o token. **Remover acesso** apaga o token do cofre e pausa as regras daquela linha mesmo se o provedor estiver indisponível. O CRM solicita a exclusão do próprio webhook e preserva o histórico. **Desconectar** encerra a sessão do WhatsApp na instância, inclusive para outras integrações, e mantém o token no cofre para pareamento posterior.
+- Remover uma credencial do CRM não a revoga no provedor. Em caso de exposição, revogue-a diretamente na OpenAI ou na UAZAPI.
 
 As credenciais podem ser gerenciadas integralmente na interface. Em instalações que já forneçam `OPENAI_API_KEY`, essa chave do servidor tem precedência. `UAZAPI_SERVER_URL` e `UAZAPI_ADMIN_TOKEN` são opcionais e permitem a criação de linhas no servidor predefinido. Nunca exponha esses segredos em variáveis `NEXT_PUBLIC_`.
 

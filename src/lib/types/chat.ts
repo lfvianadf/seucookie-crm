@@ -24,9 +24,12 @@ type Atendimento = {
   nao_lidas: number;
   previa: string;
   ultima_em: string | null;
+  atendimento: "novo" | "aguardando" | "equipe";
+  aviso_repasse: string | null;
 };
 
-export type Conversa = Atendimento & Omit<Contato, "id"> & {
+export type Conversa = Omit<Atendimento, "atendimento"> & Omit<Contato, "id"> & {
+  atendimento: Atendimento["atendimento"] | "agente";
   atividade: string;
   cliente_nome: string | null;
   cliente_telefone: string | null;
@@ -48,6 +51,8 @@ export type Mensagem = {
   conversa_id: string;
   numero_id: string;
   saida: boolean;
+  resposta_agente_a: string | null;
+  via_kanban: boolean;
   estado: "recebida" | "enviando" | "enviada" | "entregue" | "lida" | "falhou" | "incerta";
   texto: string;
   tipo: "texto" | "imagem" | "audio" | "video" | "documento";
@@ -59,11 +64,13 @@ export type Mensagem = {
 
 export type Configuracao = {
   nome: string; modelo: string; ativo: boolean; atendimento: string;
+  automatico: boolean; repasse: string;
   enviar_enter: boolean; marcar_lida: boolean; previa_links: boolean; assinatura: string;
 };
 export type BaseConhecimento = {
   id: string; titulo: string; fonte: "texto" | "cardapio" | "pedidos"; conteudo: string; ativa: boolean;
 };
+export type Atalho = { id: string; codigo: string; titulo: string; mensagem: string; agente: boolean };
 export type Regra = {
   nome: string;
   etapa: PedidoStatus;
@@ -96,13 +103,14 @@ type Tabela<Linha, Atualizacao = never, Insercao = never> = {
 };
 
 export type ChatTabelas = {
-  chat_equipe: Tabela<{ usuario_id: string }>;
-  chat_numeros: Tabela<Numero, Pick<Numero, "nome">>;
+  chat_equipe: Tabela<{ usuario_id: string; gerencia_integracoes: boolean }>;
+  chat_numeros: Tabela<Numero & { credencial_removida: boolean }, Pick<Numero, "nome">>;
   chat_contatos: Tabela<Contato, Partial<Pick<Contato, "nome" | "apelidos" | "cliente_id">>, Omit<Contato, "id" | "nome_whatsapp">>;
-  chat_conversas: Tabela<Atendimento, Partial<Pick<Atendimento, "arquivada" | "nao_lidas">>>;
+  chat_conversas: Tabela<Atendimento, Partial<Pick<Atendimento, "arquivada" | "nao_lidas" | "atendimento">>>;
   chat_mensagens: Tabela<Mensagem>;
   chat_agente: Tabela<Configuracao & { id: boolean }, Partial<Configuracao>>;
   chat_bases: Tabela<BaseConhecimento, Partial<Omit<BaseConhecimento,"id">>, Omit<BaseConhecimento,"id">>;
+  chat_atalhos: Tabela<Atalho, Omit<Atalho, "id">, Omit<Atalho, "id">>;
   chat_automacoes: Tabela<Automacao, Partial<Regra>, Regra>;
   chat_disparos: Tabela<Disparo>;
 };

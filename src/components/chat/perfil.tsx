@@ -238,7 +238,7 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos }: {
             </Link>
           ))}
         </div>
-        <Link href="/fidelidade" className="block rounded-xl bg-salvia-bg p-3 text-salvia-text hover:bg-salvia/20">
+        <Link href={`/clientes?cliente=${cliente}`} className="block rounded-xl bg-salvia-bg p-3 text-salvia-text hover:bg-salvia/20">
           <p className="flex items-center gap-2 text-sm font-semibold"><Stamp className="size-4" />Fidelidade</p>
           <p className="mt-1 text-xs">{fidelidade.cortesias ? `${fidelidade.cortesias} cortesia(s) a entregar` : `${fidelidade.carimbos} de ${META_FIDELIDADE} carimbos`}</p>
         </Link>

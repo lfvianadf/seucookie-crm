@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleHelp, Download, Loader2, Pencil, Plus, Power, QrCode, RefreshCw, Smartphone } from "lucide-react";
+import { Check, CircleHelp, Download, KeyRound, Loader2, Pencil, Plus, Power, QrCode, RefreshCw, Smartphone, Unplug } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Badge, BadgeDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,11 +16,12 @@ import type { Numero } from "@/lib/types/chat";
 
 type Pareamento = Pick<Numero, "id" | "estado" | "telefone"> & { qrcode: string | null };
 
-export function NumerosWhatsApp({ iniciais, criacaoDireta }: { iniciais: Numero[]; criacaoDireta: boolean }) {
+export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciais: (Numero & { credencial_removida: boolean })[]; criacaoDireta: boolean; gerencia: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [adicionar, setAdicionar] = useState(false);
-  const [origem, setOrigem] = useState(criacaoDireta ? "ambiente" : "instancia");
+  const [nomeInicial, setNomeInicial] = useState("");
+  const [origem, setOrigem] = useState("instancia");
   const [pareamento, setPareamento] = useState<Pareamento | null>(null);
   const [editando, setEditando] = useState<Numero | null>(null);
   const [ocupado, setOcupado] = useState("");
@@ -65,6 +66,10 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta }: { iniciais: Numero[
       } else if (acao === "sincronizar") {
         const { total } = await chamarChat<{ total: number }>({ acao, numeroId });
         toast(total === 1 ? "Uma mensagem importada." : `${total} mensagens importadas.`);
+      } else if (acao === "removerAcesso") {
+        const r = await chamarChat<{ webhookRemovido: boolean }>({ acao, numeroId });
+        toast("Token removido do cofre. Automações da linha pausadas.");
+        if (!r.webhookRemovido) setErro("O acesso foi removido. A UAZAPI não confirmou a exclusão do webhook do CRM. Confira o painel da instância.");
       } else {
         const r = await chamarChat<Pareamento>({ acao, numeroId, ...(form && Object.fromEntries(form)) });
         if (acao === "status" && r.estado !== "conectando") toast(`WhatsApp ${r.estado}.`, "info");
@@ -84,39 +89,46 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta }: { iniciais: Numero[
 
   function fechar() {
     setAdicionar(false);
+    setNomeInicial("");
     setEditando(null);
     setPareamento(null);
     setErro("");
   }
 
   const formulario = (
-    <form className="space-y-4" onSubmit={(e) => {
+    <form method="post" className="space-y-4" onSubmit={(e) => {
       e.preventDefault();
-      void operar("adicionar", undefined, new FormData(e.currentTarget));
+      const form = new FormData(e.currentTarget);
+      const campo = e.currentTarget.querySelector<HTMLInputElement>("#linha-token");
+      if (campo) {
+        form.set("token", campo.value.trim());
+        campo.value = "";
+      }
+      void operar("adicionar", undefined, form);
     }}>
       <div>
         <Label htmlFor="linha-nome">Nome da linha</Label>
-        <Input id="linha-nome" name="nome" placeholder="Ex. Vendas" required maxLength={60} />
+        <Input id="linha-nome" name="nome" defaultValue={nomeInicial} placeholder="Ex. Vendas" required maxLength={60} />
       </div>
       <div>
         <Label htmlFor="linha-origem">Como conectar</Label>
         <Select id="linha-origem" name="origem" value={origem} onChange={(e) => setOrigem(e.target.value)}>
-          {criacaoDireta && <option value="ambiente">Criar no servidor configurado</option>}
           <option value="instancia">Usar instância existente</option>
+          {criacaoDireta && <option value="ambiente">Criar no servidor configurado</option>}
           <option value="admin">Criar instância na UAZAPI</option>
         </Select>
       </div>
       {origem !== "ambiente" && <>
         <div>
-          <Label htmlFor="linha-url">Servidor UAZAPI</Label>
-          <Input id="linha-url" type="url" autoComplete="off" name="servidor" required placeholder="https://seuservidor.uazapi.com" />
+          <Label htmlFor="linha-url">URL do servidor UAZAPI</Label>
+          <Input id="linha-url" type="url" autoCapitalize="none" autoComplete="off" spellCheck={false} name="servidor" required placeholder="https://seuservidor.uazapi.com" />
         </div>
         <div>
           <Label htmlFor="linha-token">{origem === "admin" ? "Token de administração" : "Token da instância"}</Label>
-          <Input key={origem} id="linha-token" type="password" name="token" autoComplete="new-password" required maxLength={512} />
-          <p className="mt-2 text-xs leading-relaxed text-neutro-500">
+          <Input key={origem} id="linha-token" type="password" autoComplete="off" spellCheck={false} required maxLength={512} aria-describedby="linha-ajuda" />
+          <p id="linha-ajuda" className="mt-2 text-xs leading-relaxed text-neutro-500">
             {origem === "admin" ? "O token de administração só é usado para criar a instância. A criação pode consumir uma vaga do seu plano." :
-              "Use uma instância dedicada à loja. Os outros webhooks serão preservados."}
+              "Cole o token da instância que já usa na loja. Ele fica no cofre do servidor. A conexão preserva os outros webhooks."}
           </p>
         </div>
       </>}
@@ -130,23 +142,31 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta }: { iniciais: Numero[
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Números de WhatsApp</h2>
-          <p className="mt-1 text-sm text-neutro-500">Cada linha mantém seu histórico na caixa de entrada.</p>
+          <p className="mt-1 text-sm text-neutro-500">{gerencia ? "Conecte a UAZAPI por aqui. Cada número mantém seu próprio histórico no Chat." : "A administração da loja gerencia as conexões com a UAZAPI."}</p>
         </div>
-        {iniciais.length > 0 && <Button onClick={() => { setErro(""); setAdicionar(true); }}><Plus className="size-4" /> Adicionar número</Button>}
+        {gerencia && iniciais.length > 0 && <Button onClick={() => { setErro(""); setNomeInicial(""); setOrigem("instancia"); setAdicionar(true); }}><Plus className="size-4" /> Adicionar número</Button>}
       </div>
-      {!iniciais.length ? (
+      {!iniciais.length && !gerencia ? <p className="text-sm text-neutro-500">Nenhum número disponível.</p> : !iniciais.length ? (
         <div className="grid gap-6 rounded-xl border border-border bg-white p-5 sm:p-6 lg:grid-cols-[1.2fr_1fr] lg:gap-10">
           {formulario}
           <div className="rounded-xl bg-berinjela-50 p-5 sm:p-6">
-            <QrCode className="mb-5 size-8 text-berinjela" strokeWidth={1.5} />
-            <h3 className="font-semibold">Pareamento pelo celular</h3>
+            <Smartphone className="mb-5 size-8 text-berinjela" strokeWidth={1.5} />
+            <h3 className="font-semibold">{origem === "instancia" ? "Já tem uma instância?" : "Pareamento pelo celular"}</h3>
             <ol className="mt-4 space-y-4 text-sm leading-relaxed text-neutro-700">
-              {["Informe os dados da sua conta UAZAPI e clique em Conectar número.", "No WhatsApp do celular, abra Dispositivos conectados e toque em Conectar dispositivo.", "Leia o QR Code nesta tela. Quando a linha estiver conectada, abra o Chat."].map((item, i) =>
+              {(origem === "instancia" ? [
+                "No painel da UAZAPI, copie a URL do servidor e o token da instância que deseja usar.",
+                "Escolha um nome para identificar a linha no Chat, cole os dados e clique em Conectar número.",
+                "Se o WhatsApp já estiver pareado, confira o telefone e abra o Chat. Se aparecer um QR Code, leia-o em Dispositivos conectados no celular.",
+              ] : [
+                "Escolha um nome para a linha, preencha os dados e clique em Conectar número.",
+                "No WhatsApp do celular, abra Dispositivos conectados e toque em Conectar dispositivo.",
+                "Leia o QR Code nesta tela. Quando a linha estiver conectada, abra o Chat.",
+              ]).map((item, i) =>
                 <li key={item} className="flex gap-3"><span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold">{i + 1}</span>{item}</li>
               )}
             </ol>
             <p className="mt-5 flex gap-2 border-t border-border pt-4 text-xs leading-relaxed text-neutro-500">
-              <CircleHelp className="mt-0.5 size-4 shrink-0" /> Se a instância já estiver conectada, as novas mensagens chegam assim que a configuração terminar.
+              <CircleHelp className="mt-0.5 size-4 shrink-0" /> O CRM configura o recebimento de mensagens automaticamente. Você pode fazer tudo aqui, sem editar variáveis de ambiente.
             </p>
           </div>
         </div>
@@ -161,26 +181,32 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta }: { iniciais: Numero[
                     <IconButton aria-label={`Renomear ${n.nome}`} onClick={() => { setErro(""); setEditando(n); }}><Pencil className="size-3.5" /></IconButton>
                   </div>
                   <p className="mb-2 text-sm text-neutro-500">{n.telefone ? exibirTelefone(n.telefone) : "Aguardando pareamento"}</p>
-                  <Badge tone={n.estado === "conectado" ? "salvia" : "neutral"}><BadgeDot tone={n.estado === "conectado" ? "salvia" : "neutral"} />{n.estado}</Badge>
+                  <Badge tone={n.estado === "conectado" ? "salvia" : "neutral"}><BadgeDot tone={n.estado === "conectado" ? "salvia" : "neutral"} />{n.credencial_removida ? "Acesso removido" : n.estado}</Badge>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              {gerencia && (n.credencial_removida ?
+                <Button variant="secondary" onClick={() => { setNomeInicial(n.nome); setOrigem("instancia"); setErro(""); setAdicionar(true); }}><KeyRound className="size-4" /> Informar novo token</Button> :
+                <div className="flex flex-wrap items-center gap-2">
                 <IconButton size="toque" title="Verificar conexão" aria-label={`Verificar conexão de ${n.nome}`} disabled={!!ocupado} onClick={() => operar("status", n.id)}>
                   <RefreshCw className={`size-4 ${ocupado === n.id ? "animate-spin" : ""}`} />
                 </IconButton>
                 {n.estado === "conectado" ? <>
                   <Button variant="secondary" disabled={!!ocupado} onClick={() => operar("sincronizar", n.id)}><Download className="size-4" /> Importar recentes</Button>
                   <IconButton size="toque" tone="destructive" title="Desconectar" aria-label={`Desconectar ${n.nome}`} disabled={!!ocupado}
-                    onClick={() => { if (confirm(`Desconectar ${n.nome}? O histórico fica salvo. Os envios desta linha serão interrompidos.`)) void operar("desconectar", n.id); }}>
+                    onClick={() => { if (confirm(`Desconectar ${n.nome} do WhatsApp? Isso encerra a sessão da instância também em outros sistemas. O CRM mantém o histórico e o token para reconexão.`)) void operar("desconectar", n.id); }}>
                     <Power className="size-4" />
                   </IconButton>
                 </> : <Button disabled={!!ocupado} onClick={() => operar("conectar", n.id)}><QrCode className="size-4" /> Conectar</Button>}
-              </div>
+                <Button variant="ghost" disabled={!!ocupado}
+                  onClick={() => { if (confirm(`Remover o acesso do CRM a ${n.nome}? Isso apaga o token do cofre e pausa as automações da linha. O histórico e a conexão do WhatsApp em outros sistemas serão preservados.`)) void operar("removerAcesso",n.id); }}>
+                  <Unplug className="size-4" /> Remover acesso
+                </Button>
+              </div>)}
             </div>
           ))}
         </div>
       )}
-      {iniciais.length > 0 && <p className="text-xs text-neutro-500">A importação verifica as 100 mensagens mais recentes da instância. Grupos e mensagens já salvas são ignorados.</p>}
+      {gerencia && iniciais.length > 0 && <p className="text-xs leading-relaxed text-neutro-500">Para trocar o token, use Adicionar número com a mesma instância. A importação verifica as 100 mensagens mais recentes e ignora grupos e duplicatas.</p>}
       {erro && iniciais.length > 0 && !adicionar && !editando && !pareamento && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
       <Modal open={adicionar} onClose={fechar} title="Adicionar número">{formulario}</Modal>
       <Modal open={!!editando} onClose={fechar} title="Renomear linha">

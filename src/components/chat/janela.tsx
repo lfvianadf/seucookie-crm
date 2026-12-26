@@ -2,26 +2,28 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, CheckCheck, ContactRound, MessagesSquare, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Bot, CheckCheck, ContactRound, MessagesSquare, Users, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { diaChat, exibirTelefone, nomeConversa } from "@/lib/chat";
-import type { Configuracao, Conversa, Mensagem, Numero } from "@/lib/types/chat";
+import type { Atalho, Configuracao, Conversa, Mensagem, Numero } from "@/lib/types/chat";
 import { Avatar, Perfil } from "./perfil";
 import { Bolha } from "./mensagens";
 import { Compositor } from "./compositor";
 
 const tamanho = 50;
 
-export function Janela({ conversa, numero, config, voltar, atualizar, revisao, revisaoPedidos }: {
+export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, atualizar, revisao, revisaoPedidos }: {
+  atalhos: Atalho[]; gerenciar: () => void;
   conversa: Conversa; numero?: Numero; config: Configuracao; voltar: () => void; atualizar: () => void; revisao: number; revisaoPedidos: number;
 }) {
   const [mensagens, setMensagens] = useState<Mensagem[] | null>(null);
   const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(false);
+  const [alterando, setAlterando] = useState(false);
   const [erro, setErro] = useState("");
   const [painel, setPainel] = useState(true);
   const [modal, setModal] = useState(false);
@@ -32,7 +34,7 @@ export function Janela({ conversa, numero, config, voltar, atualizar, revisao, r
   const [nova, setNova] = useState(false);
   const toast = useToast();
   const nome = nomeConversa(conversa);
-  const { id, ultima_em, nao_lidas, arquivada } = conversa;
+  const { id, ultima_em, nao_lidas, arquivada, atendimento } = conversa;
   const ultima = mensagens?.at(-1);
 
   const marcar = useCallback(async () => {
@@ -103,12 +105,28 @@ export function Janela({ conversa, numero, config, voltar, atualizar, revisao, r
   }
 
   async function arquivar() {
-    const { error } = await createClient().from("chat_conversas").update({ arquivada: !arquivada })
-      .eq("id",id).select("id").single();
-    if (error) return toast("Não foi possível alterar a conversa.", "error");
-    toast(arquivada ? "Conversa reaberta." : "Conversa arquivada.");
+    setAlterando(true);
+    const consulta = createClient().from("chat_conversas").update(arquivada ?
+      { arquivada: false, atendimento: "equipe" } : { arquivada: true })
+      .eq("id",id).eq("arquivada",arquivada);
+    if (ultima_em) consulta.eq("ultima_em",ultima_em);
+    else consulta.is("ultima_em",null);
+    const { error } = await consulta.select("id").single();
+    setAlterando(false);
     atualizar();
+    if (error) return toast("Confira as últimas mensagens antes de tentar de novo.", "error");
+    toast(arquivada ? "Conversa reaberta com a equipe." : "Atendimento encerrado e conversa arquivada.");
     voltar();
+  }
+
+  async function assumir() {
+    setAlterando(true);
+    const { error } = await createClient().from("chat_conversas").update({ atendimento: "equipe" })
+      .eq("id",id).eq("arquivada",false).eq("atendimento","aguardando").select("id").single();
+    setAlterando(false);
+    atualizar();
+    if (error) return toast("A conversa mudou. Confira quem está atendendo.", "error");
+    toast("A equipe assumiu o atendimento.");
   }
 
   function mostrarFicha() {
@@ -119,7 +137,7 @@ export function Janela({ conversa, numero, config, voltar, atualizar, revisao, r
   return (
     <>
       <section aria-label={`Conversa com ${nome}`} className="flex min-w-0 flex-1 flex-col bg-white">
-        <header className="flex items-center gap-1 border-b border-border px-1.5 py-2 sm:gap-2 sm:px-4 sm:py-3">
+        <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-border px-1.5 sm:min-h-[72px] sm:gap-2 sm:px-5">
           <IconButton size="toque" aria-label="Voltar às conversas" className="lg:hidden" onClick={voltar}><ArrowLeft className="size-5" /></IconButton>
           <button type="button" aria-label={`Ver ficha de ${nome}`} onClick={mostrarFicha} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
             <span className="hidden sm:inline-flex"><Avatar nome={nome} /></span>
@@ -129,12 +147,26 @@ export function Janela({ conversa, numero, config, voltar, atualizar, revisao, r
             </span>
           </button>
           {nao_lidas > 0 && !config.marcar_lida && <IconButton size="toque" title="Marcar como lida" aria-label="Marcar como lida" onClick={marcar}><CheckCheck className="size-4" /></IconButton>}
-          <IconButton size="toque" title={arquivada ? "Reabrir" : "Arquivar"} aria-label={arquivada ? "Reabrir conversa" : "Arquivar conversa"} onClick={arquivar}>
+          {atendimento !== "equipe" && <IconButton size="toque" title={arquivada ? "Reabrir" : "Encerrar e arquivar"} disabled={alterando}
+            aria-label={arquivada ? "Reabrir conversa" : "Arquivar conversa"} onClick={arquivar}>
             {arquivada ? <ArchiveRestore className="size-[18px]" /> : <Archive className="size-[18px]" />}
-          </IconButton>
+          </IconButton>}
           <IconButton size="toque" title="Ficha do contato" aria-label="Ficha do contato" onClick={mostrarFicha}><ContactRound className="size-[18px]" /></IconButton>
         </header>
-        <div ref={rolagem} role="log" aria-label="Mensagens" aria-live="polite" className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f7f4f0] px-3 [overflow-anchor:none] sm:px-5"
+        {!arquivada && atendimento && atendimento !== "novo" && <div className={`flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 sm:px-4 ${
+          atendimento === "agente" ? "bg-berinjela-50" : atendimento === "aguardando" ? "bg-atencao-bg text-atencao-text" : "bg-salvia-bg text-salvia-text"}`}>
+          <div role="status" className="min-w-0 text-xs leading-relaxed">
+            <span className="flex items-center gap-1.5 font-semibold">
+              {atendimento === "agente" ? <Bot className="size-4 shrink-0" /> : <Users className="size-4 shrink-0" />}
+              {atendimento === "agente" ? "Agente preparando a resposta" : atendimento === "aguardando" ? "Aguardando equipe" : "Com a equipe"}
+            </span>
+            {conversa.aviso_repasse && <span className="mt-0.5 block">{conversa.aviso_repasse}</span>}
+          </div>
+          {atendimento === "equipe" ?
+            <Button variant="ghost" size="sm" loading={alterando} title="Encerrar e arquivar a conversa" onClick={arquivar}><Archive className="size-4" /> Encerrar</Button> :
+            <Button variant="secondary" size="sm" loading={alterando} onClick={assumir}>Assumir</Button>}
+        </div>}
+        <div ref={rolagem} role="log" aria-label="Mensagens" aria-live="polite" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f7f4f0] px-3 [overflow-anchor:none] sm:px-5"
           onScroll={(e) => {
             const el = e.currentTarget;
             noFim.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48;
@@ -156,11 +188,15 @@ export function Janela({ conversa, numero, config, voltar, atualizar, revisao, r
         {nova && <button className="min-h-10 cursor-pointer bg-berinjela-50 px-3 text-xs font-semibold" onClick={() => {
           if (rolagem.current) rolagem.current.scrollTop = rolagem.current.scrollHeight;
         }}>Ir ao fim da conversa</button>}
-        {numero?.estado === "conectado" ? <Compositor conversa={conversa} config={config} ultimaId={ultima?.id} atualizar={atualizar} /> :
+        {atendimento === "agente" && <p className="border-t border-border p-4 text-center text-xs leading-relaxed text-neutro-500">Assuma para responder no lugar do agente.</p>}
+        {numero?.estado === "conectado" ? <div className={atendimento === "agente" ? "hidden" : "contents"}>
+          <Compositor conversa={conversa} config={config} ultimaId={ultima?.id} atualizar={atualizar}
+            atalhos={atalhos} gerenciar={gerenciar} assumir={assumir} />
+        </div> :
           <Link href="/configuracoes?aba=whatsapp" className="block border-t border-border p-4 text-center text-sm text-atencao-text underline">Reconectar WhatsApp para enviar mensagens</Link>}
       </section>
-      {painel && <aside aria-label="Ficha do contato" className="hidden w-[264px] shrink-0 overflow-y-auto border-l border-border p-4 xl:block 2xl:w-[290px] 2xl:p-5 [&_:focus-visible]:outline-rosa!">
-        <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Contato</h2>
+      {painel && <aside aria-label="Ficha do contato" className="hidden w-[272px] shrink-0 overflow-y-auto overscroll-contain border-l border-border px-5 pb-5 [scrollbar-width:thin] xl:block 2xl:w-[300px] [&_:focus-visible]:outline-rosa!">
+        <div className="mb-3 flex h-[72px] items-center justify-between"><h2 className="text-sm font-semibold">Contato</h2>
           <IconButton aria-label="Fechar ficha" onClick={() => setPainel(false)}><X className="size-4" /></IconButton>
         </div>
         <Perfil pessoa={conversa} atualizar={atualizar} revisaoPedidos={revisaoPedidos} />

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { atender } from "../supabase/functions/chat-whatsapp/integracao.ts";
 import { conexao, mensagemWhatsApp, mesmoDestino, servidorValido, tipoArquivo } from "../supabase/functions/chat-whatsapp/whatsapp.ts";
 import { cardapio, respostaOpenAI } from "../supabase/functions/chat-whatsapp/agente.ts";
+import { comandoChat, filtrarAtalhos, personalizarAtalho } from "../src/lib/atalhos-chat.ts";
 
 const url = "https://teste.invalid";
 const servidor = "https://loja.uazapi.com";
@@ -23,7 +24,7 @@ const agente = { nome: "Equipe", modelo: "gpt-5.4-mini", ativo: true, atendiment
 function ambiente(t, tabelas = {}, provedor = () => ({})) {
   const registros = [], chamadas = [], tarefas = [];
   const dados = {
-    chat_equipe: [{ usuario_id: id() }], chat_numeros: [linha], chat_caixa: [conversa],
+    chat_equipe: [{ usuario_id: id(), gerencia_integracoes: true }], chat_numeros: [linha], chat_caixa: [conversa],
     chat_agente: [agente], chat_bases: [], chat_mensagens: [], ...tabelas,
   };
   const credenciais = new Map([[linha.id,token]]);
@@ -37,16 +38,30 @@ function ambiente(t, tabelas = {}, provedor = () => ({})) {
       if (u.pathname === "/auth/v1/user") return Response.json({ id: dados.chat_equipe[0]?.usuario_id ?? id() });
       if (u.pathname.includes("/object/sign/")) return Response.json({ signedURL: "/object/sign/chat-anexos/teste?token=curto" });
       if (u.pathname.includes("/storage/")) return Response.json({ Key: "teste" });
+      if (tabela === "chat_openai_configurada") return Response.json(Boolean(credenciais.get("openai")));
       if (tabela === "chat_segredo") {
         if (body.p_valor !== undefined) credenciais.set(body.p_chave,body.p_valor);
         return Response.json(credenciais.get(body.p_chave) || null);
       }
       if (tabela === "chat_abrir") return Response.json(conversa.id);
-      if (tabela === "chat_receber") return Response.json(body.p_mensagens.map(m => ({...m, id:id(), conversa_id:conversa.id})));
+      if (tabela === "chat_criar_convite") return Response.json("12345678-aaaa-4444-8fff-222222222222");
+      if (tabela === "chat_cadastrar") return Response.json(body.p_token === "12345678-aaaa-4444-8fff-222222222222");
+      if (tabela === "chat_receber") {
+        const novas = body.p_mensagens.filter(m => !dados.chat_mensagens.some(r => r.externo_id === m.externo_id))
+          .map(m => ({...m, id:id(), conversa_id:conversa.id, importada: body.p_historico}));
+        dados.chat_mensagens.unshift(...novas);
+        const fila = dados.chat_conversas?.[0];
+        if (fila?.atendimento === "novo" && novas.length) Object.assign(fila, {
+          atendimento:"aguardando", agente_entrada:novas[0].id, agente_inicio:novas[0].criada_em,
+        });
+        return Response.json(novas);
+      }
       let rows = dados[tabela]?.filter((row) => Array.from(u.searchParams).every(([k, v]) =>
         !v.startsWith("eq.") || String(row[k]) === v.slice(3))) ?? [];
       if (req.method === "POST" && tabela === "chat_mensagens") {
         if (rows.some(m => m.id === body.id)) return Response.json({ code:"23505" }, {status:409});
+        if (body.resposta_agente_a && dados.chat_conversas[0].agente_entrada !== body.resposta_agente_a)
+          return Response.json({ code:"P0001" }, {status:400});
         dados.chat_mensagens.push(body);
       }
       if (req.method === "PATCH") rows.forEach(row => Object.assign(row,body));
@@ -61,16 +76,16 @@ function ambiente(t, tabelas = {}, provedor = () => ({})) {
     const retorno = path === "/instance/status" ? conectado : await provedor(path,body);
     return retorno instanceof Response ? retorno : Response.json(retorno);
   });
-  async function enviar(body, caminho = "", sessao = true) {
+  async function enviar(body, caminho = "", sessao = true, origem) {
     const req = new Request(url + "/functions/v1/chat-whatsapp" + caminho, {
-      method: "POST", headers: sessao ? { authorization: "Bearer usuario" } : {},
+      method: "POST", headers: { ...(sessao && {authorization: "Bearer usuario"}), ...(origem && {origin:origem}) },
       body: body instanceof FormData ? body : JSON.stringify(body),
     });
     const r = await atender(req,db,{url,servidor:"",admin:"",openai:""}, p => tarefas.push(p));
     await Promise.all(tarefas);
     return { status:r.status, ...await r.json() };
   }
-  return { enviar, dados, chamadas, registros, credenciais };
+  return { enviar, dados, chamadas, registros, credenciais, db };
 }
 
 test("normaliza os eventos de conversas individuais sem confundir grupo, LID e telefone", () => {
@@ -79,6 +94,8 @@ test("normaliza os eventos de conversas individuais sem confundir grupo, LID e t
     assert.equal(ler({chatid}), null);
   }
   assert.equal(ler({isGroup:true}),null);
+  for (const messageType of ["ProtocolMessage","ReactionMessage","reaction","editedMessage","senderKeyDistributionMessage"])
+    assert.equal(ler({messageType}),null);
   assert.equal(ler({owner:"558498887777"}),null);
   const recebido = ler({chatid:"777888999@lid", sender_pn:conversa.telefone, messageType:"DocumentMessage",
     content: {fileName:"pasta/anexo.pdf", mimetype:"application/pdf"}});
@@ -108,12 +125,51 @@ test("sem sessão ou vínculo de equipe não é possível ler credenciais nem ca
   assert.equal(chamadas.length,0);
 });
 
+test("a tela não lê o segredo e o atendente sem gestão não configura chaves nem pareia números", async (t) => {
+  const { enviar, registros, chamadas, credenciais } = ambiente(t,{chat_equipe:[{usuario_id:id(),gerencia_integracoes:false}]});
+  const chave = "sk-exemplo-privado-apenas-para-teste";
+  credenciais.set("openai",chave);
+  const config = await enviar({acao:"configuracao"});
+  assert.deepEqual(config,{status:200,openai:true,ambiente:false,criacaoDireta:false,gerencia:false});
+  for (const acao of ["chave","adicionar","conectar","desconectar","removerAcesso","status","sincronizar"]) {
+    const res = await enviar({acao,numeroId:linha.id,chave,token,servidor,remover:true,gerencia:true});
+    assert.deepEqual(res,{status:403});
+  }
+  assert.equal(credenciais.get("openai"),chave);
+  assert.equal(registros.some(r=>r.tabela==="chat_segredo"),false);
+  assert.equal(chamadas.length,0);
+});
+
+test("configuração rejeita outras origens, não permite cache nem compartilha chaves entre provedores", async (t) => {
+  const { db, enviar, chamadas, registros } = ambiente(t);
+  const origem = "https://admin.sigaseucookie.com.br";
+  const chave = "sk-exemplo-privado-apenas-para-teste";
+  for (const outra of ["null","http://admin.sigaseucookie.com.br",origem+".teste.invalid","https://outro.invalid"]) {
+    assert.deepEqual(await enviar({acao:"chave",chave},"",true,outra),{status:403});
+  }
+  assert.equal(registros.length,0);
+  const r = await atender(new Request(url,{method:"OPTIONS",headers:{origin:origem}}),db,{url},()=>{});
+  assert.equal(r.headers.get("Access-Control-Allow-Origin"),origem);
+  assert.equal(r.headers.get("Cache-Control"),"no-store");
+  const res = await enviar({acao:"adicionar",origem:"instancia",nome:"Vendas",servidor,token:chave},"",true,origem);
+  assert.ok(res.erro);
+  assert.ok(!JSON.stringify(res).includes(chave));
+  assert.equal(chamadas.length,0);
+  assert.deepEqual(await enviar({acao:"chave",chave},"",true,origem),{status:200,ok:true});
+  assert.ok((await enviar({acao:"configuracao"})).openai);
+  const usos=registros.filter(r=>JSON.stringify(r.body)?.includes(chave));
+  assert.equal(usos.length,1);
+  assert.equal(usos[0].tabela,"chat_segredo");
+  assert.equal(usos[0].metodo,"POST");
+  assert.equal(registros.filter(r=>r.tabela==="chat_segredo").length,1);
+});
+
 test("guarda a chave no cofre, adiciona o webhook da loja e preserva os já configurados", async (t) => {
   const { enviar, credenciais, chamadas } = ambiente(t,{},(path) => {
     if (path === "/instance/create") return { token };
     if (path === "/webhook") return [{id:"outro",url:"https://outro.invalid"}];
   });
-  assert.deepEqual(await enviar({acao:"configuracao"}),{status:200,openai:false,ambiente:false,criacaoDireta:false});
+  assert.deepEqual(await enviar({acao:"configuracao"}),{status:200,openai:false,ambiente:false,criacaoDireta:false,gerencia:true});
   const chave = "sk-credencial-exclusiva-teste";
   assert.ok((await enviar({acao:"chave",chave})).ok);
   const res = await enviar({acao:"configuracao"});
@@ -130,6 +186,44 @@ test("guarda a chave no cofre, adiciona o webhook da loja e preserva os já conf
   assert.equal(hook.headers.get("token"),token);
   assert.ok((await enviar({acao:"chave",chave:"",remover:true})).ok);
   assert.equal((await enviar({acao:"configuracao"})).openai,false);
+});
+
+test("a instância UAZAPI já conectada usa apenas o token da linha e atualiza só seu webhook", async (t) => {
+  const destino = url + "/functions/v1/chat-whatsapp/webhook/" + linha.id;
+  const { enviar, credenciais, chamadas } = ambiente(t,{},path => {
+    if (path === "/webhook") return [{id:"outro", url:"https://outro.invalid"}, {id:"do-crm",url:destino}];
+    throw new Error("Requisição inesperada " + path);
+  });
+  const novaCredencial = "token-da-instancia-rotacionado";
+  const conta = await enviar({acao:"adicionar", origem:"instancia", nome:"Vendas", servidor:servidor+"/", token:novaCredencial});
+  assert.equal(conta.estado,"conectado");
+  assert.equal(conta.telefone,linha.telefone);
+  assert.equal(conta.qrcode,null);
+  assert.equal(credenciais.get(linha.id),novaCredencial);
+  assert.ok(!JSON.stringify(conta).includes(novaCredencial));
+  assert.ok(chamadas.every(c=>c.headers.get("token")===novaCredencial && !c.headers.has("admintoken")));
+  const alteracoes = chamadas.filter(c=>c.body);
+  assert.equal(alteracoes.length,1);
+  assert.equal(alteracoes[0].path,"/webhook");
+  assert.equal(alteracoes[0].body.action,"update");
+  assert.equal(alteracoes[0].body.id,"do-crm");
+  assert.equal(alteracoes[0].body.url,destino);
+});
+
+test("remover o acesso limpa o token mesmo sem o provedor e nunca encerra a sessão do WhatsApp", async (t) => {
+  const destino = url + "/functions/v1/chat-whatsapp/webhook/" + linha.id;
+  let offline = false;
+  const { enviar, chamadas, credenciais } = ambiente(t,{},() => offline ? new Response(null,{status:503}) :
+    [{id:"outra",url:"https://outro.invalid"}, {id:"crm",url:destino}]);
+  const remover = () => enviar({acao:"removerAcesso",numeroId:linha.id});
+  assert.equal((await remover()).webhookRemovido,true);
+  assert.equal(credenciais.get(linha.id),"");
+  assert.deepEqual(chamadas.filter(c=>c.body).map(c=>c.body),[{action:"delete",id:"crm"}]);
+  credenciais.set(linha.id,token);
+  offline = true;
+  assert.equal((await remover()).webhookRemovido,false);
+  assert.equal(credenciais.get(linha.id),"");
+  assert.ok(chamadas.every(c=>c.path==="/webhook"));
 });
 
 test("webhook exige o token e a conta corretos, recebe mídia privada, ignora ecos de API e trata recibos", async (t) => {
@@ -182,7 +276,7 @@ test("o envio reserva o ID, evita duplicar após timeout e entrega documento com
   assert.equal(chamadas.filter(c=>c.path==="/send/media").length,1);
 });
 
-test("o agente só sugere, respeita fontes ativas, minimiza dados e não usa pedidos de outro telefone", async (t) => {
+test("o modo sugestão respeita fontes ativas, minimiza dados e não usa pedidos de outro telefone", async (t) => {
   const produtos = [
     {id:"a",nome:"Chocolate",preco:12,acrescimo_box:2,qtd_estoque:3,disponivel:true},
     {id:"b",nome:"Caixa",tipo_produto:"box",preco:60,qtd_cookies_box:6,disponivel:true},
@@ -224,6 +318,99 @@ test("o agente só sugere, respeita fontes ativas, minimiza dados e não usa ped
   assert.equal(chamadas.every(c=>c.path==="/v1/responses"),true);
   assert.equal(registros.some(r=>r.metodo==="POST" && r.tabela==="chat_mensagens"),false);
   assert.equal(respostaOpenAI({status:"incomplete",output:[{content:[{type:"output_text",text:"texto"}]}]}),"");
+});
+
+test("a barra procura ações e mensagens com acentos sem alterar URLs ou perder o rascunho", () => {
+  const opcoes = [{codigo:"cartao",titulo:"Cartão fidelidade"},{codigo:"oi",titulo:"Saudação"}];
+  assert.equal(comandoChat("https://www.sigaseucookie.com.br/"),null);
+  assert.equal(comandoChat("dia 10/10"),null);
+  assert.deepEqual(comandoChat("Até já! /Cartão"),{antes:"Até já! ",busca:"cartao"});
+  assert.equal(filtrarAtalhos(opcoes,comandoChat("/sauda").busca)[0].codigo,"oi");
+  assert.equal(filtrarAtalhos(opcoes,comandoChat("/").busca).length,2);
+  assert.equal(personalizarAtalho("Oi, {{nome}}!", "Ana Clara"),"Oi, Ana!");
+  assert.equal(personalizarAtalho("Oi, {{nome}}!", null),"Oi!");
+});
+
+test("o primeiro texto recebe uma resposta com repasse, só o status autorizado e os atalhos liberados", async (t) => {
+  const fila = {id:conversa.id, numero_id:linha.id, arquivada:false, atendimento:"novo"};
+  const pedido = { id:"abcde123-aaaa-4444-8fff-222222222222",status:"pronto",cliente_id:conversa.cliente_id,
+    tipo_venda:"varejo",valor_total:300,observacoes:"interno" };
+  const repasse = "A equipe segue por aqui.";
+  const {enviar,credenciais,chamadas,dados,registros} = ambiente(t,{
+    chat_agente:[{...agente,automatico:true,repasse,modelo:"gpt-6-luna"}],chat_conversas:[fila],
+    chat_bases:[{titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Consultar status."}],
+    chat_atalhos:[{agente:true,titulo:"Menu",mensagem:"https://www.sigaseucookie.com.br/"},
+      {agente:false,titulo:"Interno",mensagem:"Não compartilhar"}],
+    pedidos:[pedido,{...pedido,id:id(),status:"cancelado"}],
+  },path => path==="/v1/responses" ? {status:"completed",output:[{content:[{type:"output_text",text:"Seu pedido está pronto."}]}]} :
+    {messageid:"WA-ENVIO",status:"Sent"});
+  credenciais.set("openai","credencial-teste");
+  const hook = (messageid, extras={}) => enviar({...pergunta,message:{...pergunta.message,messageid,
+    text:"Pedido #ABCDE123",messageTimestamp: Date.now(),...extras}},"/webhook/"+linha.id,false);
+  assert.equal((await hook("WA-ENTRADA")).status,200);
+  const [openai,,whatsapp] = chamadas;
+  assert.equal(openai.body.model,"gpt-6-luna");
+  assert.equal(openai.body.reasoning.effort,"low");
+  assert.doesNotMatch(openai.body.input,/Não compartilhar|cancelado|interno|valor_total/);
+  assert.deepEqual(JSON.parse(openai.body.input).pedidosRecentes,[{codigo:"#abcde123",status:"pronto"}]);
+  assert.equal(JSON.parse(openai.body.input).respostasDaLoja.length,1);
+  assert.match(openai.body.instructions,/única resposta automática/);
+  assert.equal(whatsapp.path,"/send/text");
+  assert.equal(whatsapp.body.text,"Seu pedido está pronto.\n\n"+repasse);
+  assert.equal(whatsapp.body.number,conversa.telefone);
+  assert.equal(dados.chat_mensagens[1].resposta_agente_a,dados.chat_mensagens[0].id);
+  assert.equal(dados.chat_mensagens[1].estado,"enviada");
+  assert.equal(registros.find(r=>r.tabela==="chat_mensagens" && r.metodo==="GET").params.get("importada"),"eq.false");
+  await hook("WA-ENTRADA");
+  await hook("WA-ECO",{fromMe:true,wasSentByApi:true});
+  await hook("WA-TELEFONE",{fromMe:true});
+  await hook("WA-RETORNO");
+  assert.equal(chamadas.length,3);
+});
+
+test("falha da OpenAI e tomada humana durante a geração não disparam WhatsApp", async t => {
+  const fila = {id:conversa.id, numero_id:linha.id, arquivada:false, atendimento:"novo"};
+  let tomou = false;
+  const {enviar,credenciais,chamadas} = ambiente(t,{
+    chat_agente:[{...agente,automatico:true,repasse:"A equipe vai atender."}],chat_conversas:[fila],
+  },path => {
+    if (!tomou) return new Response(null,{status:429});
+    if (path === "/v1/responses") Object.assign(fila,{atendimento:"equipe",agente_entrada:null});
+    return {status:"completed",output:[{content:[{type:"output_text",text:"Oi!"}]}]};
+  });
+  credenciais.set("openai","credencial-teste");
+  const entrada = () => enviar({...pergunta,message:{...pergunta.message,messageid:id(),messageTimestamp:Date.now()}},
+    "/webhook/"+linha.id,false);
+  await entrada();
+  assert.equal(fila.atendimento,"aguardando");
+  assert.match(fila.aviso_repasse,/Limite/);
+  assert.equal(fila.agente_entrada,null);
+  tomou=true;
+  fila.atendimento="novo";
+  await entrada();
+  assert.equal(fila.atendimento,"equipe");
+  assert.equal(chamadas.filter(r=>r.path.startsWith("/send")).length,0);
+});
+
+test("o cadastro público só valida convites individuais e o agente não recebe o link privado", async t => {
+  const {enviar,credenciais,chamadas,registros,dados}=ambiente(t,{},() =>
+    ({status:"completed",output:[{content:[{type:"output_text",text:"Tudo certo!"}]}]}));
+  const pedido={acao:"convite",conversaId:conversa.id};
+  assert.equal((await enviar(pedido,"",false)).status,401);
+  const {convite}=await enviar(pedido);
+  const publico = body=>enviar(body,"/cadastro",false);
+  assert.equal((await publico({acao:"adicionar",convite})).ok,false);
+  assert.equal(registros.some(r=>r.tabela==="chat_cadastrar"),false);
+  assert.deepEqual(await publico({nome:"Ana Costa",telefone:"84999990001",convite}),{status:200,ok:true});
+  const link = "https://admin.sigaseucookie.com.br/cadastro#"+convite;
+  dados.chat_mensagens.push({conversa_id:conversa.id,saida:true,texto:link,tipo:"texto"});
+  credenciais.set("openai","credencial-teste");
+  await enviar({acao:"sugerir",conversaId:conversa.id});
+  assert.ok(!chamadas[0].body.input.includes(convite));
+  assert.match(chamadas[0].body.input,/link de cadastro/);
+  dados.chat_agente=[{...agente,automatico:true,repasse:"A equipe segue por aqui."}];
+  assert.equal((await enviar({acao:"sugerir",teste:"Quero um atendente"})).sugestao,"A equipe segue por aqui.");
+  assert.equal(chamadas.length,1);
 });
 
 test("a automação valida a chave, revalida o pedido, reserva a execução e só dispara uma vez", async (t) => {

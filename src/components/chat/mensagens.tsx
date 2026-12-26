@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Fragment, useEffect, useState } from "react";
-import { Check, CheckCheck, Clock, Download, FileText, Loader2 } from "lucide-react";
+import { Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, Workflow } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { chamarChat, diaChat, erroChat, horarioChat } from "@/lib/chat";
 import type { Mensagem } from "@/lib/types/chat";
@@ -80,6 +80,8 @@ export function Bolha({ m, mostrarDia }: { m: Mensagem; mostrarDia: boolean }) {
       </div>}
       <div className={`mb-2 flex ${m.saida ? "justify-end" : "justify-start"}`}>
         <div className={`min-w-0 max-w-[88%] space-y-1.5 rounded-2xl border border-border px-3.5 pt-2.5 pb-2 text-sm leading-relaxed shadow-sm sm:max-w-[80%] ${m.saida ? "rounded-br-sm bg-[#e3eddf]" : "rounded-bl-sm bg-white"}`}>
+          {m.resposta_agente_a && <span className="flex items-center gap-1 text-xs font-semibold text-salvia-text"><Bot className="size-4" /> Agente virtual</span>}
+          {m.via_kanban && <span className="flex items-center gap-1 text-xs font-semibold text-salvia-text"><Workflow className="size-3.5" /> Automação do Kanban</span>}
           {m.tipo !== "texto" && <Anexo m={m} />}
           {m.texto && <Texto texto={m.texto} />}
           <div className={`flex flex-wrap items-center justify-end gap-1 text-[11px] leading-none ${alerta ? "text-erro-text" : "text-neutro-500"}`}>
