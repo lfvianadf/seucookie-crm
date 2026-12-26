@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { chamarChat, erroChat, exibirTelefone } from "@/lib/chat";
 import { createClient } from "@/lib/supabase/client";
 import type { Numero } from "@/lib/types/chat";
+import { Credencial, lerCredencial } from "./credencial";
 
 type Pareamento = Pick<Numero, "id" | "estado" | "telefone"> & { qrcode: string | null };
 
@@ -99,10 +100,10 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
     <form method="post" className="space-y-4" onSubmit={(e) => {
       e.preventDefault();
       const form = new FormData(e.currentTarget);
-      const campo = e.currentTarget.querySelector<HTMLInputElement>("#linha-token");
-      if (campo) {
-        form.set("token", campo.value.trim());
-        campo.value = "";
+      if (origem !== "ambiente") {
+        const token = lerCredencial(e.currentTarget);
+        if (!token) return setErro("Cole o token da UAZAPI no campo indicado. O preenchimento automático de senhas está bloqueado.");
+        form.set("token", token);
       }
       void operar("adicionar", undefined, form);
     }}>
@@ -121,11 +122,11 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
       {origem !== "ambiente" && <>
         <div>
           <Label htmlFor="linha-url">URL do servidor UAZAPI</Label>
-          <Input id="linha-url" type="url" autoCapitalize="none" autoComplete="off" spellCheck={false} name="servidor" required placeholder="https://seuservidor.uazapi.com" />
+          <Input id="linha-url" type="url" autoCapitalize="none" autoComplete="url" spellCheck={false} name="servidor" required placeholder="https://seuservidor.uazapi.com" />
         </div>
         <div>
           <Label htmlFor="linha-token">{origem === "admin" ? "Token de administração" : "Token da instância"}</Label>
-          <Input key={origem} id="linha-token" type="password" autoComplete="off" spellCheck={false} required maxLength={512} aria-describedby="linha-ajuda" />
+          <Credencial key={origem} id="linha-token" required ajuda="linha-ajuda" />
           <p id="linha-ajuda" className="mt-2 text-xs leading-relaxed text-neutro-500">
             {origem === "admin" ? "O token de administração só é usado para criar a instância. A criação pode consumir uma vaga do seu plano." :
               "Cole o token da instância que já usa na loja. Ele fica no cofre do servidor. A conexão preserva os outros webhooks."}

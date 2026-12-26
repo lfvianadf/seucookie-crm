@@ -13,6 +13,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { Credencial, lerCredencial } from "./credencial";
 
 const painel = "space-y-5 rounded-xl border border-border bg-white p-4 sm:p-6";
 const niveisGPT = [
@@ -89,7 +90,7 @@ export function PreferenciasChat({ config, compacto = false }: { config: Configu
 }
 
 export function ConfigurarAgente({ config, integracoes }: { config: Configuracao; integracoes: Integracoes | null }) {
-  const { salvar, salvando, erro } = useSalvar();
+  const { salvar, salvando, erro, setErro } = useSalvar();
   const [pergunta, setPergunta] = useState("");
   const [resposta, setResposta] = useState("");
   const [testando, setTestando] = useState(false);
@@ -115,9 +116,8 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
       <form method="post" className={painel} onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        const campo = e.currentTarget.querySelector<HTMLInputElement>("#chave");
-        const chave = campo?.value.trim();
-        if (campo) campo.value = "";
+        const chave = lerCredencial(e.currentTarget);
+        if (chave === null) return setErro("O preenchimento automático foi bloqueado. Cole a chave da OpenAI no campo da API.");
         void salvar(async () => {
           await atualizar({
             nome: String(form.get("nome")).trim(), modelo,
@@ -174,7 +174,7 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
           {integracoes && !integracoes.gerencia && <p className="text-xs text-neutro-500">Somente a administração da loja pode alterar a chave.</p>}
           {integracoes?.gerencia && !integracoes.ambiente && <>
             <Label htmlFor="chave">{temChave ? "Substituir chave" : "Chave da API"}</Label>
-            <Input id="chave" type="password" maxLength={512} placeholder="sk-…" autoComplete="off" spellCheck={false} aria-describedby="chave-ajuda" />
+            <Credencial id="chave" placeholder="sk-…" ajuda="chave-ajuda" />
             <p id="chave-ajuda" className="text-xs leading-relaxed text-neutro-500">A chave fica criptografada no cofre. Depois de salva, você pode substituí-la ou removê-la. O CRM nunca exibe a chave salva.</p>
             {temChave && <button type="button" disabled={salvando} className="min-h-9 cursor-pointer text-xs font-medium text-erro-text underline" onClick={() => {
               if (confirm("Remover a chave e interromper as respostas e sugestões do agente?")) void salvar(async () => {
