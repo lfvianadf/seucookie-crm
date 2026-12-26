@@ -14,6 +14,7 @@ export function DashboardShell({
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const chat = pathname === "/chat";
 
   // fecha o menu automaticamente ao navegar — ajustado durante o render
   // (não em efeito) pra evitar o cascading render que o React desaconselha.
@@ -38,7 +39,7 @@ export function DashboardShell({
   }, [open]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-neutro-50 md:h-dvh md:flex-row md:overflow-hidden">
+    <div className={`flex flex-col bg-neutro-50 md:h-dvh md:flex-row md:overflow-hidden ${chat ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:p-3">
         Ir para o conteúdo
       </a>
@@ -78,7 +79,8 @@ export function DashboardShell({
       </div>
 
       {/* só o conteúdo rola: a sidebar fica fixa no desktop */}
-      <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 scroll-mt-16 overflow-x-hidden px-4 py-5 focus:outline-none md:overflow-y-auto md:p-6 xl:px-9 xl:py-8">
+      <main id="conteudo" tabIndex={-1} className={`min-w-0 flex-1 scroll-mt-16 focus:outline-none ${chat ?
+        "min-h-0 overflow-hidden bg-white" : "overflow-x-hidden px-4 py-5 md:overflow-y-auto md:p-6 xl:px-9 xl:py-8"}`}>
         {children}
       </main>
     </div>
