@@ -15,7 +15,7 @@ class Falha extends Error {}
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const bucket = "chat-anexos";
 const origemCRM = "https://admin.sigaseucookie.com.br";
-const acoesRestritas = new Set(["adicionar","chave","conectar","desconectar","removerAcesso","status","sincronizar"]);
+const acoesRestritas = new Set(["listarInstancias","adicionar","chave","conectar","desconectar","removerAcesso","status","sincronizar"]);
 
 function validarId(id: unknown) {
   if (!uuid.test(texto(id))) throw new Falha("Identificador inválido.");
@@ -24,19 +24,23 @@ function validarId(id: unknown) {
 
 async function uazapi(n: Pick<Numero, "servidor" | "token">, rota: string, corpo?: Dados) {
   if (!servidorValido(n.servidor)) throw new Falha("Confira o servidor HTTPS da UAZAPI.");
+  const administrativa = rota === "/instance/create" || rota === "/instance/all";
   const resposta = await fetch(n.servidor + rota, {
     method: corpo ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(25000),
     headers: {
-      [rota === "/instance/create" ? "admintoken" : "token"]: n.token,
+      [administrativa ? "admintoken" : "token"]: n.token,
       "Content-Type": "application/json",
     },
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
   if (!resposta.ok) {
     if (resposta.status >= 500 || resposta.status === 408) throw new Error("Provedor indisponível");
-    throw new Falha(resposta.status === 401 || resposta.status === 403
-      ? "A UAZAPI recusou a credencial. Confira o servidor e o token."
-      : `A UAZAPI recusou a operação (${resposta.status}). Confira a instância e a conexão.`);
+    if (resposta.status === 401 || resposta.status === 403) {
+      throw new Falha(administrativa
+        ? "A UAZAPI recusou o acesso administrativo. Confira a URL do servidor e o admin token desse servidor."
+        : "A UAZAPI recusou o acesso à instância. Confira se a URL e o token da instância vieram do mesmo servidor.");
+    }
+    throw new Falha(`A UAZAPI recusou a operação (${resposta.status}). Confira a instância e a conexão.`);
   }
   const dados = await resposta.json();
   if (dados?.error || dados?.response?.status === "error") throw new Falha("A UAZAPI não aceitou a operação.");
@@ -95,24 +99,86 @@ async function conectar(db: SupabaseClient, n: Numero, url: string) {
   return status(db, n, await uazapi(n, "/instance/connect", {}));
 }
 
+function tokenUazapiValido(token: string) {
+  return /^[!-~]{1,512}$/.test(token) && !/^sk-/i.test(token) && !/['"]/.test(token);
+}
+
+function credencialUazapi(entrada: Dados, administrativa: boolean) {
+  const servidor = texto(entrada.servidor).replace(/\/$/, "").toLowerCase();
+  if (!servidorValido(servidor)) throw new Falha("Use a URL do servidor no formato https://seuservidor.uazapi.com.");
+  const valor = texto(entrada.token);
+  const rotulo = valor.match(/^(admintoken|token)\s*:\s*/i);
+  if (rotulo && administrativa !== (rotulo[1].toLowerCase() === "admintoken"))
+    throw new Falha(administrativa ? "Use o token de administração do servidor." : "Para usar a chave de administração, escolha “Buscar com admin token”.");
+  const token = valor.slice(rotulo?.[0].length ?? 0).replace(/^(['"])(.+)\1$/, "$2").trim();
+  if (!tokenUazapiValido(token)) throw new Falha("Cole apenas o token da UAZAPI.");
+  return { servidor, token };
+}
+
+async function instanciasServidor(admin: { servidor: string; token: string }) {
+  const lista: unknown = await uazapi(admin, "/instance/all");
+  if (!Array.isArray(lista)) throw new Falha("A UAZAPI não retornou a lista de instâncias.");
+  // A UAZAPI também devolve credenciais e QR Codes. Só os campos de "opcao" podem sair do servidor.
+  const instancias = lista.map(objeto).flatMap(i => {
+    const id = texto(i.id);
+    const nome = texto(i.name) || id;
+    const token = texto(i.token);
+    if (!id || !tokenUazapiValido(token) || token === admin.token ||
+        [admin.token, token].some(s => id.includes(s) || nome.includes(s))) return [];
+    const telefone = telefoneJid(i.owner);
+    const estado = i.status === "hibernated" ? "hibernando" : conexao({ instance: i }).estado;
+    return [{ token, telefone, opcao: { id, nome, final: telefone?.slice(-4) ?? null, estado } }];
+  });
+  if (!instancias.length) throw new Falha("Nenhuma instância disponível. Confira o servidor ou use o token da instância.");
+  return instancias;
+}
+
 async function adicionar(db: SupabaseClient, config: Config, entrada: Dados) {
   const nome = texto(entrada.nome);
   if (!nome || nome.length > 60) throw new Falha("Dê um nome à linha de atendimento.");
-  const ambiente = entrada.origem === "ambiente";
-  const servidor = ambiente ? config.servidor : texto(entrada.servidor).replace(/\/$/, "").toLowerCase();
-  let token = ambiente ? config.admin : texto(entrada.token);
-  if (!servidorValido(servidor) || !token || token.length > 512 || /\s/.test(token) || /^sk-/i.test(token))
-    throw new Falha("Confira a URL HTTPS da UAZAPI e o token.");
-  if (ambiente || entrada.origem === "admin") {
-    const criada = await uazapi({ servidor, token }, "/instance/create", {
+  const { origem } = entrada;
+  if (origem !== "ambiente" && origem !== "admin" && origem !== "instancia" && origem !== "buscar")
+    throw new Falha("Escolha como conectar a linha.");
+  const acesso = credencialUazapi(origem === "ambiente" ? { servidor: config.servidor, token: config.admin } : entrada, origem !== "instancia");
+  const { servidor } = acesso;
+  let token = acesso.token;
+  let telefoneEscolhido: string | null = null;
+  if (origem === "buscar") {
+    const id = texto(entrada.instanciaId);
+    if (!id) throw new Falha("Escolha uma instância.");
+    const opcoes = (await instanciasServidor(acesso)).filter(i => i.opcao.id === id);
+    if (opcoes.length !== 1 || opcoes[0].opcao.final !== (texto(entrada.final) || null))
+      throw new Falha("A instância selecionada mudou. Faça a busca novamente.");
+    token = opcoes[0].token;
+    telefoneEscolhido = opcoes[0].telefone;
+  } else if (origem === "ambiente" || origem === "admin") {
+    const criada = await uazapi(acesso, "/instance/create", {
       name: `seucookie-${crypto.randomUUID().slice(0, 12)}`, systemName: "Seu Cookie",
     });
     token = texto(criada.token || criada.instance?.token);
-    if (!token) throw new Falha("A UAZAPI não retornou um token para a instância.");
   }
+  if (origem !== "instancia" && (!tokenUazapiValido(token) || token === acesso.token))
+    throw new Falha("A UAZAPI não retornou um token para a instância.");
   const dados = await uazapi({ servidor, token }, "/instance/status");
   const instancia = texto(dados.instance?.id);
-  if (!instancia) throw new Falha("A instância não foi identificada.");
+  if (!instancia || (origem === "buscar" && instancia !== entrada.instanciaId))
+    throw new Falha("Não foi possível confirmar a identidade da instância. Confira os dados na UAZAPI.");
+  if ([token, acesso.token].some(s => nome.includes(s) || instancia.includes(s)))
+    throw new Falha("Use um nome e um identificador de instância sem credenciais.");
+  const { estado, telefone } = conexao(dados);
+  if (estado === "conectado") {
+    if (!telefone || (telefoneEscolhido && telefoneEscolhido !== telefone))
+      throw new Falha("Não foi possível confirmar o telefone. Confira a instância na UAZAPI.");
+    // Valide os dois vínculos antes de substituir a credencial ou configurar o webhook.
+    const [anterior, outra] = await Promise.all([
+      db.from("chat_numeros").select("telefone").eq("servidor", servidor).eq("instancia", instancia).maybeSingle().throwOnError(),
+      db.from("chat_numeros").select("servidor,instancia").eq("telefone", telefone).maybeSingle().throwOnError(),
+    ]);
+    if (anterior.data?.telefone && anterior.data.telefone !== telefone)
+      throw new Falha("Esta instância já tem histórico com outro telefone. Use a linha original.");
+    if (outra.data && (outra.data.servidor !== servidor || outra.data.instancia !== instancia))
+      throw new Falha("Este telefone já está vinculado a outra instância no CRM. Confira a linha original.");
+  }
   const { data } = await db.from("chat_numeros").upsert({ nome, servidor, instancia },
     { onConflict: "servidor,instancia" }).select("id,servidor,telefone,estado").single().throwOnError();
   await segredo(db, data.id, token);
@@ -373,6 +439,10 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
     const { data } = await db.rpc("chat_criar_convite", { p_conversa: validarId(entrada.conversaId) }).throwOnError();
     if (!data) throw new Falha("Confira o telefone brasileiro e o vínculo do cliente antes de gerar o link.");
     return { convite: data };
+  }
+  if (acao === "listarInstancias") {
+    const lista = await instanciasServidor(credencialUazapi(entrada, true));
+    return { instancias: lista.map(i => i.opcao) };
   }
   if (acao === "adicionar") return adicionar(db, config, entrada);
   if (acao === "configuracao") return {

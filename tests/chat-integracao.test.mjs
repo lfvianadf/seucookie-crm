@@ -9,7 +9,7 @@ import { comandoChat, filtrarAtalhos, personalizarAtalho } from "../src/lib/atal
 const url = "https://teste.invalid";
 const servidor = "https://loja.uazapi.com";
 const id = () => crypto.randomUUID();
-const linha = { id: id(), estado: "conectado", servidor, telefone: "5584992334455" };
+const linha = { id: id(), estado: "conectado", servidor, instancia:"loja", telefone: "5584992334455" };
 const conversa = { id: id(), numero_id: linha.id, telefone: "5584987654321", cliente_id: id(), cliente_confirmado: true };
 const token = "token-apenas-no-teste";
 const conectado = { instance: { id: "loja", status: "connected", owner: linha.telefone } };
@@ -21,7 +21,7 @@ const pergunta = {
 const agente = { nome: "Equipe", modelo: "gpt-5.4-mini", ativo: true, atendimento: "Atenda em português.", previa_links: false };
 
 // Usa o cliente Supabase real com transporte local e nunca sai pela rede.
-function ambiente(t, tabelas = {}, provedor = () => ({})) {
+function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
   const registros = [], chamadas = [], tarefas = [];
   const dados = {
     chat_equipe: [{ usuario_id: id(), gerencia_integracoes: true }], chat_numeros: [linha], chat_caixa: [conversa],
@@ -73,7 +73,7 @@ function ambiente(t, tabelas = {}, provedor = () => ({})) {
     const path = new URL(req.url).pathname;
     const body = req.body ? await req.json() : null;
     chamadas.push({ url: req.url, path, body, headers:req.headers });
-    const retorno = path === "/instance/status" ? conectado : await provedor(path,body);
+    const retorno = path === "/instance/status" ? status : await provedor(path,body);
     return retorno instanceof Response ? retorno : Response.json(retorno);
   });
   async function enviar(body, caminho = "", sessao = true, origem) {
@@ -120,6 +120,8 @@ test("normaliza os eventos de conversas individuais sem confundir grupo, LID e t
 test("sem sessão ou vínculo de equipe não é possível ler credenciais nem cadastrar um número", async (t) => {
   const { enviar, chamadas, registros } = ambiente(t,{chat_equipe:[]});
   assert.equal((await enviar({acao:"configuracao"},"",false)).status,401);
+  assert.equal((await enviar({acao:"listarInstancias",servidor,token},"",false)).status,401);
+  assert.equal((await enviar({acao:"listarInstancias",servidor,token})).status,403);
   assert.equal((await enviar({acao:"adicionar",servidor, token})).status,403);
   assert.equal(registros.some(r=>r.tabela==="chat_segredo"),false);
   assert.equal(chamadas.length,0);
@@ -131,7 +133,7 @@ test("a tela não lê o segredo e o atendente sem gestão não configura chaves 
   credenciais.set("openai",chave);
   const config = await enviar({acao:"configuracao"});
   assert.deepEqual(config,{status:200,openai:true,ambiente:false,criacaoDireta:false,gerencia:false});
-  for (const acao of ["chave","adicionar","conectar","desconectar","removerAcesso","status","sincronizar"]) {
+  for (const acao of ["chave","listarInstancias","adicionar","conectar","desconectar","removerAcesso","status","sincronizar"]) {
     const res = await enviar({acao,numeroId:linha.id,chave,token,servidor,remover:true,gerencia:true});
     assert.deepEqual(res,{status:403});
   }
@@ -195,7 +197,7 @@ test("a instância UAZAPI já conectada usa apenas o token da linha e atualiza s
     throw new Error("Requisição inesperada " + path);
   });
   const novaCredencial = "token-da-instancia-rotacionado";
-  const conta = await enviar({acao:"adicionar", origem:"instancia", nome:"Vendas", servidor:servidor+"/", token:novaCredencial});
+  const conta = await enviar({acao:"adicionar", origem:"instancia", nome:"Vendas", servidor:servidor+"/", token:`token: "${novaCredencial}"`});
   assert.equal(conta.estado,"conectado");
   assert.equal(conta.telefone,linha.telefone);
   assert.equal(conta.qrcode,null);
@@ -208,6 +210,86 @@ test("a instância UAZAPI já conectada usa apenas o token da linha e atualiza s
   assert.equal(alteracoes[0].body.action,"update");
   assert.equal(alteracoes[0].body.id,"do-crm");
   assert.equal(alteracoes[0].body.url,destino);
+});
+
+test("a busca administrativa lista apenas dados de identificação e guarda só o token da linha confirmada", async t => {
+  const admin = "admin-ficticio";
+  const lista = [
+    {id:"outro",name:"Ateliê",token:"outra-credencial",status:"disconnected",profileName:"privado"},
+    {...conectado.instance,name:"Loja",token:"token-escolhido",qrcode:"codigo",openai_apikey:"sk-privado"},
+  ];
+  const {enviar, chamadas, registros, credenciais} = ambiente(t,{},path => path === "/instance/all" ? lista : []);
+  const acesso = {servidor:servidor+"/",token:"admintoken: "+admin};
+  const busca = await enviar({acao:"listarInstancias", ...acesso});
+  assert.deepEqual(busca,{status:200, instancias:[
+    {id:"outro",nome:"Ateliê",estado:"desconectado",final:null},
+    {id:"loja",nome:"Loja",estado:"conectado",final:linha.telefone.slice(-4)},
+  ]});
+  assert.deepEqual(chamadas.map(c=>c.path),["/instance/all"]);
+  assert.ok(registros.every(r=>r.metodo==="GET"));
+  const conta = await enviar({acao:"adicionar",origem:"buscar",instanciaId:"loja",final:busca.instancias[1].final,nome:"Principal",...acesso});
+  assert.equal(conta.estado,"conectado");
+  assert.equal(credenciais.get(linha.id),"token-escolhido");
+  assert.equal(chamadas.filter(c=>c.path==="/instance/all").length,2);
+  assert.ok(chamadas.every(c=>c.path==="/instance/all"
+    ? c.headers.get("admintoken")===admin && !c.headers.has("token") && !c.body
+    : c.headers.get("token")==="token-escolhido" && !c.headers.has("admintoken")));
+  assert.ok(chamadas.every(c=>c.url===servidor+c.path && c.path!=="/instance/create"));
+  assert.deepEqual(chamadas.filter(c=>c.body).map(c=>c.path),["/webhook"]);
+  assert.equal(registros.some(r=>JSON.stringify(r).includes(admin)),false);
+  assert.deepEqual(registros.filter(r=>JSON.stringify(r).includes("token-escolhido")).map(r=>r.tabela),["chat_segredo"]);
+  assert.ok(!JSON.stringify(conta).includes("token"));
+});
+
+test("uma credencial recusada indica qual token revisar sem reaproveitá-lo nem expor o erro do provedor", async t => {
+  const recusa = status => Response.json({error:"proibido "+token},{status});
+  const {enviar, chamadas, registros} = ambiente(t,{},()=>recusa(403),recusa(401));
+  const acesso = {servidor,token};
+  const linha = await enviar({acao:"adicionar",origem:"instancia",nome:"Vendas",...acesso});
+  const lista = await enviar({acao:"listarInstancias",...acesso});
+  assert.match(linha.erro,/token da instância/);
+  assert.match(lista.erro,/admin token/);
+  assert.ok(!JSON.stringify([linha,lista]).includes(token));
+  assert.deepEqual(chamadas.map(c=>c.path),["/instance/status","/instance/all"]);
+  assert.ok(registros.every(r=>r.metodo==="GET"));
+});
+
+test("confirmação exige seleção explícita e uma instância inequívoca com o mesmo ID na UAZAPI", async t => {
+  const acesso = {servidor,token:"admin-ficticio"};
+  let lista = [{id:"trocada",token}];
+  const {enviar,chamadas,registros} = ambiente(t,{},()=>lista);
+  const conectar = instanciaId => enviar({acao:"adicionar",origem:"buscar",nome:"Loja",instanciaId,...acesso});
+  for (const dados of [{token:"'sk-exemplo'"},{token:"token: credencial"},{servidor:"http://loja.uazapi.com"},
+    {servidor:servidor+".invalid"}, {servidor:servidor+"/instance/all"}, {token:""}])
+    assert.ok((await enviar({acao:"listarInstancias",...acesso,...dados})).erro);
+  assert.ok((await conectar("")).erro);
+  assert.ok((await enviar({acao:"adicionar",origem:"instancia",nome:"Vendas",servidor,token:"admintoken: teste"})).erro);
+  assert.equal(chamadas.length,0);
+  assert.ok((await conectar("ausente")).erro);
+  assert.ok((await conectar("trocada")).erro);
+  lista = [lista[0],lista[0]];
+  assert.ok((await conectar("trocada")).erro);
+  lista = [{...conectado.instance,token}];
+  assert.ok((await conectar("loja")).erro);
+  for (const valor of [[],null,{},[{id:"loja",token:acesso.token}],[{id:"loja"}],[{id:"loja",name:token,token}]]) {
+    lista = valor;
+    const res = await enviar({acao:"listarInstancias",...acesso});
+    assert.ok(res.erro && !JSON.stringify(res).includes(token));
+  }
+  assert.equal(chamadas.filter(c=>c.path==="/instance/status").length,1);
+  assert.ok(chamadas.every(c=>!c.body));
+  assert.ok(registros.every(r=>r.metodo==="GET"));
+});
+
+test("troca de telefone ou de instância preserva o histórico, a credencial e o webhook anteriores", async t => {
+  const {enviar, chamadas, registros, credenciais, dados} = ambiente(t, {chat_numeros:[{...linha,telefone:"5584991112233"}]});
+  const adicionar = () => enviar({acao:"adicionar",origem:"instancia",nome:"Principal",servidor,token:"novo-token-teste"});
+  assert.match((await adicionar()).erro,/outro telefone/);
+  dados.chat_numeros = [{...linha,instancia:"anterior"}];
+  assert.match((await adicionar()).erro,/outra instância/);
+  assert.equal(credenciais.get(linha.id),token);
+  assert.deepEqual(chamadas.map(c=>c.path),["/instance/status","/instance/status"]);
+  assert.ok(registros.every(r=>r.metodo==="GET"));
 });
 
 test("remover o acesso limpa o token mesmo sem o provedor e nunca encerra a sessão do WhatsApp", async (t) => {

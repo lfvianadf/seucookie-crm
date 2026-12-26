@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleHelp, Download, KeyRound, Loader2, Pencil, Plus, Power, QrCode, RefreshCw, Smartphone, Unplug } from "lucide-react";
+import { Check, CircleHelp, Download, KeyRound, Loader2, Pencil, Plus, Power, QrCode, RefreshCw, Search, Smartphone, Unplug } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Badge, BadgeDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ import type { Numero } from "@/lib/types/chat";
 import { Credencial, lerCredencial } from "./credencial";
 
 type Pareamento = Pick<Numero, "id" | "estado" | "telefone"> & { qrcode: string | null };
+type Instancia = { id: string; nome: string; estado: string; final: string | null };
+const duracaoSelecao = 120000;
+const selecaoExpirada = "Por segurança, a seleção expirou. Busque as instâncias novamente.";
 
 export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciais: (Numero & { credencial_removida: boolean })[]; criacaoDireta: boolean; gerencia: boolean }) {
   const router = useRouter();
@@ -23,12 +26,34 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
   const [adicionar, setAdicionar] = useState(false);
   const [nomeInicial, setNomeInicial] = useState("");
   const [origem, setOrigem] = useState("instancia");
+  const [instancias, setInstancias] = useState<Instancia[]>([]);
+  const acesso = useRef<{ servidor: string; token: string; expira: number } | null>(null);
+  const escolhendo = instancias.length > 0;
+  const buscar = origem === "buscar" && !escolhendo;
+  const criar = origem === "admin" || origem === "ambiente";
   const [pareamento, setPareamento] = useState<Pareamento | null>(null);
   const [editando, setEditando] = useState<Numero | null>(null);
   const [ocupado, setOcupado] = useState("");
   const [erro, setErro] = useState("");
   const id = pareamento?.id;
   const estado = pareamento?.estado;
+
+  useEffect(() => {
+    if (!escolhendo) return;
+    function expirar() {
+      if (!acesso.current) return;
+      acesso.current = null;
+      setInstancias([]);
+      setErro(selecaoExpirada);
+    }
+    const timer = setTimeout(expirar, duracaoSelecao);
+    window.addEventListener("pagehide", expirar);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", expirar);
+      acesso.current = null;
+    };
+  }, [escolhendo]);
 
   useEffect(() => {
     if (!id || estado !== "conectando") return;
@@ -88,33 +113,71 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
     }
   }
 
+  function mudarOrigem(valor: string) {
+    acesso.current = null;
+    setInstancias([]);
+    setOrigem(valor);
+    setErro("");
+  }
+
   function fechar() {
     setAdicionar(false);
     setNomeInicial("");
     setEditando(null);
     setPareamento(null);
-    setErro("");
+    mudarOrigem("instancia");
+  }
+
+  async function cadastrar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (ocupado) return;
+    const elemento = e.currentTarget;
+    const form = new FormData(elemento);
+    if (escolhendo) {
+      if (!acesso.current || Date.now() >= acesso.current.expira) {
+        mudarOrigem("buscar");
+        return setErro(selecaoExpirada);
+      }
+      form.set("servidor", acesso.current.servidor);
+      form.set("token", acesso.current.token);
+      form.set("final", instancias.find(i => i.id === form.get("instanciaId"))?.final ?? "");
+      acesso.current = null;
+    } else if (origem !== "ambiente") {
+      const token = lerCredencial(elemento);
+      if (!token) return setErro("Cole o token da UAZAPI no campo indicado. O preenchimento automático de senhas está bloqueado.");
+      if (buscar) {
+        const servidor = String(form.get("servidor"));
+        setOcupado("busca");
+        setErro("");
+        try {
+          const r = await chamarChat<{ instancias: Instancia[] }>({ acao: "listarInstancias", servidor, token });
+          if (!elemento.isConnected) return;
+          acesso.current = { servidor, token, expira: Date.now() + duracaoSelecao };
+          setInstancias(r.instancias);
+        } catch (erro) {
+          if (elemento.isConnected) setErro(erroChat(erro));
+        } finally {
+          setOcupado("");
+        }
+        return;
+      }
+      form.set("token", token);
+    }
+    await operar("adicionar", undefined, form);
+    if (escolhendo) setInstancias([]);
   }
 
   const formulario = (
-    <form method="post" className="space-y-4" onSubmit={(e) => {
-      e.preventDefault();
-      const form = new FormData(e.currentTarget);
-      if (origem !== "ambiente") {
-        const token = lerCredencial(e.currentTarget);
-        if (!token) return setErro("Cole o token da UAZAPI no campo indicado. O preenchimento automático de senhas está bloqueado.");
-        form.set("token", token);
-      }
-      void operar("adicionar", undefined, form);
-    }}>
+    <form method="post" className="min-w-0 space-y-4" onSubmit={cadastrar}>
       <div>
         <Label htmlFor="linha-nome">Nome da linha</Label>
-        <Input id="linha-nome" name="nome" defaultValue={nomeInicial} placeholder="Ex. Vendas" required maxLength={60} />
+        <Input id="linha-nome" name="nome" defaultValue={nomeInicial} placeholder="Ex. Principal" required={!buscar} maxLength={60} />
       </div>
       <div>
         <Label htmlFor="linha-origem">Como conectar</Label>
-        <Select id="linha-origem" name="origem" value={origem} onChange={(e) => setOrigem(e.target.value)}>
-          <option value="instancia">Usar instância existente</option>
+        <Select id="linha-origem" name="origem" value={origem} disabled={!!ocupado} onChange={(e) => mudarOrigem(e.target.value)}>
+          <option value="instancia">Usar token da instância</option>
+          <option value="buscar">Buscar com admin token</option>
           {criacaoDireta && <option value="ambiente">Criar no servidor configurado</option>}
           <option value="admin">Criar instância na UAZAPI</option>
         </Select>
@@ -122,19 +185,37 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
       {origem !== "ambiente" && <>
         <div>
           <Label htmlFor="linha-url">URL do servidor UAZAPI</Label>
-          <Input id="linha-url" type="url" autoCapitalize="none" autoComplete="url" spellCheck={false} name="servidor" required placeholder="https://seuservidor.uazapi.com" />
+          <Input id="linha-url" type="url" autoCapitalize="none" autoComplete="url" spellCheck={false} name="servidor" required readOnly={escolhendo || !!ocupado} placeholder="https://seuservidor.uazapi.com" />
         </div>
-        <div>
-          <Label htmlFor="linha-token">{origem === "admin" ? "Token de administração" : "Token da instância"}</Label>
-          <Credencial key={origem} id="linha-token" required ajuda="linha-ajuda" />
-          <p id="linha-ajuda" className="mt-2 text-xs leading-relaxed text-neutro-500">
-            {origem === "admin" ? "O token de administração só é usado para criar a instância. A criação pode consumir uma vaga do seu plano." :
-              "Cole o token da instância que já usa na loja. Ele fica no cofre do servidor. A conexão preserva os outros webhooks."}
+        {escolhendo ? <div>
+          <Label htmlFor="linha-instancia">Instância da loja</Label>
+          <Select autoFocus id="linha-instancia" name="instanciaId" required disabled={!!ocupado} defaultValue="" aria-describedby="linha-ajuda">
+            <option value="" disabled>Selecione a instância</option>
+            {instancias.map(i => <option key={i.id} value={i.id}>{i.nome}{i.final && ` · final ${i.final}`} · {i.estado}</option>)}
+          </Select>
+          <p id="linha-ajuda" role="status" className="mt-2 text-xs leading-relaxed text-neutro-500">
+            {instancias.length === 1 ? "Uma instância encontrada." : `${instancias.length} instâncias encontradas.`} Confira a linha do Seu Cookie antes de conectar.
           </p>
-        </div>
+        </div> : <div>
+          <Label htmlFor="linha-token">{origem === "instancia" ? "Token da instância" : "Token de administração"}</Label>
+          <Credencial key={origem} id="linha-token" required ajuda="linha-ajuda" placeholder={origem === "instancia" ? "Cole o token desta instância" : "Cole o admin token do servidor"} />
+          <p id="linha-ajuda" className="mt-2 text-xs leading-relaxed text-neutro-500">
+            {criar ? "Uma nova instância pode consumir uma vaga do seu plano. Se a linha já existe, escolha Buscar com admin token." :
+              buscar ? "A busca apenas lista as instâncias deste servidor. O CRM não salva o admin token." :
+                "Use o token da linha no painel da UAZAPI. O CRM o guarda no cofre do servidor."}
+          </p>
+        </div>}
       </>}
       {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-      <Button type="submit" loading={ocupado === "novo"} disabled={!!ocupado}><QrCode className="size-4" /> Conectar número</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" loading={ocupado === "novo" || ocupado === "busca"} disabled={!!ocupado} className="w-full sm:w-auto">
+          {buscar ? <><Search className="size-4" /> Buscar instâncias</> : criar ? <><Plus className="size-4" /> Criar instância</> : <><QrCode className="size-4" /> Conectar número</>}
+        </Button>
+        {!criar && <Button type="button" variant="ghost" disabled={!!ocupado} className="w-full sm:w-auto"
+          onClick={() => mudarOrigem(origem === "instancia" || escolhendo ? "buscar" : "instancia")}>
+          {escolhendo ? "Trocar servidor ou token" : buscar ? "Tenho o token da instância" : "Tenho o admin token"}
+        </Button>}
+      </div>
     </form>
   );
 
@@ -152,14 +233,18 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
           {formulario}
           <div className="rounded-xl bg-berinjela-50 p-5 sm:p-6">
             <Smartphone className="mb-5 size-8 text-berinjela" strokeWidth={1.5} />
-            <h3 className="font-semibold">{origem === "instancia" ? "Já tem uma instância?" : "Pareamento pelo celular"}</h3>
+            <h3 className="font-semibold">{criar ? "Pareamento pelo celular" : origem === "buscar" ? "Escolha uma linha existente" : "Qual token usar?"}</h3>
             <ol className="mt-4 space-y-4 text-sm leading-relaxed text-neutro-700">
               {(origem === "instancia" ? [
-                "No painel da UAZAPI, copie a URL do servidor e o token da instância que deseja usar.",
-                "Escolha um nome para identificar a linha no Chat, cole os dados e clique em Conectar número.",
-                "Se o WhatsApp já estiver pareado, confira o telefone e abra o Chat. Se aparecer um QR Code, leia-o em Dispositivos conectados no celular.",
+                "Abra a instância da loja na UAZAPI. Copie a URL do servidor e o token dessa linha.",
+                "Se você tem a chave do servidor, clique em “Tenho o admin token” e escolha a instância.",
+                "Dê um nome à linha e clique em “Conectar número”. Se o WhatsApp já estiver pareado, é só abrir o Chat.",
+              ] : origem === "buscar" ? [
+                "Copie a URL e o admin token do mesmo servidor da UAZAPI.",
+                "Clique em “Buscar instâncias”. Confira o nome e, se disponível, o final do telefone da loja.",
+                "Selecione a instância e clique em “Conectar número”. Só o token da linha escolhida vai para o cofre.",
               ] : [
-                "Escolha um nome para a linha, preencha os dados e clique em Conectar número.",
+                "Escolha um nome para a linha, preencha os dados e clique em Criar instância.",
                 "No WhatsApp do celular, abra Dispositivos conectados e toque em Conectar dispositivo.",
                 "Leia o QR Code nesta tela. Quando a linha estiver conectada, abra o Chat.",
               ]).map((item, i) =>
@@ -167,7 +252,7 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
               )}
             </ol>
             <p className="mt-5 flex gap-2 border-t border-border pt-4 text-xs leading-relaxed text-neutro-500">
-              <CircleHelp className="mt-0.5 size-4 shrink-0" /> O CRM configura o recebimento de mensagens automaticamente. Você pode fazer tudo aqui, sem editar variáveis de ambiente.
+              <CircleHelp className="mt-0.5 size-4 shrink-0" /> O CRM configura o recebimento de mensagens e preserva os outros webhooks da instância.
             </p>
           </div>
         </div>

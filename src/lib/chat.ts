@@ -5,7 +5,8 @@ import type { ClienteChat, Conversa } from "@/lib/types/chat";
 export type Integracoes = { openai: boolean; ambiente: boolean; criacaoDireta: boolean; gerencia: boolean };
 
 export async function chamarChat<T = { ok: boolean }>(body: FormData | Record<string, unknown>): Promise<T> {
-  if (!(body instanceof FormData) && (body.acao === "chave" || body.acao === "adicionar")) {
+  const acao = body instanceof FormData ? body.get("acao") : body.acao;
+  if (acao === "chave" || acao === "adicionar" || acao === "listarInstancias") {
     const destino = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
     if (!window.isSecureContext || (destino.protocol !== "https:" && !["localhost","127.0.0.1"].includes(destino.hostname)))
       throw new Error("Abra o CRM por uma conexão HTTPS para cadastrar credenciais.");
