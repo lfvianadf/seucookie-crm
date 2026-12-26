@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { CircleHelp, History, Megaphone, MessagesSquare, MessageSquarePlus, Pause, Play, RefreshCw, Search, Send, ShoppingBag, Stamp } from "lucide-react";
+import { CircleHelp, History, Megaphone, MessagesSquare, MessageSquarePlus, Pause, Play, RefreshCw, Search, Send, ShoppingBag, SlidersHorizontal, Stamp } from "lucide-react";
 import { enviarRemarketing } from "@/lib/actions/remarketing";
 import { diaChat, exibirTelefone, horarioChat } from "@/lib/chat";
 import { textoParaBusca } from "@/lib/formatacao";
+import { mensagemRemarketing, modeloPadrao, nomesMotivos } from "@/lib/remarketing";
 import { createClient } from "@/lib/supabase/client";
 import { todas } from "@/lib/supabase/todas";
 import { normalizarTelefone } from "@/lib/telefone";
-import type { Abordagem, Numero, Oportunidade } from "@/lib/types/chat";
+import type { Abordagem, Numero, Oportunidade, RegraRemarketing } from "@/lib/types/chat";
 import { nomeContato } from "../../../supabase/functions/chat-whatsapp/whatsapp";
+import { RegrasRemarketing } from "./regras-remarketing";
 import { Confirmacao, type Acao } from "../confirmacao";
 import { Modal } from "../modal";
 import { Avatar } from "../ui/avatar";
@@ -25,31 +27,22 @@ import { SkeletonRow } from "../ui/skeleton";
 import { useToast } from "../ui/toast";
 
 const motivos = {
-  compra: { nome: "Compra sem conclusão", icon: ShoppingBag, tom: "atencao" },
-  interesse: { nome: "Interesse recente", icon: MessagesSquare, tom: "neutral" },
-  fidelidade: { nome: "Perto da cortesia", icon: Stamp, tom: "salvia" },
+  compra: { nome: nomesMotivos.compra, icon: ShoppingBag, tom: "atencao" },
+  interesse: { nome: nomesMotivos.interesse, icon: MessagesSquare, tom: "neutral" },
+  fidelidade: { nome: nomesMotivos.fidelidade, icon: Stamp, tom: "salvia" },
 } as const;
 
 function detalhe(o: Oportunidade) {
   if (o.motivo === "compra") return "Pedido iniciado no Chat, sem compra registrada depois.";
   if (o.motivo === "interesse") return "Interesse identificado no Chat, sem nova compra.";
-  return o.faltam === 1 ? "Falta 1 cookie para fechar o cartão." : "Faltam 2 cookies para fechar o cartão.";
+  return o.faltam === 1 ? "Falta 1 cookie para fechar o cartão." : "Faltam "+o.faltam+" cookies para fechar o cartão.";
 }
 
-function sugestao(o: Oportunidade) {
-  const nome = nomeContato(o.nome)?.split(" ")[0];
-  const inicio = nome && /^[\p{L}'-]{2,24}$/u.test(nome) ? "Oi, " + nome + "!" : "Oi!";
-  const convite = o.motivo === "compra" ? "Quer retomar seu pedido? Posso conferir os sabores disponíveis e ajudar você a finalizar por aqui." :
-    o.motivo === "interesse" ? "Ainda está pensando em pedir cookies? Posso te mostrar o cardápio de hoje e ajudar a escolher um sabor." :
-      (o.faltam === 1 ? "Falta só 1 cookie" : "Faltam só 2 cookies") + " para você completar o cartão e ganhar um de cortesia. Quer ver os sabores de hoje?";
-  return inicio + " Aqui é da Seu Cookie. " + convite + "\n\nSe preferir não receber esses avisos, responda PARAR.";
-}
-
-function Revisar({ alvo, linhas, fechar, concluir }: {
-  alvo: Oportunidade; linhas: Numero[]; fechar: () => void; concluir: (erro: string | null) => void;
+function Revisar({ alvo, modelo, linhas, fechar, concluir }: {
+  alvo: Oportunidade; modelo: string; linhas: Numero[]; fechar: () => void; concluir: (erro: string | null) => void;
 }) {
   const [numeroId, selecionar] = useState(linhas.find(n => n.id === alvo.numero_id)?.id ?? (linhas.length === 1 ? linhas[0].id : ""));
-  const [texto, editar] = useState(() => sugestao(alvo));
+  const [texto, editar] = useState(() => mensagemRemarketing(modelo,alvo));
   const [confirmado, confirmar] = useState(false);
   const [ocupado, enviando] = useState(false);
   const bloqueado = useRef(false);
@@ -60,7 +53,7 @@ function Revisar({ alvo, linhas, fechar, concluir }: {
     enviando(true);
     try {
       const { erro } = await enviarRemarketing({
-        confirmado:true, numeroId, chave:alvo.chave, referencia:alvo.referencia,
+        confirmado:true, numeroId, chave:alvo.chave, referencia:alvo.referencia, revisao:alvo.revisao,
         motivo:alvo.motivo, cliente:alvo.cliente_id, faltam:alvo.faltam, texto,
       });
       concluir(erro);
@@ -87,6 +80,7 @@ function Revisar({ alvo, linhas, fechar, concluir }: {
         <Textarea id="rem-texto" rows={7} maxLength={1000} value={texto} disabled={ocupado}
           className="leading-relaxed" onChange={e => { editar(e.target.value); confirmar(false); }} />
         <p className="mt-1 text-right text-xs text-neutro-500 tabular-nums">{texto.length} / 1.000</p>
+        {texto.length>1000 && <p role="alert" className="text-sm text-erro-text">Encurte a mensagem para até 1.000 caracteres.</p>}
       </div>
       <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">
         <input className="mt-0.5 size-5 shrink-0 accent-berinjela" type="checkbox" disabled={ocupado || !numeroId || !texto.trim()}
@@ -105,12 +99,13 @@ function Revisar({ alvo, linhas, fechar, concluir }: {
 
 async function carregar() {
   const db = createClient();
-  const [oportunidades, historico, numeros] = await Promise.all([
+  const [oportunidades, historico, numeros, regras] = await Promise.all([
     todas(db.from("chat_oportunidades").select("*").order("atividade",{ascending:false}).order("chave")),
     todas(db.from("chat_remarketing_historico").select("*").order("abordado_em",{ascending:false,nullsFirst:false}).order("chave")),
     db.from("chat_numeros").select("id,nome,telefone,estado").eq("estado","conectado").order("nome").throwOnError(),
+    db.from("chat_remarketing_regras").select("*").order("motivo").throwOnError(),
   ]);
-  return { oportunidades, historico, linhas:numeros.data };
+  return { oportunidades, historico, linhas:numeros.data, regras:regras.data };
 }
 
 const abas = [
@@ -135,7 +130,8 @@ export function Remarketing() {
   const [aba, abrir] = useState<typeof abas[number]["id"]>("sugestoes");
   const [filtro, filtrar] = useState<Oportunidade["motivo"] | "todos">("todos");
   const [busca, buscar] = useState("");
-  const [alvo, escolher] = useState<Oportunidade>();
+  const [alvo, escolher] = useState<{ contato: Oportunidade; modelo: string }>();
+  const [editar, configurar] = useState<RegraRemarketing>();
   const [acao, avisar] = useState<Acao>();
   const [erro, informar] = useState("");
   const [ajuda, explicar] = useState(false);
@@ -170,9 +166,22 @@ export function Remarketing() {
   const termo = textoParaBusca(busca);
   const itens = lista.filter(i => procurar(i,termo) && (aba !== "sugestoes" || filtro === "todos" || i.motivo === filtro));
   const limpar = () => { buscar(""); filtrar("todos"); };
+  const regraAtual = dados?.regras.find(r=>r.motivo===filtro) ?? dados?.regras.find(r=>r.motivo==="compra");
+  function preparar(contato: Oportunidade) {
+    const regra = dados?.regras.find(r=>r.motivo===contato.motivo);
+    if (!regra?.ativa || regra.revisao!==contato.revisao) {
+      informar("Os critérios mudaram. Atualize a lista antes de continuar.");
+      return;
+    }
+    escolher({ contato, modelo:regra.mensagem ?? modeloPadrao(regra.motivo) });
+    informar("");
+  }
 
   return <div className="mx-auto max-w-7xl">
     <PageHeader title="Remarketing" action={<>
+      <Button variant="secondary" className="max-[360px]:px-2 max-[360px]:text-xs" aria-haspopup="dialog" disabled={!regraAtual || falha} onClick={() => configurar(regraAtual)}>
+        <SlidersHorizontal className="size-4" />Critérios e mensagens
+      </Button>
       <IconButton aria-label="Como funcionam as sugestões" tone="secondary" size="toque" onClick={() => explicar(true)}><CircleHelp /></IconButton>
       <IconButton aria-label="Atualizar remarketing" tone="secondary" size="toque" onClick={() => { informar(""); recarregar(); }}><RefreshCw /></IconButton>
     </>} />
@@ -192,7 +201,7 @@ export function Remarketing() {
       {aba==="sugestoes" && <div className="w-full sm:w-auto">
         <Select aria-label="Filtrar por motivo" value={filtro} onChange={e=>filtrar(e.target.value as typeof filtro)}>
           <option value="todos">Todos os motivos ({sugestoes.length})</option>
-          {Object.entries(motivos).map(([id, m]) => <option key={id} value={id}>{m.nome} ({sugestoes.filter(i => i.motivo === id).length})</option>)}
+          {Object.entries(motivos).map(([id, m]) => <option key={id} value={id}>{m.nome} ({sugestoes.filter(i => i.motivo === id).length}){dados?.regras.some(r => r.motivo===id && !r.ativa) && " · Pausado"}</option>)}
         </Select>
       </div>}
     </div>
@@ -207,7 +216,7 @@ export function Remarketing() {
     {dados && !falha && !itens.length && (lista.length ?
       <EmptyState icon={Search} title="Nenhum contato com esses filtros" action={<Button size="sm" variant="secondary" onClick={limpar}>Limpar filtros</Button>} /> :
       <EmptyState icon={Megaphone} title={aba==="pausados" ? "Nenhum número pausado" : aba==="contatos" ? "Nenhum contato pelo remarketing" : "Nenhuma sugestão por enquanto"}
-        action={aba==="sugestoes" && <button type="button" className="cursor-pointer text-sm font-semibold text-rosa hover:underline" onClick={() => explicar(true)}>Ver critérios</button>} />)}
+        action={aba==="sugestoes" && <button type="button" className="cursor-pointer text-sm font-semibold text-rosa hover:underline" disabled={!regraAtual} onClick={() => configurar(regraAtual)}>Ver critérios</button>} />)}
     {!!itens.length && <ul className="divide-y divide-border rounded-2xl border border-border bg-white">
       {itens.map(item => {
         const oportunidade = "referencia" in item;
@@ -242,7 +251,7 @@ export function Remarketing() {
               {pausado ? <Play /> : <Pause />}
             </IconButton>
             {chat && <IconLink aria-label={"Abrir chat com "+nome} href={chat} prefetch={false} tone="secondary"><MessagesSquare /></IconLink>}
-            {oportunidade && <IconButton aria-label={"Preparar mensagem para "+nome} aria-haspopup="dialog" tone="whatsapp" disabled={falha} onClick={() => escolher(item)}>
+            {oportunidade && <IconButton aria-label={"Preparar mensagem para "+nome} aria-haspopup="dialog" tone="whatsapp" disabled={falha} onClick={() => preparar(item)}>
               <MessageSquarePlus />
             </IconButton>}
           </div>
@@ -250,15 +259,19 @@ export function Remarketing() {
       })}
     </ul>}
     {acao && <Confirmacao acao={acao} fechar={() => avisar(undefined)} />}
-    {alvo && dados && <Revisar alvo={alvo} linhas={dados.linhas} fechar={() => escolher(undefined)} concluir={mensagem => {
+    {editar && dados && <RegrasRemarketing regras={dados.regras} inicial={editar} fechar={()=>configurar(undefined)} salvo={()=>{
+      configurar(undefined); mostrar(undefined); informar(""); recarregar();
+      toast("Critérios e mensagem salvos. Nenhum envio realizado.");
+    }} />}
+    {alvo && dados && <Revisar alvo={alvo.contato} modelo={alvo.modelo} linhas={dados.linhas} fechar={() => escolher(undefined)} concluir={mensagem => {
       escolher(undefined); informar(mensagem ?? ""); recarregar();
       if (!mensagem) toast("Mensagem enviada pelo WhatsApp.");
     }} />}
     {ajuda && <Modal open title="Como surgem as sugestões" onClose={() => explicar(false)}>
       <div className="space-y-4 text-sm leading-relaxed text-neutro-700">
-        <p>O CRM procura conversas dos últimos 30 dias com sinais de interesse ou um pedido iniciado sem compra posterior. Também procura cartões com 8 ou 9 cookies.</p>
-        <p>O contato precisa estar há pelo menos 2 horas sem atividade e sem pedido em andamento. Cada número aparece uma vez.</p>
-        <p>Após um envio, o número só volta com um novo motivo ou atividade, depois de pelo menos 7 dias. Pausas e pedidos para parar de receber mensagens impedem novas sugestões.</p>
+        <p>Em <strong>Critérios e mensagens</strong>, escolha quais sinais entram na busca e o texto sugerido para cada tipo. Um número aparece uma vez, com prioridade para compra sem conclusão, interesse recente e, por último, fidelidade.</p>
+        <p>As horas sem atividade contam desde o último contato ou a compra. Os dias de histórico limitam a idade da conversa ou da última compra considerada.</p>
+        <p>Após um envio, o número só volta com um sinal novo e depois do intervalo configurado. Pedidos em andamento, pausas e pedidos para parar de receber mensagens impedem sugestões.</p>
         <p>O envio é individual pela UAZAPI. Em Últimos contatos, você pode conferir a última tentativa de cada número e abrir a conversa.</p>
       </div>
     </Modal>}

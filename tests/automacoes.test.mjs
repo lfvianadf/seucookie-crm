@@ -12,7 +12,8 @@ const alias = registerHooks({
   },
 });
 const { simularFluxo } = await import("../src/lib/automacoes.ts");
-const { enviarRemarketing } = await import("../src/lib/actions/remarketing.ts");
+const { modeloPadrao, mensagemRemarketing, validarCriterios } = await import("../src/lib/remarketing.ts");
+const { enviarRemarketing, salvarRegraRemarketing } = await import("../src/lib/actions/remarketing.ts");
 alias.deregister();
 
 const linha = { id:crypto.randomUUID(), estado:"conectado", telefone:"5584999123333" };
@@ -55,9 +56,9 @@ test("simulador aponta ações repetidas, colisão de telefones, linha ausente e
 });
 
 test("remarketing exige revisão, confere o destinatário e só envia uma vez com a reserva do servidor", async () => {
-  const alvo = {cliente_id:crypto.randomUUID(),telefone:"558499121111",faltam:1};
+  const alvo = {cliente_id:crypto.randomUUID(),telefone:"558499121111",faltam:4,revisao:crypto.randomUUID()};
   const envio = {chave:dados.telefone,referencia:crypto.randomUUID(),numeroId:linha.id,cliente:alvo.cliente_id,
-    confirmado:true, motivo:"fidelidade",faltam:1,texto:" Oi, Clara! "};
+    confirmado:true, motivo:"fidelidade",faltam:alvo.faltam,revisao:alvo.revisao,texto:" Oi, Clara! "};
   const id = crypto.randomUUID();
   const envios = [];
   let destino = equipe.telefone, reserva;
@@ -84,8 +85,63 @@ test("remarketing exige revisão, confere o destinatário e só envia uma vez co
       assert.ok((await enviarRemarketing({...envio,...alteracao})).erro);
     assert.equal(reserva,undefined);
     destino=alvo.telefone;
+    assert.match((await enviarRemarketing({...envio,revisao:crypto.randomUUID()})).erro,/mudou/);
+    assert.equal(reserva,undefined);
     assert.match((await enviarRemarketing(envio)).erro,/sem confirmação/);
     assert.ok((await enviarRemarketing(envio)).erro);
     assert.deepEqual(envios,[{acao:"enviar",numeroId:linha.id,conversaId:id,id:reserva,texto:"Oi, Clara!"}]);
+  });
+});
+
+
+const criterios = {
+  motivo:"interesse",ativa:true,horas_inativas:2,dias_historico:30,dias_recontato:7,
+  max_faltam:null,usar_cliente:true,usar_agente:true,termos:[],mensagem:modeloPadrao("interesse"),revisao:crypto.randomUUID(),
+};
+
+test("os modelos personalizam nome, link e saldo e aceitam apenas campos do tipo escolhido", () => {
+  for (const nome of [null,"Sem nome","5584999121111","{{cardapio}}"]) {
+    assert.equal(mensagemRemarketing("Oi, {{nome}}!",{nome,faltam:null}),"Oi!");
+  }
+  const modelo = "Oi, {{nome}}! {{progresso}}. {{carimbos}}/10. Faltam {{faltam}}. {{cardapio}}";
+  const texto = mensagemRemarketing(modelo,{nome:"Júlia Lima",faltam:3});
+  assert.equal(texto,"Oi, Júlia! Faltam só 3 cookies. 7/10. Faltam 3. https://www.sigaseucookie.com.br/#cardapio");
+  assert.match(mensagemRemarketing(modeloPadrao("fidelidade"),{nome:"João",faltam:1}),/Falta só 1 cookie para/);
+  assert.equal(validarCriterios({...criterios,motivo:"fidelidade",mensagem:modelo,max_faltam:3,dias_historico:null}),undefined);
+  for (const mensagem of [modelo,"{{nome}}","  ","Oi {{telefone}}","{{nome}","{{cardapio}}".repeat(25)]) {
+    assert.ok(validarCriterios({...criterios,mensagem}));
+  }
+});
+
+test("salvar altera só o tipo escolhido, detecta edições concorrentes e nunca chama o WhatsApp", async () => {
+  const gravacoes = [];
+  const db = {
+    from(tabela) {
+      assert.equal(tabela,"chat_remarketing_regras");
+      const filtros = {};
+      return {
+        update(valores){gravacoes.push({filtros,valores});return this;},
+        eq(k,v){filtros[k]=v;return this;},
+        select(coluna){assert.equal(coluna,"revisao");return this;},
+        maybeSingle(){return {data:gravacoes.length===1 ? {revisao:crypto.randomUUID()} : null};},
+      };
+    },
+  };
+  await supabaseContext.run(db,async()=>{
+    for (const alteracao of [{horas_inativas:24,dias_historico:1},{horas_inativas:0},{dias_recontato:0},
+      {usar_cliente:false,usar_agente:false},{termos:["a"]},{termos:Array(21).fill("Biscoito")},
+      {motivo:"fidelidade"},{max_faltam:3},{motivo:"outro"},{automatico:true},{mensagem:"{{faltam}}"}]) {
+      assert.ok((await salvarRegraRemarketing({...criterios,...alteracao})).erro);
+    }
+    assert.equal(gravacoes.length,0);
+    const r = {...criterios,ativa:false,usar_cliente:false,usar_agente:false,termos:[" pistache ","pistache"]};
+    assert.equal((await salvarRegraRemarketing(r)).erro,null);
+    const {filtros,valores} = gravacoes[0];
+    assert.deepEqual(filtros,{motivo:"interesse",revisao:r.revisao});
+    assert.notEqual(valores.revisao,r.revisao);
+    assert.equal(valores.ativa,false);
+    assert.deepEqual(valores.termos,["pistache"]);
+    assert.equal(valores.mensagem,null);
+    assert.match((await salvarRegraRemarketing(r)).erro,/mudaram/);
   });
 });

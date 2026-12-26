@@ -116,9 +116,21 @@ export type Oportunidade = Destinatario & {
   cliente_id: string | null;
   numero_id: string | null;
   motivo: "compra" | "interesse" | "fidelidade";
+  revisao: string;
   referencia: string;
   atividade: string;
   faltam: number | null;
+};
+export type RegraRemarketing = Pick<Oportunidade, "motivo" | "revisao"> & {
+  ativa: boolean;
+  horas_inativas: number;
+  dias_historico: number | null;
+  dias_recontato: number;
+  usar_cliente: boolean;
+  usar_agente: boolean;
+  termos: string[];
+  max_faltam: number | null;
+  mensagem: string | null;
 };
 export type Abordagem = Destinatario & {
   motivo: Oportunidade["motivo"] | null;
@@ -170,6 +182,7 @@ type Tabela<Linha, Atualizacao = never, Insercao = never> = {
 };
 
 export type ChatTabelas = {
+  chat_remarketing_regras: Tabela<RegraRemarketing, Omit<RegraRemarketing, "motivo">>;
   chat_remarketing: Tabela<{
     telefone: string; pausado: boolean; mensagem_id: string | null; referencia: string | null;
     conversa_id: string | null; motivo: Abordagem["motivo"]; abordado_em: string | null;

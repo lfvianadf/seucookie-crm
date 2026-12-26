@@ -65,6 +65,7 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
       "20261226164242_mensagens_e_perfis_whatsapp",
       "20261226194738_atendimento_pedidos_e_indicadores",
       "20261226200703_remarketing_manual",
+      "20261226203311_criterios_remarketing",
     ]) await migrar(nome);
     const membro = await scalar("select usuario_id from chat_equipe");
     await db.exec(`create or replace function auth.uid() returns uuid language sql as $uid$
@@ -317,6 +318,8 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
     await assert.rejects(reservar("5584985000100",cookie,conversa),/Acesso restrito/);
     await db.exec("set role anon");
     await assert.rejects(sugestoes(),/permission denied/);
+    const regras = () => scalar("select count(*)::int from chat_remarketing_regras");
+    await assert.rejects(regras(),/permission denied/);
     await assert.rejects(scalar("select count(*) from chat_remarketing_historico"),/permission denied/);
     await db.exec("set role service_role");
     const abrirChat = telefone => scalar("select chat_abrir($1,$2)",[conta,telefone]);
@@ -349,13 +352,58 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
     await db.query("insert into pedido_itens(pedido_id,produto_id,quantidade,preco_unitario) values($1,$2,9,10.9)",[compra,cookie]);
     await db.exec("set role authenticated");
     assert.equal(await sugestoes(),0);
+    assert.equal(await regras(),0);
+    assert.equal((await db.query("update chat_remarketing_regras set ativa=false returning motivo")).rows.length,0);
     await assert.rejects(db.query("insert into chat_remarketing(telefone,pausado) values($1,true)",[chave]),/row-level security/);
     await db.exec(`set teste.usuario='${membro}'`);
     const motivos = () => db.query("select motivo,faltam from chat_oportunidades where chave like '55849985001%' order by motivo");
     assert.deepEqual((await motivos()).rows,[
       {motivo:"compra",faltam:null},{motivo:"compra",faltam:null},{motivo:"fidelidade",faltam:1},{motivo:"interesse",faltam:null},
     ]);
-    await db.exec("set role service_role");
+    assert.equal(await regras(),3);
+    await assert.rejects(db.query("delete from chat_remarketing_regras"),/permission denied/);
+    await assert.rejects(db.query("insert into chat_remarketing_regras(motivo) values ('teste')"),/permission denied/);
+    await assert.rejects(db.query("update chat_remarketing_regras set motivo='outro'"),/permission denied/);
+    for (const dado of ["horas_inativas=0","dias_historico=1,horas_inativas=24","dias_recontato=0",
+      "usar_agente=false,usar_cliente=false","termos=array[null]::varchar[]","max_faltam=2","mensagem='Oi {{faltam}}'","mensagem='{{telefone}}'"]) {
+      await assert.rejects(db.query("update chat_remarketing_regras set "+dado+" where motivo='compra'"),/check constraint/);
+    }
+    // Varia cada tipo sem gravar envios e retorna às condições iniciais.
+    await db.exec("begin; set role service_role");
+    const especial = await abrirChat("5584998500109");
+    await sinal(especial,"Tem pistaCHE + 50%?",36);
+    const expresso = await abrirChat("5584998500110");
+    await sinal(expresso,"Vou querer 2 cookies");
+    await db.exec("set role authenticated");
+    const motivoDe = async id => (await db.query("select motivo from chat_oportunidades where conversa_id=$1",[id])).rows[0]?.motivo;
+    assert.equal(await motivoDe(expresso),"compra");
+    assert.equal(await motivoDe(especial),undefined);
+    await db.exec("update chat_remarketing_regras set ativa=false where motivo='compra'");
+    assert.equal(await motivoDe(intencao),undefined);
+    assert.equal(await motivoDe(expresso),undefined);
+    await db.exec("update chat_remarketing_regras set ativa=true,usar_cliente=false where motivo='compra'");
+    assert.equal(await motivoDe(intencao),undefined);
+    assert.equal(await motivoDe(abandonou),"compra");
+    await db.exec("update chat_remarketing_regras set usar_cliente=true,usar_agente=false where motivo='compra'");
+    assert.equal(await motivoDe(intencao),"compra");
+    assert.equal(await motivoDe(abandonou),"interesse");
+    await db.exec("update chat_remarketing_regras set usar_cliente=false,usar_agente=false,termos=array['pistache + 50%','parar'],revisao=gen_random_uuid(),mensagem='Oi, {{nome}}! {{cardapio}}' where motivo='interesse'");
+    assert.equal(await motivoDe(recusou),undefined);
+    assert.equal(await motivoDe(lead),undefined);
+    assert.equal(await motivoDe(especial),"interesse");
+    assert.equal(await scalar("select o.revisao=r.revisao from chat_oportunidades o join chat_remarketing_regras r using(motivo) where o.conversa_id=$1",[especial]),true);
+    await db.exec("update chat_remarketing_regras set horas_inativas=48 where motivo='interesse'");
+    assert.equal(await motivoDe(especial),undefined);
+    await db.exec("update chat_remarketing_regras set horas_inativas=2,dias_historico=1 where motivo='interesse'");
+    assert.equal(await motivoDe(especial),undefined);
+    await db.query("update pedido_itens set quantidade=7 where pedido_id=$1",[compra]);
+    const faltam = async () => (await db.query("select faltam from chat_oportunidades where cliente_id=$1",[fiel])).rows[0]?.faltam;
+    assert.equal(await faltam(),undefined);
+    await db.exec("update chat_remarketing_regras set max_faltam=3,mensagem='Oi, {{nome}}! {{progresso}}' where motivo='fidelidade'");
+    assert.equal(await faltam(),3);
+    await db.exec("update chat_remarketing_regras set dias_historico=1 where motivo='fidelidade'");
+    assert.equal(await faltam(),undefined);
+    await db.exec("rollback; set role service_role");
     await sinal(intencao,"Não quero receber mais mensagens",3);
     await db.exec("set role authenticated");
     await db.query("insert into chat_remarketing(telefone,pausado) values ($1,true)",[chave]);
@@ -392,6 +440,9 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
     await sinal(lead,"Me mostra o cardápio?",3);
     await db.exec("set role authenticated");
     assert.deepEqual((await motivos()).rows,[]);
+    await db.exec("update chat_remarketing_regras set dias_recontato=2 where motivo='interesse'");
+    assert.deepEqual((await motivos()).rows,[{motivo:"interesse",faltam:null}]);
+    await db.exec("update chat_remarketing_regras set dias_recontato=7 where motivo='interesse'");
     await db.query("update chat_remarketing set abordado_em=now()-interval '8 days' where telefone=$1",[chave]);
     assert.deepEqual((await motivos()).rows,[{motivo:"interesse",faltam:null}]);
     await db.exec("set teste.usuario=''");
