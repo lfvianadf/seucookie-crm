@@ -23,6 +23,7 @@ Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone 
 
 ## Atendimento e repasse
 
+- Se a tentativa falhar antes do envio, corrija a causa indicada e clique em **Responder com o agente** na conversa. A ação usa a última mensagem recebida e mantém o repasse para a equipe. A simples troca de chave nunca dispara respostas retroativas.
 - Em **Responder e repassar**, o agente agrupa as mensagens recebidas em sequência curta, envia uma única resposta com o aviso de repasse e deixa a conversa em **Aguardando equipe**. Para um pedido de atendimento humano ou anexo sem texto, envia apenas o aviso. Conversas importadas e disparos do Kanban não iniciam o agente.
 - Clique em **Assumir** para atender. Se a equipe assumir antes da reserva de envio, o agente interrompe a resposta. Uma resposta manual também assume o atendimento. Abrir e ler a conversa mantém a posição na fila. **Encerrar** arquiva a conversa e libera o agente para o próximo contato do cliente. Reabrir manualmente mantém o atendimento com a equipe.
 - Se a chave estiver ausente ou a geração falhar, a conversa permanece na fila. Confira o alerta e o histórico antes de responder. Em **Apenas sugerir respostas**, a equipe pode clicar em **Sugerir resposta** e revisar o texto antes de enviar. **Agente pausado** desativa os dois recursos nas conversas. O agente não registra pedidos nem altera saldos.

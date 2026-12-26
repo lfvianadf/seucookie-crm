@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
-import { diaChat, exibirTelefone, nomeConversa } from "@/lib/chat";
+import { chamarChat, diaChat, erroChat, exibirTelefone, nomeConversa } from "@/lib/chat";
 import type { Atalho, Configuracao, Conversa, Mensagem, Numero } from "@/lib/types/chat";
 import { Avatar, Perfil } from "./perfil";
 import { Bolha } from "./mensagens";
@@ -24,6 +24,7 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
   const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [alterando, setAlterando] = useState(false);
+  const [retomando, setRetomando] = useState(false);
   const [erro, setErro] = useState("");
   const [painel, setPainel] = useState(true);
   const [modal, setModal] = useState(false);
@@ -129,6 +130,20 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
     toast("A equipe assumiu o atendimento.");
   }
 
+  async function retomarAgente() {
+    if (!ultima || retomando || !confirm("Enviar uma resposta do agente pelo WhatsApp e repassar a conversa para a equipe?")) return;
+    setRetomando(true);
+    try {
+      await chamarChat({ acao: "retomarAgente", numeroId: conversa.numero_id, conversaId: id, mensagemId: ultima.id });
+      toast("Resposta do agente enviada. A conversa ficou na fila da equipe.");
+    } catch (e) {
+      toast(erroChat(e), "error");
+    } finally {
+      setRetomando(false);
+      atualizar();
+    }
+  }
+
   function mostrarFicha() {
     if (window.matchMedia("(min-width: 1280px)").matches) setPainel(!painel);
     else setModal(true);
@@ -161,6 +176,12 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
               {atendimento === "agente" ? "Agente preparando a resposta" : atendimento === "aguardando" ? "Aguardando equipe" : "Com a equipe"}
             </span>
             {conversa.aviso_repasse && <span className="mt-0.5 block">{conversa.aviso_repasse}</span>}
+            {conversa.aviso_repasse && atendimento === "aguardando" && ultima && !ultima.saida &&
+              numero?.estado === "conectado" && config.ativo && config.automatico &&
+              <button type="button" disabled={retomando || alterando} onClick={retomarAgente}
+                className="flex min-h-10 cursor-pointer items-center gap-1.5 font-semibold underline underline-offset-2 disabled:opacity-60">
+                <Bot className="size-4 shrink-0" />{retomando ? "Preparando resposta…" : "Responder com o agente"}
+              </button>}
           </div>
           {atendimento === "equipe" ?
             <Button variant="ghost" size="sm" loading={alterando} title="Encerrar e arquivar a conversa" onClick={arquivar}><Archive className="size-4" /> Encerrar</Button> :

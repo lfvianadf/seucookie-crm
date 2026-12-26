@@ -213,21 +213,20 @@ async function receber(db: SupabaseClient, n: Numero, eventos: Dados[], historic
   return data as Recebida[];
 }
 
-async function responderERepassar(db: SupabaseClient, n: Numero, m: Recebida, chaveAmbiente: string) {
+async function responderERepassar(db: SupabaseClient, n: Numero, m: Pick<Recebida, "conversa_id" | "id">, chaveAmbiente: string, retomarDe?: string) {
   let aviso = "O agente não conseguiu responder. Confira a conversa antes de enviar.";
   try {
     // A última mensagem de uma sequência curta inclui as anteriores na mesma resposta.
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    if (!retomarDe) await new Promise(resolve => setTimeout(resolve, 2000));
     const { data: pendente } = await db.from("chat_conversas").select("agente_inicio")
       .eq("id", m.conversa_id).eq("agente_entrada", m.id).eq("numero_id", n.id)
       .eq("atendimento", "aguardando").eq("arquivada", false).maybeSingle().throwOnError();
-    if (!pendente?.agente_inicio) return;
+    if (!pendente?.agente_inicio) return { erro: "A conversa mudou. Confira a última mensagem." };
     const chave = chaveAmbiente || await segredo(db, "openai");
     if (!chave) throw new Falha("O agente está sem a chave da OpenAI.");
-    const r = await sugerir(db, chave, m.conversa_id, "", pendente.agente_inicio);
+    const r = await sugerir(db, chave, m.conversa_id, "", retomarDe ?? pendente.agente_inicio);
     if (r.erro) throw new Falha(r.erro);
-    await enviar(db, n, m.conversa_id, crypto.randomUUID(), r.sugestao, undefined, { resposta_agente_a: m.id });
-    return;
+    return await enviar(db, n, m.conversa_id, crypto.randomUUID(), r.sugestao, undefined, { resposta_agente_a: m.id });
   } catch (e) {
     if (e instanceof Falha) aviso = e.message;
   }
@@ -236,6 +235,26 @@ async function responderERepassar(db: SupabaseClient, n: Numero, m: Recebida, ch
     agente_entrada: null, agente_inicio: null, aviso_repasse: aviso,
   }).eq("id", m.conversa_id).eq("agente_entrada", m.id);
   if (error) console.error("Falha ao registrar o repasse do agente.");
+  return { erro: aviso };
+}
+
+async function retomarAgente(db: SupabaseClient, n: Numero, entrada: Dados, chaveAmbiente: string) {
+  const conversa = validarId(entrada.conversaId);
+  const { data: ultima } = await db.from("chat_mensagens").select("id,conversa_id,criada_em,saida,importada")
+    .eq("numero_id", n.id).eq("conversa_id", conversa)
+    .order("criada_em", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle().throwOnError();
+  if (!ultima || ultima.saida || ultima.importada || ultima.id !== validarId(entrada.mensagemId))
+    throw new Falha("Confira a última mensagem antes de tentar novamente.");
+  // Uma nova tentativa exige falha anterior à reserva de envio e a mesma entrada ainda sem resposta.
+  const { data } = await db.from("chat_conversas").update({
+    agente_entrada: ultima.id, agente_inicio: new Date().toISOString(), aviso_repasse: null,
+  }).eq("id", conversa).eq("numero_id", n.id).eq("ultima_em", ultima.criada_em)
+    .eq("atendimento", "aguardando").eq("arquivada", false).is("agente_entrada", null)
+    .not("aviso_repasse", "is", null).select("id").maybeSingle().throwOnError();
+  if (!data) throw new Falha("A conversa já está em atendimento ou mudou. Confira a fila.");
+  const r = await responderERepassar(db, n, ultima, chaveAmbiente, ultima.criada_em);
+  if (r.erro) throw new Falha(r.erro);
+  return { ok: true };
 }
 
 async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: (tarefa: Promise<unknown>) => void, chaveAmbiente: string) {
@@ -466,6 +485,7 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
   }
   const n = await numero(db, entrada.numeroId);
   switch (acao) {
+    case "retomarAgente": return retomarAgente(db, n, entrada, config.openai);
     case "status": return status(db, n);
     case "conectar": return conectar(db, n, config.url);
     case "removerAcesso": {

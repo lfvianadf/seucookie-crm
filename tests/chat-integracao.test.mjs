@@ -57,6 +57,7 @@ function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
         return Response.json(novas);
       }
       let rows = dados[tabela]?.filter((row) => Array.from(u.searchParams).every(([k, v]) =>
+        v === "is.null" ? row[k] == null : v === "not.is.null" ? row[k] != null :
         !v.startsWith("eq.") || String(row[k]) === v.slice(3))) ?? [];
       if (req.method === "POST" && tabela === "chat_mensagens") {
         if (rows.some(m => m.id === body.id)) return Response.json({ code:"23505" }, {status:409});
@@ -472,6 +473,33 @@ test("falha da OpenAI e tomada humana durante a geração não disparam WhatsApp
   await entrada();
   assert.equal(fila.atendimento,"equipe");
   assert.equal(chamadas.filter(r=>r.path.startsWith("/send")).length,0);
+});
+
+test("após configurar a chave, a equipe pode retomar apenas a entrada pendente e sem duplicar o envio", async t => {
+  const ultima = {id:id(),conversa_id:conversa.id,numero_id:linha.id,estado:"recebida",texto:"Estão abertos?",
+    criada_em:"2026-12-22T20:00:00Z",saida:false,importada:false,tipo:"texto"};
+  const fila = {id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"aguardando",ultima_em:ultima.criada_em,
+    agente_entrada:null,aviso_repasse:"Sem chave."};
+  const {enviar,credenciais,chamadas,registros} = ambiente(t,{
+    chat_agente:[{...agente,automatico:true,repasse:"A equipe vai atender."}],
+    chat_conversas:[fila],chat_mensagens:[ultima],
+  },path=>path==="/v1/responses"?{status:"completed",output:[{content:[{type:"output_text",text:"Vou conferir!"}]}]}:
+    {messageid:"WA-REPOSTA",status:"Sent"});
+  const acao = {acao:"retomarAgente",numeroId:linha.id,conversaId:conversa.id,mensagemId:ultima.id};
+  assert.equal((await enviar(acao,"",false)).status,401);
+  assert.ok((await enviar({...acao,mensagemId:id()})).erro);
+  fila.atendimento="equipe";
+  assert.ok((await enviar(acao)).erro);
+  fila.atendimento="aguardando";
+  assert.match((await enviar(acao)).erro,/chave/);
+  credenciais.set("openai","credencial-teste");
+  assert.equal((await enviar(acao)).ok,true);
+  assert.ok((await enviar(acao)).erro);
+  assert.equal(fila.aviso_repasse,null);
+  assert.equal(chamadas.filter(r=>r.path==="/send/text").length,1);
+  assert.equal(chamadas.at(-1).body.text,"Vou conferir!\n\nA equipe vai atender.");
+  assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.params.get("criada_em")==="gte."+ultima.criada_em));
+  assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.body?.resposta_agente_a===ultima.id));
 });
 
 test("o cadastro público só valida convites individuais e o agente não recebe o link privado", async t => {
