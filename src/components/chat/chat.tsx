@@ -93,10 +93,11 @@ function CaixaVazia({ conectado }: { conectado: boolean }) {
   );
 }
 
-export function Chat({ config, atalhos, numeros: iniciais, conversaInicial, clienteInicial }: {
+export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conversaInicial, clienteInicial }: {
   config: Configuracao; atalhos: Atalho[]; numeros: Numero[]; conversaInicial?: string; clienteInicial?: string;
 }) {
   const [numeros, setNumeros] = useState(iniciais);
+  const [atalhos, setAtalhos] = useState(atalhosIniciais);
   const [verClientes, setVerClientes] = useState(!conversaInicial && (!!clienteInicial || !iniciais.length));
   const [selecao, setSelecao] = useState(conversaInicial ?? clienteInicial ?? "");
   const [detalhe, setDetalhe] = useState<Pessoa | null>(null);
@@ -127,6 +128,10 @@ export function Chat({ config, atalhos, numeros: iniciais, conversaInicial, clie
       const { data } = await db.from("chat_numeros").select("id,nome,estado,telefone").order("nome");
       if (data) setNumeros(data);
     }
+    async function recarregarAtalhos() {
+      const { data } = await db.from("chat_atalhos").select("*").order("codigo");
+      if (data) setAtalhos(data);
+    }
     const canal = db.channel("caixa-seucookie");
     for (const tabela of ["chat_conversas", "chat_contatos", "chat_mensagens"]) {
       canal.on("postgres_changes", { event: "*", schema: "public", table: tabela }, recarregar);
@@ -138,7 +143,7 @@ export function Chat({ config, atalhos, numeros: iniciais, conversaInicial, clie
     canal.on("postgres_changes", { event: "*", schema: "public", table: "chat_numeros" }, recarregarNumeros)
       .subscribe((estado) => { if (estado === "SUBSCRIBED") recarregar(); });
     const voltar = () => {
-      if (!document.hidden) { recarregar(); void recarregarNumeros(); setRevisaoPedidos((n) => n + 1); }
+      if (!document.hidden) { recarregar(); void recarregarNumeros(); void recarregarAtalhos(); setRevisaoPedidos((n) => n + 1); }
     };
     document.addEventListener("visibilitychange", voltar);
     const intervalo = setInterval(voltar, 30000);
@@ -337,7 +342,7 @@ export function Chat({ config, atalhos, numeros: iniciais, conversaInicial, clie
             <Button>Aplicar filtros</Button>
           </div>
         </form>}
-        {opcoes === "Atalhos" && <GerenciarAtalhos atalhos={atalhos} />}
+        {opcoes === "Atalhos" && <GerenciarAtalhos atalhos={atalhos} aoMudar={setAtalhos} />}
         {opcoes === "Preferências" && <>
           <PreferenciasChat config={config} compacto />
           <div className="mt-5 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-3">

@@ -11,9 +11,14 @@ import { useSalvar } from "./configuracao";
 
 const vazio: Atalho = { id: "", codigo: "", titulo: "", mensagem: "", agente: false };
 
-export function GerenciarAtalhos({ atalhos }: { atalhos: Atalho[] }) {
+export function GerenciarAtalhos({ atalhos: iniciais, aoMudar }: { atalhos: Atalho[]; aoMudar?: (lista: Atalho[]) => void }) {
+  const [atalhos, setAtalhos] = useState(iniciais);
   const [edicao, setEdicao] = useState<Atalho | null>(null);
   const { salvar, salvando, erro, setErro } = useSalvar();
+  function atualizar(lista: Atalho[]) {
+    setAtalhos(lista);
+    aoMudar?.(lista);
+  }
   function editar(valor: Atalho | null) {
     setErro("");
     setEdicao(valor);
@@ -31,7 +36,8 @@ export function GerenciarAtalhos({ atalhos }: { atalhos: Atalho[] }) {
         const tabela = createClient().from("chat_atalhos");
         const valores = { codigo, mensagem: mensagem.trim(), titulo: titulo.trim(), agente };
         const consulta = id ? tabela.update(valores).eq("id", id) : tabela.insert(valores);
-        await consulta.select("id").single().throwOnError();
+        const { data } = await consulta.select("*").single().throwOnError();
+        atualizar([...atalhos.filter(a => a.id !== data.id), data].sort((a,b) => a.codigo.localeCompare(b.codigo)));
         editar(null);
       }, "Resposta salva.");
     }}>
@@ -90,6 +96,7 @@ export function GerenciarAtalhos({ atalhos }: { atalhos: Atalho[] }) {
         <IconButton aria-label={`Excluir /${a.codigo}`} tone="destructive" disabled={salvando} onClick={() => {
           if (confirm(`Excluir a resposta /${a.codigo} da equipe?`)) void salvar(async () => {
             await createClient().from("chat_atalhos").delete().eq("id", a.id).select("id").single().throwOnError();
+            atualizar(atalhos.filter(item => item.id !== a.id));
           }, "Resposta excluída.");
         }}><Trash2 className="size-4" /></IconButton>
       </div>)}
