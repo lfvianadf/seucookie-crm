@@ -79,6 +79,7 @@ export async function registrarEntradaInsumo(params: {
   if (error) throw error;
 
   revalidatePath("/insumos", "layout");
+  revalidatePath("/financeiro");
   return { id: loteId };
 }
 
@@ -108,6 +109,7 @@ export async function editarLoteInsumo(params: {
   if (error) throw new Error(error.message);
 
   revalidatePath("/insumos", "layout");
+  revalidatePath("/financeiro");
 }
 
 export async function excluirLoteInsumo(loteId: string) {
@@ -119,6 +121,7 @@ export async function excluirLoteInsumo(loteId: string) {
   if (error) throw new Error(error.message);
 
   revalidatePath("/insumos", "layout");
+  revalidatePath("/financeiro");
 }
 
 export async function excluirInsumo(id: string) {

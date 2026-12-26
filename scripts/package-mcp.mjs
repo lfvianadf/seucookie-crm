@@ -45,6 +45,8 @@ Depois de registrar, informe o identificador e consulte o registro para confirma
 
 Consulte consultar_automacoes antes de criar ou alterar regras do Kanban. salvar_automacao grava a configuração completa e pausada. Só use ativar_automacao com ativa=true quando houver autorização explícita para envios reais. A etapa final é entregue. Uma mudança de etapa ou um pedido novo pode disparar regras ativas de WhatsApp.
 
+Use consultar_financeiro para ver caixa.saldo e caixa.revisao. Só ajuste o total atual com ajustar_saldo_caixa quando o usuário informar o saldo e pedir a conferência. Só confirme recebimentos e pagamentos efetivos. Um pedido entra ao estar entregue e pago. Acertos e compras de insumos já movimentam o caixa. Não lance a mesma compra como custo.
+
 Use consultar_financeiro, consultar_okrs, consultar_dashboard e consultar_custo_receita para os mesmos cálculos das telas. Fotos aceitam imagens em base64 puro até 2 MB. Valide os itens lidos da nota para lançar as compras, sem duplicar entradas avulsas. Exclusões e estornos exigem pedido explícito do usuário; consulte os vínculos e efeitos no estoque antes. Não paralelize gravações no mesmo registro. preparar_fidelidade prepara texto/link e gerar_cartao_fidelidade gera PNG, sem enviar mensagens. Entregas ainda não possui ações na interface.\n`);
   const archive = join(directory, 'seucookie-crm.zip');
   execFileSync('zip', ['-qr', archive, 'seucookie-crm'], { cwd: directory });

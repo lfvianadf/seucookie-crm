@@ -6,7 +6,7 @@ O MCP chama as mesmas actions do CRM, com um cliente Supabase isolado por requis
 
 ## Ferramentas disponíveis
 
-O servidor oferece 54 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
+O servidor oferece 57 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
 
 | Área | Operações |
 | --- | --- |
@@ -24,6 +24,12 @@ O servidor oferece 54 ferramentas e reutiliza as ações e os cálculos das tela
 | Notas fiscais | Enviar foto para leitura, consultar/reprocessar, validar itens como compras, excluir itens pendentes e acessar foto por link privado de 5 minutos |
 
 `consultar` lista registros e detalhes de 20 entidades, com UUID, busca, datas, vínculos, tipo de venda, status e paginação. Os resumos `consultar_financeiro`, `consultar_okrs`, `consultar_dashboard` e `consultar_custo_receita` preservam os cálculos atuais do sistema. Não implementam uma nova regra de precificação ou de custo histórico.
+
+O campo `caixa.saldo` de `consultar_financeiro` mostra o saldo atual da loja. Entradas, saídas, ajustes e movimentos seguem a data de lançamento no período consultado. Para ver mais de 30 movimentos, passe o último ID em `antesDoMovimento`. O resultado por competência continua separado.
+
+Use `definir_recebimento_pedido` para confirmar o pagamento integral de um pedido de varejo. O crédito exige entrega e recebimento. No iFood, use o líquido informado. A encomenda entra pelo valor do acerto. Compras manuais e itens validados da nota saem uma vez, pelo lote. `definir_pagamento_custo` registra ou desfaz o pagamento de uma competência inteira. Não repita insumos como custos.
+
+`ajustar_saldo_caixa` recebe o total disponível informado pela loja, o motivo e `caixa.revisao` da consulta. Uma nova movimentação invalida a conferência anterior. Não repita o ajuste sem conferir. A abertura é de R$ 0,00 e os registros antigos não geram lançamentos automáticos.
 
 Em `consultar_financeiro`, `itensVarejo` detalha as quantidades e os valores brutos dos itens vendidos. As vendas já incluem esses pedidos pelo valor líquido quando informado. Se houver `unidadesSemCusto`, o custo de receita dessas unidades estava zerado ou ausente no pedido e o lucro pode estar superestimado.
 
@@ -43,7 +49,7 @@ Use `ativar_automacao` com o ID e `ativa: true` apenas com autorização express
 
 ## Ativação em produção
 
-1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121184233_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita.
+1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121184233_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita. Aplique `20261226044639_caixa_atual.sql` após inventário, equipe e encomendas e antes da versão com caixa.
 2. Em **Authentication → OAuth Server**, habilite OAuth. Configure a Site URL como `https://admin.sigaseucookie.com.br` e o Authorization Path como `/oauth/consent`. A tela de consentimento está incluída no código.
 3. Cadastre um cliente OAuth **público**, com PKCE e método de autenticação do token `none`, dedicado ao plugin Seu Cookie. Não reutilize esse cliente para outros aplicativos. Registre exatamente o callback informado pela tela de configuração MCP do ChatGPT/Dot; não use um callback presumido ou curingas. Não é necessário habilitar registro dinâmico de clientes.
 4. Na Vercel, configure as variáveis de servidor:

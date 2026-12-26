@@ -41,6 +41,31 @@ export type TipoCusto = "unica" | "recorrente" | "parcelado";
 
 export type EncomendaDestinoSobra = "estoque" | "perda";
 
+export type MovimentoCaixa = {
+  id: number;
+  criado_em: string;
+  origem: "inicio" | "pedido" | "acerto" | "compra" | "custo" | "ajuste";
+  referencia: string | null;
+  descricao: string;
+  valor: number;
+  saldo: number;
+};
+
+export type CustoPago = { id: string; custo_id: string; competencia: string; valor: number };
+
+export type ResumoCaixa = {
+  saldo: number;
+  revisao: number;
+  abertoEm: string;
+  aReceber: { pedidos: number; valor: number };
+  entradas: number;
+  saidas: number;
+  ajustes: number;
+  quantidade: number;
+  movimentos: MovimentoCaixa[];
+  pagamentos: CustoPago[];
+};
+
 export interface Database {
   public: {
     Tables: ChatTabelas & {
@@ -122,6 +147,7 @@ export interface Database {
           valor_total: number;
           /** o que sobra depois da taxa/comissão — só preenchido pra origem 'ifood' */
           valor_liquido_recebido: number | null;
+          pagamento_recebido: boolean | null;
           observacoes: string | null;
           data_pedido: string;
           data_entrega_prevista: string | null;
@@ -136,6 +162,7 @@ export interface Database {
           tipo_venda?: PedidoTipoVenda;
           valor_total: number;
           valor_liquido_recebido?: number | null;
+          pagamento_recebido?: boolean | null;
           observacoes?: string | null;
           data_pedido?: string;
           data_entrega_prevista?: string | null;
@@ -439,6 +466,18 @@ export interface Database {
             referencedColumns: ["id"];
           },
         ];
+      };
+      caixa_movimentos: {
+        Row: MovimentoCaixa & { usuario_id: string | null };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      caixa_custos_pagos: {
+        Row: CustoPago;
+        Insert: Omit<CustoPago, "id">;
+        Update: never;
+        Relationships: [];
       };
       custos_mensais: {
         Row: {
@@ -815,6 +854,29 @@ export interface Database {
       };
     };
     Functions: {
+      resumo_caixa: {
+        Args: { p_inicio: string; p_fim: string; p_antes?: number };
+        Returns: ResumoCaixa;
+      };
+      ajustar_saldo_caixa: {
+        Args: { p_saldo: number; p_motivo: string; p_revisao: number };
+        Returns: number;
+      };
+      validar_item_nota_crm: {
+        Args: { p_nota_id: string; p_item_id: string; p_insumo_id: string; p_quantidade: number; p_valor: number };
+        Returns: string;
+      };
+      registrar_acerto_crm: {
+        Args: {
+          p_pedido: string; p_valor: number; p_data: string | null; p_obs: string | null;
+          p_itens: { produtoId: string; qtdEntregue: number; qtdSobra: number; destino: EncomendaDestinoSobra; precoUnitario: number }[];
+        };
+        Returns: string;
+      };
+      desfazer_acerto_crm: {
+        Args: { p_acerto: string };
+        Returns: undefined;
+      };
       salvar_meta_crm: {
         Args: {
           p_id: string | null;

@@ -53,6 +53,8 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     const url = new URL(req.url, 'http://localhost');
     const table = url.pathname.split('/').pop();
     if (failTable === table) { res.statusCode = 400; res.end(JSON.stringify({ message: 'Operação recusada pelo banco', code: '23503' })); return; }
+    if (table === 'resumo_caixa') { res.end(JSON.stringify({ saldo: 48.55, revisao: 7, entradas: 78.55, saidas: 30, movimentos: [], pagamentos: [] })); return; }
+    if (table === 'ajustar_saldo_caixa') { res.end(JSON.stringify(bodyJson.p_saldo)); return; }
     if (url.pathname.includes('/rpc/')) { res.end(JSON.stringify(randomUUID())); return; }
     const fixtures = {
       chat_equipe: [{ usuario_id: claims.sub }],
@@ -98,7 +100,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     }
     if (url.searchParams.get('tipo_venda') === 'eq.encomenda') rows = [];
     if (url.searchParams.get('validado') === 'eq.true') rows = rows.filter((r) => r.validado);
-    if (url.searchParams.has('telefone') || url.searchParams.has('or')) rows = [];
+    if (url.searchParams.has('telefone') || (url.searchParams.has('or') && req.method !== 'PATCH')) rows = [];
     if (req.method === 'POST') rows = [{ id: randomUUID(), ...bodyJson }];
     if (req.method === 'PATCH') rows = rows.map((r) => ({ ...r, ...bodyJson }));
     if (req.method === 'DELETE' || (req.method === 'PATCH' && !url.searchParams.has('select'))) { res.statusCode = 204; res.end(); return; }
@@ -159,7 +161,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       clients.push(client); return client;
     };
     const a = await connect(token()), b = await connect(token({ sub: userB }));
-    const { tools } = await a.listTools(); assert.equal(tools.length,54);
+    const { tools } = await a.listTools(); assert.equal(tools.length,57);
     for (const t of tools) assert.equal(t.annotations.destructiveHint, !t.annotations.readOnlyHint, t.name);
     assert.ok(tools.find((t) => t.name === 'consultar').annotations.readOnlyHint);
     const [ra, rb] = await Promise.all([a.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } }), b.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } })]);
@@ -218,6 +220,21 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     await reject('atualizar_progresso_okr', { resultadoId, progresso: 4 });
     await reject('atualizar_okr', { id: okrId, objetivo: 'Teste', resultados: [{ id: randomUUID(), descricao: 'Inválido', metrica: 'manual', alvo: 10 }] });
     const financeiro = await call('consultar_financeiro', { mes: '2026-11' });
+    assert.equal(financeiro.caixa.saldo, 48.55);
+    const conferir = { saldo: 65.31, motivo: 'Conferência da loja', revisao: financeiro.caixa.revisao };
+    assert.equal((await call('ajustar_saldo_caixa', conferir)).saldo, 65.31);
+    assert.deepEqual(requests.at(-1).body, { p_saldo: 65.31, p_motivo: conferir.motivo, p_revisao: 7 });
+    await reject('ajustar_saldo_caixa', { ...conferir, saldo: -100 });
+    await reject('ajustar_saldo_caixa', { ...conferir, saldo: 10.911 });
+    await reject('ajustar_saldo_caixa', { ...conferir, revisao: 0 });
+    await call('definir_recebimento_pedido', { id: pedidoId, recebido: true, valor: 10.9 });
+    assert.deepEqual(requests.at(-1).body, { pagamento_recebido: true });
+    assert.match(requests.at(-1).url, /valor_liquido_recebido.eq.10.9/);
+    const pagar = { custoId: randomUUID(), mes: '2026-11', valor: 80, pago: true };
+    await call('definir_pagamento_custo', pagar);
+    assert.deepEqual(requests.at(-1).body, { custo_id: pagar.custoId, competencia: '2026-11-01', valor: 80 });
+    await reject('definir_pagamento_custo', { ...pagar, pago: false });
+    await reject('definir_pagamento_custo', { ...pagar, pagamentoId: randomUUID() });
     assert.equal(financeiro.vendas, 10.9); assert.equal(financeiro.custoDosVendidos, 4.5); assert.equal(financeiro.custosFixos, 80);
     assert.ok(Math.abs(financeiro.lucro - (10.9 - 4.5 - 80)) < 0.000001);
     assert.equal(financeiro.itensVarejo[0].unidadesSemCusto, 0);
@@ -268,13 +285,13 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     await call('cadastrar_nota_fiscal', { foto: { nome: 'nota.png', tipo: 'image/png', base64: png }, data_compra: '2026-10-10' });
     assert.ok(requests.some((r) => r.url.startsWith('/functions/v1/parse-nota-fiscal')));
     await call('validar_item_nota', { itemId: notaItemId, insumoId, quantidade: 1000, valor: 40 });
-    const entrada = requests.find((r) => r.url.includes('/rpc/registrar_entrada_insumo'));
-    assert.equal(entrada.body.p_quantidade, 1); assert.equal(entrada.body.p_data, '2026-10-10T12:00:00-03:00');
+    const entrada = requests.find((r) => r.url.includes('/rpc/validar_item_nota_crm'));
+    assert.deepEqual(entrada.body, { p_nota_id: notaId, p_item_id: notaItemId, p_insumo_id: insumoId, p_quantidade: 1000, p_valor: 40 });
     itemValidado = true;
-    const entradasAntes = requests.filter((r) => r.url.includes('/rpc/registrar_entrada_insumo')).length;
+    const entradasAntes = requests.filter((r) => r.url.includes('/rpc/validar_item_nota_crm')).length;
     await reject('validar_item_nota', { itemId: notaItemId, insumoId, quantidade: 1000, valor: 40 });
     await reject('reprocessar_nota_fiscal', { notaId }); await reject('excluir_item_nota', { itemId: notaItemId });
-    assert.equal(requests.filter((r) => r.url.includes('/rpc/registrar_entrada_insumo')).length, entradasAntes);
+    assert.equal(requests.filter((r) => r.url.includes('/rpc/validar_item_nota_crm')).length, entradasAntes);
     failTable = 'produtos'; await reject('excluir_produto', { id: produtoId }); failTable = '';
     pedidoAcertado = true; await reject('excluir_pedido', { id: pedidoId });
     assert.ok(!requests.some((r) => r.method === 'DELETE' && r.url.startsWith('/rest/v1/pedidos')));

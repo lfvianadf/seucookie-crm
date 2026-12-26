@@ -418,7 +418,7 @@ export function NovoPedidoForm({
               {origem === "ifood" && (
                 <div className="mt-3 rounded-lg border border-erro/30 bg-erro-bg p-3">
                   <Label htmlFor="pedido-valor-liquido">
-                    Valor líquido recebido
+                    Valor líquido do iFood
                   </Label>
                   <Input
                     id="pedido-valor-liquido"
@@ -431,8 +431,7 @@ export function NovoPedidoForm({
                     placeholder="0,00"
                   />
                   <p className="mt-1.5 text-xs text-erro-text">
-                    O que sobra depois da taxa do iFood — é isso que entra no
-                    Financeiro, não o valor do pedido.
+                    Desconte a taxa do iFood. Quando o repasse chegar, confirme o recebimento na ficha do pedido.
                   </p>
                 </div>
               )}

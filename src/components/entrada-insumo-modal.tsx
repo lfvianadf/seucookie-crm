@@ -59,7 +59,7 @@ export function EntradaInsumoModal({
         setOpen(false);
         setQuantidade("");
         setValorPago("");
-        toast("Entrada registrada, custo médio atualizado");
+        toast("Compra registrada e estoque atualizado");
       } catch {
         setErro("Não foi possível registrar. Tente de novo.");
       }
@@ -107,7 +107,7 @@ export function EntradaInsumoModal({
 
           {precoUnitario && (
             <p className="rounded-xl bg-berinjela-50 p-3 text-sm font-medium">
-              {precoUnitario} por {unidade} nesta compra.
+              {precoUnitario} por {unidade}. Saída de {formatarMoeda(valor)} no caixa.
             </p>
           )}
         </FieldGroup>

@@ -5,6 +5,8 @@ import { datasDoPeriodo, mesAtual, periodoDasDatas, periodoDoMes, rotuloMes } fr
 import { excluirPerda } from "@/lib/actions/perdas";
 import { PerdaModal } from "@/components/perda-modal";
 import { excluirCustoMensal } from "@/lib/actions/financeiro";
+import { CaixaAtual, PagamentoCusto } from "@/components/caixa-atual";
+import { consultarCaixa } from "@/lib/actions/caixa";
 import { SeletorPeriodo } from "@/components/seletor-periodo";
 import { CustoMensalModal, EncerrarCusto } from "@/components/custo-mensal-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
@@ -30,7 +32,13 @@ export default async function FinanceiroPage({ searchParams }: {
   const periodo = selecionado ?? periodoDoMes(mesAtual());
   const datas = datasDoPeriodo(periodo);
   const mes = datas.inicio.slice(0, 7);
-  const { resumo: f, perdas, produtos } = await carregarFinanceiro(periodo);
+  const [{ resumo: f, perdas, produtos }, caixa] = await Promise.all([
+    carregarFinanceiro(periodo), consultarCaixa(periodo).catch(() => null),
+  ]);
+  const pagos = new Map(caixa?.pagamentos.map(p => [p.custo_id + p.competencia.slice(0, 7), p]));
+  function pagamento(c: ResumoFinanceiro["custos"][number]) {
+    return caixa && <PagamentoCusto id={c.id} descricao={c.descricao} valorIntegral={c.valorIntegral} mes={c.mes} pago={pagos.get(c.id + c.mes)} />;
+  }
   const custoZerado = f.itensVarejo.some(item => item.unidadesSemCusto > 0);
   const custos = new Map<string, typeof f.custos>();
   for (const c of f.custos) {
@@ -62,6 +70,9 @@ export default async function FinanceiroPage({ searchParams }: {
       />
       {(inicio || fim) && !selecionado && <p role="alert" className="mb-3 text-sm text-erro-text">Intervalo inválido. Exibindo o mês atual.</p>}
       <SeletorPeriodo key={datas.inicio + datas.fim} periodo={periodo} />
+
+      {caixa ? <CaixaAtual key={"caixa-" + datas.inicio + datas.fim} caixa={caixa} periodo={periodo} />
+        : <p role="alert" className="mb-5 rounded-xl bg-atencao-bg p-4 text-sm text-atencao-text">Caixa indisponível. Atualize a página para consultar o saldo.</p>}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.12fr]">
         <section className={painel + " flex flex-col overflow-hidden"}>
@@ -160,7 +171,7 @@ export default async function FinanceiroPage({ searchParams }: {
           <h2 className={titulo}>Custos lançados</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-neutro-500">
             As compras de <Link href="/maquinario" className="font-semibold text-rosa hover:underline">Maquinário</Link> já entram aqui.
-            {" "}Os valores são proporcionais aos dias selecionados.
+            {" "}O resultado considera os dias selecionados. Só o pagamento confirmado desconta a parcela inteira do caixa.
           </p>
         </div>
         {custos.size ? (
@@ -185,12 +196,18 @@ export default async function FinanceiroPage({ searchParams }: {
                     {grupo.length > 1 && (
                       <details className="text-xs text-neutro-500">
                         <summary className="cursor-pointer py-2 font-medium text-rosa">{grupo.length} meses no período</summary>
-                        {grupo.map(c => <p key={c.mes} className="py-1">{parcela(c)} · {reais(c.valor)}</p>)}
+                        {grupo.map(c => (
+                          <div key={c.mes} className="flex flex-wrap items-center justify-between gap-x-2 border-t border-border py-1">
+                            <span>{parcela(c)} · {reais(c.valor)}</span>
+                            {pagamento(c)}
+                          </div>
+                        ))}
                       </details>
                     )}
                   </div>
                   <span className="text-[15px] font-bold tracking-tight">{reais(grupo.reduce((s, c) => s + c.valor, 0))}</span>
                   <div className="ml-auto flex items-center gap-1">
+                    {grupo.length === 1 && pagamento(custo)}
                     <CustoMensalModal mes={custo.mes} maquinario={!!custo.unidades_maquinario} custoExistente={{ ...custo, valor: custo.valorIntegral, parcelas: custo.parcela?.total ?? null }}
                       trigger={<IconButton aria-label={"Editar " + custo.descricao} title="Editar lançamento"><Pencil className="size-4" /></IconButton>} />
                     {custo.tipo === "recorrente" ? (
@@ -236,7 +253,7 @@ export default async function FinanceiroPage({ searchParams }: {
         <section className={painel + " p-5"}>
           <h2 className={titulo + " flex items-center gap-2"}><ShoppingCart className="size-4" />Compras de insumos</h2>
           <p className="mt-3 text-xl font-semibold">{reais(f.comprasDeInsumo)}</p>
-          <p className="mt-2 text-sm text-neutro-500">Saída de caixa do período. O lucro já considera os insumos dos produtos vendidos.</p>
+          <p className="mt-2 text-sm text-neutro-500">Total pela data da compra. O lucro considera apenas o custo dos insumos usados nas vendas.</p>
         </section>
         <section className={painel + " p-5"}>
           <h2 className={titulo + " flex items-center gap-2"}><Boxes className="size-4" />Estoque de hoje</h2>

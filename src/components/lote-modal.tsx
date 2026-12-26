@@ -155,7 +155,7 @@ export function LoteModal({
 
           {precoUnitario && (
             <p className="text-xs text-neutro-500">
-              {precoUnitario} por {unidade} nesta compra.
+              {precoUnitario} por {unidade}. Se a compra já entrou no caixa, a diferença ficará no extrato.
             </p>
           )}
 

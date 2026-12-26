@@ -14,7 +14,7 @@ export default async function PedidosPage({
   searchParams: Promise<{ mes?: string; novo?: string; etapa?: string }>;
 }) {
   const { mes: mesParam, novo, etapa } = await searchParams;
-  const fila = z.enum(["novo", "em_producao", "pronto", "saiu_entrega"]).safeParse(etapa).data;
+  const fila = z.enum(["novo", "em_producao", "pronto", "saiu_entrega", "pagamento"]).safeParse(etapa).data;
   const clienteId = z.uuid().safeParse(novo).data;
   const mes = mesValido(mesParam) ? mesParam : mesAtual();
   const { inicio, fim } = intervaloDoMes(mes);
@@ -24,14 +24,17 @@ export default async function PedidosPage({
   const queryPedidos = supabase
     .from("pedidos")
     .select(
-      "id, status, origem, valor_total, valor_liquido_recebido, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
+      "id, status, origem, valor_total, valor_liquido_recebido, pagamento_recebido, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
     )
     // encomenda tem tela própria (/encomendas) — este Kanban é só varejo
     .eq("tipo_venda", "varejo")
     .order("data_pedido", { ascending: false }).order("id");
 
   // A fila do início inclui pendências de meses anteriores.
-  if (fila) queryPedidos.eq("status", fila);
+  if (fila === "pagamento") {
+    queryPedidos.eq("status", "entregue").eq("pagamento_recebido", false)
+      .or("valor_liquido_recebido.gt.0,and(valor_liquido_recebido.is.null,valor_total.gt.0)");
+  } else if (fila) queryPedidos.eq("status", fila);
   else queryPedidos.gte("data_pedido", inicio.toISOString()).lt("data_pedido", fim.toISOString());
 
   const [pedidos, { data: produtos }, { data: boxItens }, { data: embalagens }, cliente] =

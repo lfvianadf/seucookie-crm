@@ -111,7 +111,7 @@ export function AcertoModal({
         open={open}
         onClose={() => { if (!isPending) setOpen(false); }}
         title={`Acerto — ${clienteNome}`}
-        description="Informe as sobras por sabor e confira o valor recebido."
+        description="Informe as sobras por sabor. O valor recebido entrará no caixa ao fechar o acerto."
         maxWidth="max-w-lg"
       >
         <FieldGroup className="mb-6">

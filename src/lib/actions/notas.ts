@@ -120,58 +120,14 @@ export async function validarItemNota(params: {
   valor: number;
   textoOriginal: string;
 }) {
-  const { itemId, notaId, insumoId, quantidade, valor, textoOriginal } = params;
-  const supabase = await createClient();
-  const { data: item } = await supabase.from("nota_itens").select("validado").eq("id", itemId).eq("nota_id", notaId).single().throwOnError();
-  if (item.validado) throw new Error("Esse item já foi validado; não registre a compra novamente.");
-
+  const { itemId, notaId, insumoId, quantidade, valor } = params;
   if (!Number.isFinite(quantidade) || quantidade <= 0 || !Number.isFinite(valor) || valor < 0) throw new Error("Quantidade ou valor inválido.");
-  const { data: nota } = await supabase.from("notas_fiscais").select("data_compra").eq("id", notaId).single().throwOnError();
-
-  const { data: insumo, error: insumoError } = await supabase
-    .from("insumos")
-    .select("unidade_base")
-    .eq("id", insumoId)
-    .single();
-
-  if (insumoError || !insumo) throw new Error("Insumo não encontrado.");
-
-  // Nota validada é uma compra como qualquer outra: vira um lote. O estoque
-  // e o custo médio do insumo saem dos lotes com saldo, então nada é
-  // sobrescrito aqui — a function cuida de reprocessar os dois.
-  //
-  // `quantidade` do item da nota vem na unidade base (g/ml/un), mas a
-  // function espera a unidade de compra (kg/L/un), então converte de volta.
-  const fator = insumo.unidade_base === "un" ? 1 : 1000;
-  const { error: loteError } = await supabase.rpc("registrar_entrada_insumo", {
-    p_insumo_id: insumoId,
-    p_quantidade: quantidade / fator,
-    p_valor_pago: valor,
-    p_data: `${nota.data_compra}T12:00:00-03:00`,
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("validar_item_nota_crm", {
+    p_nota_id: notaId, p_item_id: itemId, p_insumo_id: insumoId, p_quantidade: quantidade, p_valor: valor,
   });
-
-  if (loteError) throw new Error(loteError.message);
-
-  const { error: updateItemError } = await supabase
-    .from("nota_itens")
-    .update({ insumo_id: insumoId, quantidade, valor, validado: true })
-    .eq("id", itemId).eq("nota_id", notaId);
-
-  if (updateItemError) throw updateItemError;
-
-  // aprende o de-para: da próxima vez que essa nota trouxer esse texto,
-  // já reconhece o insumo sozinho.
-  await supabase
-    .from("insumo_apelidos")
-    .upsert(
-      { insumo_id: insumoId, texto_nota: textoOriginal },
-      { onConflict: "texto_nota" }
-    ).throwOnError();
-
-  // o total da nota é sempre a soma dos itens — nunca digitado, pra não
-  // divergir do que foi realmente lido/corrigido.
-  await recalcularTotalNota(supabase, notaId);
-
+  if (error) throw new Error(error.message);
+  revalidatePath("/financeiro");
   revalidatePath(`/insumos/notas/${notaId}`);
   revalidatePath("/insumos", "layout");
 }

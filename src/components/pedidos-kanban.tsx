@@ -1,7 +1,8 @@
 "use client";
 
-import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+import type { EmbalagemDisponivel } from "@/lib/embalagens";
 
+import type { Pedido } from "./pedido-detalhe-modal";
 import { useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ArrowUpRight, ClipboardList, Columns3, List, MapPin } from "lucide-react";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
 import { useToast } from "@/components/ui/toast";
+import { Confirmacao, type Acao } from "./confirmacao";
 import { SeletorMes } from "./seletor-mes";
 import { Avatar } from "./ui/avatar";
 import { Busca } from "./ui/busca";
@@ -24,7 +26,7 @@ import {
 } from "@/lib/pedido-status";
 import { ORIGEM_LABEL, ORIGEM_TONE } from "@/lib/pedido-origem";
 import { Badge, BadgeDot } from "@/components/ui/badge";
-import type { PedidoOrigem, PedidoStatus, TipoProduto } from "@/lib/types/database";
+import type { PedidoStatus, TipoProduto } from "@/lib/types/database";
 import { formatarItemPedido, formatarMoeda, textoParaBusca } from "@/lib/formatacao";
 
 import { normalizarTelefone } from "@/lib/telefone";
@@ -34,30 +36,13 @@ const dataCurta = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Fortaleza", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
-type Item = {
-  id: string;
-  produto_id: string;
-  quantidade: number;
-  preco_unitario: number;
-  produtos: { nome: string; tipo_produto: TipoProduto } | null;
-  pedido_item_composicao: {
-    quantidade: number;
-    produtos: { nome: string } | null;
-  }[];
-};
-
-type Pedido = {
-  id: string;
-  status: PedidoStatus;
-  origem: PedidoOrigem;
-  valor_total: number;
-  valor_liquido_recebido: number | null;
-  observacoes: string | null;
-  data_pedido: string;
-  clientes: { nome: string; telefone: string; endereco: string | null } | null;
-  pedido_embalagens: ConsumoEmbalagem[];
-  pedido_itens: Item[];
-};
+function SituacaoPagamento({ pedido }: { pedido: Pedido }) {
+  if (pedido.status === "cancelado" || pedido.pagamento_recebido == null ||
+      (pedido.valor_liquido_recebido ?? pedido.valor_total) <= 0) return null;
+  if (pedido.pagamento_recebido) return <span className="mt-1 block text-xs font-semibold text-salvia-text">Pagamento recebido</span>;
+  if (pedido.status === "entregue") return <span className="mt-1 block text-xs font-semibold text-atencao-text">Pagamento pendente</span>;
+  return null;
+}
 
 type Produto = { id: string; nome: string; preco: number; tipo_produto: TipoProduto };
 
@@ -69,7 +54,7 @@ export function PedidosKanban({
   embalagens,
 }: {
   mes: string;
-  fila?: PedidoStatus;
+  fila?: PedidoStatus | "pagamento";
   pedidosIniciais: Pedido[];
   embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
@@ -144,9 +129,26 @@ export function PedidosKanban({
   const [, startTransition] = useTransition();
   const toast = useToast();
 
+  const [confirmacao, confirmar] = useState<Acao | null>(null);
+
   function moverPedido(id: string, status: PedidoStatus) {
-    const anterior = pedidos.find((p) => p.id === id)?.status;
-    if (!anterior || anterior === status) return;
+    const pedido = pedidos.find(p => p.id === id);
+    if (!pedido || pedido.status === status) return;
+    if (pedido.pagamento_recebido && (pedido.status === "entregue" || status === "cancelado")) {
+      const valor = formatarMoeda(pedido.valor_liquido_recebido ?? pedido.valor_total);
+      confirmar({
+        titulo: status === "cancelado" ? "Cancelar o pedido pago?" : "Reabrir o pedido pago?",
+        texto: (pedido.status === "entregue" ? valor + " serão estornados do caixa. " : "")
+          + (status === "cancelado" ? "O pagamento será desmarcado e o estoque será devolvido."
+            : "O pagamento continua confirmado e volta ao caixa quando o pedido for entregue de novo."),
+        botao: status === "cancelado" ? "Cancelar pedido" : "Reabrir pedido",
+        destrutiva: true,
+        confirmar: () => atualizarEtapa(id, status, pedido.status),
+      });
+    } else atualizarEtapa(id, status, pedido.status);
+  }
+
+  function atualizarEtapa(id: string, status: PedidoStatus, anterior: PedidoStatus) {
     setPedidos((prev) => prev.map((p) => p.id === id ? { ...p, status } : p));
     startTransition(async () => {
       try {
@@ -170,7 +172,7 @@ export function PedidosKanban({
         <div className="flex min-w-0 flex-1 basis-96 flex-wrap items-center gap-3">
           {fila ? (
             <div className="flex flex-col gap-0.5">
-              <strong className="text-base">{STATUS_LABEL[fila]}</strong>
+              <strong className="text-base">{fila === "pagamento" ? "Entregues com pagamento pendente" : STATUS_LABEL[fila]}</strong>
               <span className="text-xs text-neutro-500">Todos os meses</span>
             </div>
           ) : <SeletorMes mes={mes} />}
@@ -196,7 +198,7 @@ export function PedidosKanban({
       </div>
 
       {!filtrados.length ? (
-        <EmptyState icon={ClipboardList} title={termo ? "Nenhum pedido encontrado." : fila ? "Nenhum pedido nessa etapa." : "Nenhum pedido neste mês."}
+        <EmptyState icon={ClipboardList} title={termo ? "Nenhum pedido encontrado." : fila === "pagamento" ? "Nenhum pagamento pendente." : fila ? "Nenhum pedido nessa etapa." : "Nenhum pedido neste mês."}
           action={termo ? <Button variant="secondary" onClick={() => setBusca("")}>Limpar busca</Button> : undefined} />
       ) : modo === "lista" ? (
         <section className="overflow-hidden rounded-[1.25rem] border border-border bg-white shadow-sm">
@@ -220,7 +222,10 @@ export function PedidosKanban({
                     <time dateTime={p.data_pedido} className="font-medium text-neutro-700">{dataCurta.format(new Date(p.data_pedido))}</time>
                     <span className="lg:block"><span className="lg:hidden"> · </span>{ORIGEM_LABEL[p.origem]} · #{p.id.slice(0, 8)}</span>
                   </span>
-                  <Badge tone={STATUS_TONE[p.status]} className="justify-self-start"><BadgeDot tone={STATUS_TONE[p.status]} />{STATUS_LABEL[p.status]}</Badge>
+                  <span className="justify-self-start">
+                    <Badge tone={STATUS_TONE[p.status]}><BadgeDot tone={STATUS_TONE[p.status]} />{STATUS_LABEL[p.status]}</Badge>
+                    <SituacaoPagamento pedido={p} />
+                  </span>
                   <span className={`text-right text-[15px] font-bold ${p.status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
                   <ArrowUpRight className="size-4 text-neutro-400 group-hover:text-rosa max-lg:hidden" />
                 </button>
@@ -278,6 +283,7 @@ export function PedidosKanban({
                         <Badge tone={ORIGEM_TONE[p.origem]}>{ORIGEM_LABEL[p.origem]}{p.origem === "site" && ` #${p.id.slice(0, 8)}`}</Badge>
                         <span className={`text-[15px] font-bold ${status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
                       </span>
+                      <SituacaoPagamento pedido={p} />
                     </button>
                     {status !== "entregue" && status !== "cancelado" && <WhatsAppPedido pedido={p} />}
                   </li>
@@ -291,6 +297,7 @@ export function PedidosKanban({
         </div>
       )}
 
+      {confirmacao && <Confirmacao acao={confirmacao} fechar={() => confirmar(null)} />}
       {selecionado && <PedidoDetalheModal key={selecionado.id}
         embalagens={embalagens}
         pedido={selecionado}

@@ -165,7 +165,7 @@ export async function atualizarPedido(params: {
     .update(dadosAtualizados)
     .eq("id", pedidoId);
 
-  if (updateError) throw updateError;
+  if (updateError) throw new Error(updateError.message);
 
   // reconcilia por id do item (não por produto_id) — um pedido pode ter
   // duas boxes com o mesmo produto_id e composições diferentes, então
@@ -221,6 +221,7 @@ export async function atualizarPedido(params: {
   revalidatePath("/okrs");
   revalidatePath("/pedidos");
   revalidatePath("/encomendas");
+  revalidatePath("/financeiro");
 }
 
 export async function excluirPedido(id: string) {

@@ -110,6 +110,7 @@ export async function encerrarCustoMensal(id: string, mes: string) {
 export async function excluirCustoMensal(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("custos_mensais").delete().eq("id", id);
+  if (error?.code === "23503") throw new Error("Desfaça os pagamentos deste custo antes de excluí-lo.");
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
   revalidatePath("/okrs");
