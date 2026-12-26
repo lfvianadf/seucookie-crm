@@ -9,7 +9,8 @@ import {
 } from "@/lib/actions/clientes";
 import { SelecionarEmbalagens } from "@/components/embalagens-pedido";
 import { listaEmbalagens, type EmbalagemDisponivel } from "@/lib/embalagens";
-import { formatarMoeda } from "@/lib/formatacao";
+import { formatarMoeda, observacoesAtendimento } from "@/lib/formatacao";
+import { CondicoesPedido } from "./condicoes-pedido";
 import { Label, Input, Textarea } from "@/components/ui/field";
 import { InputTelefone } from "@/components/ui/input-telefone";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ export function NovoPedidoForm({
   embalagens,
   tipoVenda = "varejo",
   clienteInicial,
+  chat,
   onSuccess,
 }: {
   produtos: Produto[];
@@ -60,7 +62,8 @@ export function NovoPedidoForm({
   /** encomenda mostra o campo de data prevista e muda o texto do botão */
   tipoVenda?: PedidoTipoVenda;
   clienteInicial?: ClienteSugestao;
-  onSuccess?: () => void;
+  chat?: { clienteId: string; abertos: string[] };
+  onSuccess?: (id: string) => void;
 }) {
   const [telefone, setTelefone] = useState(clienteInicial?.telefone ?? "");
   const [nomeCliente, setNomeCliente] = useState(clienteInicial?.nome ?? "");
@@ -69,7 +72,9 @@ export function NovoPedidoForm({
   const [observacoes, setObservacoes] = useState("");
   const [buscaProduto, setBuscaProduto] = useState("");
   const [dataEntregaPrevista, setDataEntregaPrevista] = useState("");
-  const [origem, setOrigem] = useState<PedidoOrigem>("manual");
+  const [origem, setOrigem] = useState<PedidoOrigem>(chat ? "whatsapp" : "manual");
+  const [entrega, escolherEntrega] = useState("");
+  const [pagamento, escolherPagamento] = useState("");
   const [valorLiquidoRecebido, setValorLiquidoRecebido] = useState("");
   const [carrinho, setCarrinho] = useState<Record<string, number>>({});
   const [quantidadesEmbalagens, setQuantidadesEmbalagens] = useState<Record<string, number>>({});
@@ -258,6 +263,10 @@ export function NovoPedidoForm({
       setErro("Telefone incompleto — precisa do DDD e 8 ou 9 dígitos.");
       return;
     }
+    if (chat && (!entrega || !pagamento)) {
+      setErro("Escolha como o cliente vai receber e pagar o pedido.");
+      return;
+    }
     if (itensCarrinho.length === 0 && caixas.length === 0) {
       setErro("Adicione ao menos um item ao pedido.");
       return;
@@ -288,7 +297,7 @@ export function NovoPedidoForm({
           clienteTelefone: telefone.trim(),
           clienteEndereco: enderecoCliente.trim() || undefined,
           itens,
-          observacoes: observacoes.trim() || undefined,
+          observacoes: chat ? observacoesAtendimento(entrega, pagamento, observacoes) : observacoes.trim() || undefined,
           tipoVenda,
           dataEntregaPrevista: dataEntregaPrevista
             ? new Date(dataEntregaPrevista + "T00:00:00-03:00").toISOString()
@@ -298,11 +307,11 @@ export function NovoPedidoForm({
             origem === "ifood" && valorLiquidoRecebido
               ? Number(valorLiquidoRecebido)
               : undefined,
-        });
-        if (resultado.erro) { setErro(resultado.erro); return; }
-        onSuccess?.();
+        }, chat);
+        if (!resultado.id) { setErro(resultado.erro || "Confira os pedidos do cliente antes de tentar novamente."); return; }
+        onSuccess?.(resultado.id);
       } catch {
-        setErro("Não foi possível salvar o pedido. Tente novamente.");
+        setErro("Não foi possível confirmar a criação. Confira os pedidos antes de tentar novamente.");
       }
     });
   }
@@ -322,6 +331,13 @@ export function NovoPedidoForm({
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-berinjela text-xs text-white">1</span>
             Cliente
           </h2>
+          {chat ? <>
+            <p className="text-sm font-semibold wrap-anywhere">{nomeCliente}</p>
+            <p className="mt-1 text-xs text-neutro-500">WhatsApp · {formatarTelefone(telefone)}</p>
+            <div className="mt-4">
+              <CondicoesPedido entrega={entrega} pagamento={pagamento} escolherEntrega={escolherEntrega} escolherPagamento={escolherPagamento} />
+            </div>
+          </> : <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="pedido-telefone">Telefone</Label>
@@ -437,6 +453,7 @@ export function NovoPedidoForm({
               )}
             </div>
           )}
+          </>}
         </div>
 
         <div className="rounded-xl border border-border bg-white p-4">
@@ -602,7 +619,7 @@ export function NovoPedidoForm({
                 key={item.produto.id}
                 className="flex items-center justify-between gap-2 text-sm"
               >
-                <span className="min-w-0 flex-1 truncate text-berinjela">
+                <span className="min-w-0 flex-1 wrap-anywhere text-berinjela">
                   {item.produto.nome}
                 </span>
                 <div className="flex shrink-0 items-center gap-1">
@@ -686,7 +703,7 @@ export function NovoPedidoForm({
           </div>
 
           {erro && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-xs text-erro-text">
+            <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-xs text-erro-text">
               <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               {erro}
             </div>

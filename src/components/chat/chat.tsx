@@ -3,10 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Archive, ArrowLeft, Bot, Check, ChevronDown, MessagesSquare, Search, Settings, Smartphone, SquarePen, UserPlus, ListFilter, Users, X, ChevronRight } from "lucide-react";
+import { Archive, ArrowLeft, Bot, Check, ChartNoAxesCombined, ChevronDown, MessagesSquare, Search, Settings, Smartphone, SquarePen, UserPlus, ListFilter, Users, X, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { IconButton } from "@/components/ui/icon-button";
+import { IconButton, IconLink } from "@/components/ui/icon-button";
 import { Label, Select } from "@/components/ui/field";
 import { InputTelefone } from "@/components/ui/input-telefone";
 import { Modal } from "@/components/modal";
@@ -259,6 +259,7 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
                 <span className="truncate">{conectados.length ? (conectados.length === 1 ? "1 número conectado" : `${conectados.length} números conectados`) : "Conectar WhatsApp"}</span>
               </Link>
             </div>
+            <IconLink href="/configuracoes?aba=indicadores" aria-label="Indicadores do agente" prefetch={false}><ChartNoAxesCombined /></IconLink>
             <IconButton aria-label="Configurações do chat" title="Configurações do chat" onClick={() => setOpcoes("Preferências")}><Settings className="size-[18px]" /></IconButton>
             {verClientes ? <ClienteModal aoSalvar={atualizar} trigger={<IconButton aria-label="Novo cliente" tone="primary" aria-haspopup="dialog"><UserPlus /></IconButton>} /> :
               <IconButton tone="primary" aria-haspopup="dialog" aria-label="Nova conversa" onClick={() => setNova({ cliente: null })}><SquarePen /></IconButton>}

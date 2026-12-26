@@ -1,4 +1,4 @@
-import type { ChatTabelas, ClienteChat, Conversa } from "./chat";
+import type { ChatTabelas, ClienteChat, Conversa, IndicadoresAgente, Pendencia } from "./chat";
 
 export type PedidoStatus =
   | "novo"
@@ -160,6 +160,7 @@ export interface Database {
           /** o que sobra depois da taxa/comissão — só preenchido pra origem 'ifood' */
           valor_liquido_recebido: number | null;
           pagamento_recebido: boolean | null;
+          link_cartao_enviado_em: string | null;
           observacoes: string | null;
           data_pedido: string;
           data_entrega_prevista: string | null;
@@ -175,6 +176,7 @@ export interface Database {
           valor_total: number;
           valor_liquido_recebido?: number | null;
           pagamento_recebido?: boolean | null;
+          link_cartao_enviado_em?: string | null;
           observacoes?: string | null;
           data_pedido?: string;
           data_entrega_prevista?: string | null;
@@ -851,6 +853,7 @@ export interface Database {
       };
     };
     Views: {
+      chat_pendencias: { Row: Pendencia; Relationships: [] };
       chat_caixa: { Row: Conversa; Relationships: [] };
       chat_diretorio: { Row: ClienteChat; Relationships: [] };
       fidelidade_clientes: {
@@ -866,6 +869,20 @@ export interface Database {
       };
     };
     Functions: {
+      chat_indicadores_agente: {
+        Args: { p_dias: number };
+        Returns: IndicadoresAgente;
+      };
+      chat_criar_pedido: {
+        Args: {
+          p_cliente: string;
+          p_itens: Database["public"]["Functions"]["criar_pedido_crm"]["Args"]["p_itens"];
+          p_embalagens: { insumo_id: string; quantidade: number }[];
+          p_observacoes: string | null;
+          p_abertos: string[];
+        };
+        Returns: string;
+      };
       resumo_caixa: {
         Args: { p_inicio: string; p_fim: string; p_antes?: number };
         Returns: ResumoCaixa;

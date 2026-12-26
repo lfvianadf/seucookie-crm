@@ -32,9 +32,28 @@ function linhaWhatsApp(item: ItemPedido) {
   return sabores ? `${linha}\n   _${sabores}_` : linha;
 }
 
-export function instrucaoChat(pedido: { origem: PedidoOrigem; observacoes?: string | null }) {
+type Instrucao = {
+  origem: PedidoOrigem; observacoes?: string | null; status?: PedidoStatus;
+  pagamento_recebido?: boolean | null; link_cartao_enviado_em?: string | null;
+};
+
+export function instrucaoOriginal(pedido: Instrucao) {
   if (pedido.origem !== "whatsapp" && pedido.origem !== "site") return;
   return pedido.observacoes?.match(/^WhatsApp · (.+)$/m)?.[1];
+}
+
+export function observacoesAtendimento(entrega: string, pagamento: string, observacoes: string) {
+  const acordo = entrega && pagamento ? `WhatsApp · ${entrega} · ${pagamento}` : "";
+  return [acordo,observacoes.trim()].filter(Boolean).join("\n");
+}
+
+export function instrucaoChat(pedido: Instrucao) {
+  const instrucao = instrucaoOriginal(pedido);
+  if (pedido.pagamento_recebido || pedido.status === "cancelado")
+    return instrucao?.replace(/ · Enviar link do cartão$/, " · Cartão");
+  if (pedido.link_cartao_enviado_em)
+    return instrucao?.replace(/ · Enviar link do cartão$/, " · Link enviado");
+  return instrucao;
 }
 
 export type PedidoParaWhatsApp = {

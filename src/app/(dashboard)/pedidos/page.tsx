@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PedidosKanban } from "@/components/pedidos-kanban";
 import { NovoPedidoModal } from "@/components/novo-pedido-modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { camposPedido, catalogoVarejo } from "@/lib/pedido-varejo";
 import { todas } from "@/lib/supabase/todas";
 import { mesAtual, intervaloDoMes, mesValido } from "@/lib/competencia";
 
@@ -23,9 +24,7 @@ export default async function PedidosPage({
 
   const queryPedidos = supabase
     .from("pedidos")
-    .select(
-      "id, status, origem, valor_total, valor_liquido_recebido, pagamento_recebido, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, clientes(id, nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
-    )
+    .select(camposPedido)
     // encomenda tem tela própria (/encomendas) — este Kanban é só varejo
     .eq("tipo_venda", "varejo")
     .order("data_pedido", { ascending: false }).order("id");
@@ -37,46 +36,11 @@ export default async function PedidosPage({
   } else if (fila) queryPedidos.eq("status", fila);
   else queryPedidos.gte("data_pedido", inicio.toISOString()).lt("data_pedido", fim.toISOString());
 
-  const [pedidos, { data: produtos }, { data: boxItens }, { data: embalagens }, cliente] =
-    await Promise.all([
-      todas(queryPedidos),
-      supabase
-        .from("produtos")
-        .select(
-          "id, nome, preco, capitulo, tipo_produto, qtd_cookies_box, acrescimo_box"
-        )
-        .eq("disponivel", true)
-        .is("codigo_natal", null)
-        // canal já garante que produto de encomenda não aparece aqui, mesmo
-        // que disponivel esteja errado — não depende só do RLS do site
-        .in("canal", ["varejo", "ambos"])
-        .order("capitulo", { ascending: true })
-        .order("nome", { ascending: true }).throwOnError(),
-      supabase.from("produto_box_itens").select("box_id, cookie_id").throwOnError(),
-      supabase.from("insumos").select("id, nome, estoque_atual, custo_medio_por_unidade")
-        .eq("arquivado", false).eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),
-      clienteId ? supabase.from("clientes").select("id,nome,telefone,endereco").eq("id",clienteId).maybeSingle().throwOnError() : null,
-    ]);
-
-  const produtosLista = produtos ?? [];
-
-  // pra cada box, a lista de cookies que podem ir dentro — cruza com os
-  // dados de produtos que já temos (evita join ambíguo: produto_box_itens
-  // tem duas FKs pra produtos, uma pra box outra pro cookie).
-  const boxCookies: Record<
-    string,
-    { id: string; nome: string; preco: number; acrescimo_box: number }[]
-  > = {};
-  for (const item of boxItens ?? []) {
-    const cookie = produtosLista.find((p) => p.id === item.cookie_id);
-    if (!cookie) continue;
-    (boxCookies[item.box_id] ??= []).push({
-      id: cookie.id,
-      nome: cookie.nome,
-      preco: cookie.preco,
-      acrescimo_box: cookie.acrescimo_box,
-    });
-  }
+  const [pedidos, catalogo, cliente] = await Promise.all([
+    todas(queryPedidos),
+    catalogoVarejo(supabase),
+    clienteId ? supabase.from("clientes").select("id,nome,telefone,endereco").eq("id",clienteId).maybeSingle().throwOnError() : null,
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -85,12 +49,12 @@ export default async function PedidosPage({
         action={
           <>
             <IconLink aria-label="Automações" tone="secondary" size="toque" href="/automacoes"><Workflow /></IconLink>
-            <NovoPedidoModal key={clienteId} clienteInicial={cliente?.data ?? undefined} embalagens={embalagens} produtos={produtosLista} boxCookies={boxCookies} />
+            <NovoPedidoModal key={clienteId} clienteInicial={cliente?.data ?? undefined} {...catalogo} />
           </>
         }
       />
 
-      <PedidosKanban key={fila} fila={fila} mes={mes} pedidosIniciais={pedidos} embalagens={embalagens} produtos={produtosLista} />
+      <PedidosKanban key={fila} fila={fila} mes={mes} pedidosIniciais={pedidos} embalagens={catalogo.embalagens} produtos={catalogo.produtos} />
     </div>
   );
 }

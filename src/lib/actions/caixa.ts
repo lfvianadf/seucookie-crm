@@ -35,16 +35,17 @@ export async function ajustarSaldoCaixa(saldo: number, motivo: string, revisao: 
   return { saldo: data, erro: null };
 }
 
-export async function definirRecebimentoPedido(id: string, recebido: boolean, valor: number) {
+export async function definirRecebimentoPedido(id: string, recebido: boolean, valor: number, versao?: string) {
   if (!z.uuid().safeParse(id).success || typeof recebido !== "boolean" || !valorMonetario.safeParse(valor).success || valor <= 0) {
     return { erro: "Confira o pedido e o valor recebido." };
   }
   const supabase = await createClient();
   // A confirmação vale somente para o valor que o operador viu na ficha.
-  const { data, error } = await supabase.from("pedidos").update({ pagamento_recebido: recebido })
+  const consulta = supabase.from("pedidos").update({ pagamento_recebido: recebido })
     .eq("id", id).eq("tipo_venda", "varejo").neq("status", "cancelado")
-    .or(`valor_liquido_recebido.eq.${valor},and(valor_liquido_recebido.is.null,valor_total.eq.${valor})`)
-    .select("id,status,pagamento_recebido").maybeSingle();
+    .or(`valor_liquido_recebido.eq.${valor},and(valor_liquido_recebido.is.null,valor_total.eq.${valor})`);
+  if (versao) consulta.eq("updated_at", versao);
+  const { data, error } = await consulta.select("id,status,pagamento_recebido,updated_at").maybeSingle();
   if (error || !data) return { erro: error?.message ?? "O pedido mudou. Confira o valor e a etapa antes de continuar." };
   revalidatePath("/pedidos");
   revalidatePath("/financeiro");

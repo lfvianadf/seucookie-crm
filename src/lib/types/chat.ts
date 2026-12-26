@@ -101,6 +101,27 @@ export type Regra = {
   ativa: boolean;
 };
 export type Automacao = Regra & { id: string; criada_em: string };
+export type IndicadoresAgente = {
+  inicio: string; fim: string; conversas: number; respostas: number; repasses: number;
+  convertidas: number; pedidos: number; site: number; valor: number; recebido: number;
+};
+
+export type Pendencia = {
+  pedido_id: string | null;
+  conversa_id: string | null;
+  cliente_id: string | null;
+  nome: string | null;
+  telefone: string;
+  origem: PedidoOrigem | null;
+  status: PedidoStatus | null;
+  atividade: string;
+  valor: number | null;
+  pagamento: "pix" | "cartao" | "pagamento" | null;
+  logistica: boolean;
+  link_cartao_enviado_em: string | null;
+  detalhe: string | null;
+};
+
 export type AvisoEquipe = {
   id: string; pedido_id: string; conversa_id: string | null; titulo: string; texto: string;
   criado_em: string; data_pedido: string; lido_em: string | null;

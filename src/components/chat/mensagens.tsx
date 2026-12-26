@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
-import { Ban, Bot, Check, Ellipsis, Pencil, Trash2, CheckCheck, Clock, Download, FileText, Loader2, Workflow } from "lucide-react";
+import { Ban, Bot, Check, ClipboardList, Ellipsis, Pencil, Trash2, CheckCheck, Clock, Download, FileText, Loader2, Workflow } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { chamarChat, diaChat, erroChat, horarioChat } from "@/lib/chat";
 import type { Mensagem } from "@/lib/types/chat";
@@ -180,7 +180,8 @@ export function RevisarMensagem({ escolha: { mensagem: m, acao }, nome, fechar, 
   </Modal>;
 }
 
-export function Bolha({ m, mostrarDia, repetir, escolher }: {
+export function Bolha({ m, mostrarDia, repetir, escolher, abrirPedido }: {
+  abrirPedido?: (id: string) => void;
   m: EnvioLocal; mostrarDia: boolean; repetir?: () => void; escolher?: (item: Escolha) => void;
 }) {
   const dia = diaChat(m.criada_em);
@@ -202,6 +203,11 @@ export function Bolha({ m, mostrarDia, repetir, escolher }: {
           {m.via_kanban && <span className="flex items-center gap-1 text-xs font-semibold text-salvia-text"><Workflow className="size-3.5" /> Automação do Kanban</span>}
           {m.anexo ? <div className="flex items-center gap-2"><Previa arquivo={m.anexo} /></div> : m.tipo !== "texto" && <Anexo m={m} />}
           {m.texto && <Texto texto={m.texto} />}
+          {m.pedido_agente_id && abrirPedido && <button type="button" aria-haspopup="dialog"
+            onClick={() => abrirPedido(m.pedido_agente_id!)}
+            className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/70 px-3 text-sm font-semibold text-salvia-text hover:bg-white">
+            <ClipboardList className="size-4" /> Abrir pedido #{m.pedido_agente_id.slice(0,8)}
+          </button>}
           <div className={`flex flex-wrap items-center justify-end gap-1 text-[11px] leading-none ${alerta ? "text-erro-text" : "text-neutro-500"}`}>
             <span className="sr-only">{m.saida ? "Loja" : "Cliente"}</span>
             {m.estado === "enviando" && <span>{m.emFila ? "Na fila" : "Enviando…"}</span>}

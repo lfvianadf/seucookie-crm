@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Check, ClipboardList, MessagesSquare } from "lucide-react";
+import Link from "next/link";
+import { ListChecks, Bell, Check, ClipboardList, MessagesSquare } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { mesDe } from "@/lib/competencia";
 import { diaChat, horarioChat } from "@/lib/chat";
@@ -65,6 +66,9 @@ export function AvisosEquipe({ navegar }: { navegar?: () => void }) {
       {total>0 && <span aria-label={`${total} avisos pendentes`} className="pendencias-menu ml-auto min-w-5 rounded-full bg-rosa px-1.5 text-[11px] leading-5 font-semibold text-white">{total>99?"99+":total}</span>}
     </button>
     <Modal open={aberto} onClose={() => abrir(false)} title="Avisos da equipe" description="Pedidos e recados internos. Marcar como lido vale para toda a equipe.">
+      <Link className="mb-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-berinjela-50 px-3 text-sm font-semibold hover:bg-berinjela-100" onClick={seguir} href="/pendencias">
+        <ListChecks className="size-[18px]" /> Central de pendências
+      </Link>
       {falhou ? <p role="alert" className="text-sm text-erro-text">Não foi possível carregar os avisos.</p> :
         !avisos ? <p role="status">Carregando avisos…</p> :
         !avisos.length ? <p className="py-6 text-center text-sm text-neutro-500">Nenhum aviso por aqui.</p> :

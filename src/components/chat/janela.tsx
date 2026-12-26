@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, Bot, CheckCheck, ContactRound, MessagesSquare, UserRoundCheck, Users, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Bot, CheckCheck, ClipboardList, ContactRound, MessagesSquare, UserRoundCheck, Users, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { chamarChat, diaChat, erroChat, exibirTelefone, nomeConversa } from "@/lib/chat";
 import type { Atalho, Configuracao, Conversa, Mensagem, Numero } from "@/lib/types/chat";
 import { Avatar, Perfil } from "./perfil";
+import { PedidosCliente, PedidoAtendimento } from "./pedidos-cliente";
 import { Bolha, type Escolha, RevisarMensagem } from "./mensagens";
 import { NotasInternas } from "./notas";
 import { Compositor } from "./compositor";
@@ -43,6 +44,9 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
   const [erro, setErro] = useState("");
   const [painel, setPainel] = useState(() => typeof window !== "undefined" && window.matchMedia(telaLarga).matches);
   const [modal, setModal] = useState(false);
+  const [pedido, abrirPedido] = useState("");
+  const [alteracoes, revisar] = useState(0);
+  const aoAlterar = () => revisar(n => n+1);
   const rolagem = useRef<HTMLDivElement>(null);
   const altura = useRef(0);
   const noFim = useRef(true);
@@ -203,7 +207,7 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
     else setModal(true);
   }
 
-  const ficha = <Perfil pessoa={conversa} atualizar={atualizar} revisaoPedidos={revisaoPedidos}
+  const ficha = <Perfil pessoa={conversa} atualizar={atualizar} revisaoPedidos={revisaoPedidos + alteracoes}
     notas={<NotasInternas mensagens={salvas ?? []} habilitado={config.ativo && config.notas_internas} atualizar={atualizar} />} />;
 
   return (
@@ -223,6 +227,8 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
             aria-label={arquivada ? "Reabrir conversa" : "Arquivar conversa"} onClick={arquivar}>
             {arquivada ? <ArchiveRestore className="size-[18px]" /> : <Archive className="size-[18px]" />}
           </IconButton>}
+          {conversa.cliente_id && !painel && <IconButton aria-label="Pedidos do cliente" size="toque" aria-haspopup="dialog"
+            onClick={() => abrirPedido("lista")}><ClipboardList /></IconButton>}
           <IconButton size="toque" title="Ficha do contato" aria-label="Ficha do contato" onClick={mostrarFicha}><ContactRound className="size-[18px]" /></IconButton>
         </header>
         {!arquivada && <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border px-3 py-1.5 sm:px-4 ${
@@ -265,7 +271,7 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
               <MessagesSquare className="mx-auto mb-3 size-6" />Envie a primeira mensagem para {nome}.
             </div>}
             {mensagens?.map((m,i) => <div key={m.id}>
-              <Bolha m={m} escolher={numero?.estado === "conectado" ? escolher : undefined} mostrarDia={!i || diaChat(m.criada_em) !== diaChat(mensagens[i-1].criada_em)}
+              <Bolha m={m} abrirPedido={conversa.cliente_id ? abrirPedido : undefined} escolher={numero?.estado === "conectado" ? escolher : undefined} mostrarDia={!i || diaChat(m.criada_em) !== diaChat(mensagens[i-1].criada_em)}
                 repetir={m.estado === "falhou" && atendimento !== "agente" && !arquivada && numero?.estado === "conectado" &&
                   locais.some(l => l.id === m.id) ? () => enviarMensagem(m.texto, m.anexo, m.id) : undefined} />
             </div>)}
@@ -313,6 +319,11 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
           </div>
         </div>
       </Modal>
+      {conversa.cliente_id && (pedido === "lista" ?
+        <Modal open onClose={() => abrirPedido("")} title={`Pedidos de ${conversa.cliente_nome || nome}`}>
+          <PedidosCliente key={conversa.cliente_id} cliente={conversa.cliente_id} revisao={revisaoPedidos + alteracoes} aoAlterar={aoAlterar} />
+        </Modal> : pedido && <PedidoAtendimento key={pedido} cliente={conversa.cliente_id} id={pedido}
+          abrir={abrirPedido} fechar={() => abrirPedido("")} aoAlterar={aoAlterar} />)}
       <Modal open={modal} onClose={() => setModal(false)} title="Ficha do contato" maxWidth="max-w-sm">
         {ficha}
       </Modal>

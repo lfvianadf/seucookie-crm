@@ -1,17 +1,15 @@
 "use client";
 
-import { IconButton, IconLink } from "@/components/ui/icon-button";
+import { IconButton } from "@/components/ui/icon-button";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Save, MessagesSquare, ArrowUpRight, Check, Link2, Pencil, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
+import { Save, MessagesSquare, Check, Link2, Pencil, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { type buscarPedidosDoCliente, criarCliente } from "@/lib/actions/clientes";
-import { mesDe } from "@/lib/competencia";
+import { criarCliente } from "@/lib/actions/clientes";
+import { PedidosCliente } from "./pedidos-cliente";
 import { calcularFidelidade, META_FIDELIDADE } from "@/lib/fidelidade";
-import { formatarMoeda } from "@/lib/formatacao";
-import { STATUS_LABEL } from "@/lib/pedido-status";
-import { buscaChat, diaChat, exibirTelefone, nomeConversa } from "@/lib/chat";
+import { buscaChat, exibirTelefone, nomeConversa } from "@/lib/chat";
 import { Modal } from "@/components/modal";
 import { Avatar as Iniciais } from "@/components/ui/avatar";
 import { fotoWhatsApp, nomeContato } from "../../../supabase/functions/chat-whatsapp/whatsapp";
@@ -182,33 +180,26 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
   );
 }
 
-type Pedido = Omit<Awaited<ReturnType<typeof buscarPedidosDoCliente>>[number], "tipo_venda">;
-
 export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
   pessoa: Pessoa; atualizar: () => void; iniciar?: () => void; revisaoPedidos: number; notas?: React.ReactNode;
 }) {
   const [editar, setEditar] = useState(false);
-  const [historico, setHistorico] = useState<{ id: string; pedidos: Pedido[]; saldo: number }>();
-  const [falha, setFalha] = useState("");
+  const [saldo, setSaldo] = useState<{ cliente: string; total: number }>();
+  const [revisao, revisar] = useState(0);
   const cliente = pessoa.cliente_id;
   useEffect(() => {
     if (!cliente) return;
     let ativo = true;
-    const db = createClient();
-    Promise.all([
-      db.from("pedidos").select("id,status,valor_total,data_pedido,pedido_itens(quantidade,produtos(nome))")
-        .eq("cliente_id", cliente).eq("tipo_venda", "varejo").order("data_pedido",{ ascending: false }).order("id",{ ascending: false }).limit(5).throwOnError(),
-      db.from("fidelidade_clientes").select("cookies_no_cartao").eq("cliente_id", cliente).maybeSingle().throwOnError(),
-    ]).then(([vendas, saldo]) => {
-      if (ativo) setHistorico({ id: cliente, pedidos: vendas.data, saldo: saldo.data?.cookies_no_cartao ?? 0 });
-    }).catch(() => { if (ativo) setFalha(cliente); });
+    void createClient().from("fidelidade_clientes").select("cookies_no_cartao").eq("cliente_id", cliente).maybeSingle()
+      .then(({ data,error }) => {
+        if (ativo && !error) setSaldo({ cliente, total: data?.cookies_no_cartao ?? 0 });
+      });
     return () => { ativo = false; };
-  }, [cliente, revisaoPedidos]);
+  }, [cliente, revisaoPedidos, revisao]);
   const nome = nomeConversa(pessoa);
   const whatsapp = nomeContato(pessoa.nome_whatsapp);
   const telefone = exibirTelefone(pessoa.telefone);
-  const dados = historico?.id === cliente ? historico : null;
-  const fidelidade = calcularFidelidade(dados?.saldo ?? 0);
+  const fidelidade = calcularFidelidade(saldo?.total ?? 0);
   return (
     <div className="space-y-5">
       <div className="flex flex-col items-center gap-1.5 text-center">
@@ -224,6 +215,9 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
           {iniciar && <IconButton aria-label="Iniciar conversa" tone="primary" onClick={iniciar}><MessagesSquare /></IconButton>}
         </div>
       </div>
+      {cliente && <div className="border-t border-border pt-3">
+        <PedidosCliente key={cliente} cliente={cliente} revisao={revisaoPedidos} aoAlterar={() => revisar(n => n+1)} />
+      </div>}
       {notas}
       <div className="space-y-2 border-t border-border pt-4">
         <h3 className="text-xs font-semibold tracking-wide text-neutro-500 uppercase">Cliente no CRM</h3>
@@ -233,24 +227,10 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
             <p className="text-xs text-atencao-text">Não foi possível confirmar uma única ficha pelo telefone. O agente não consulta estes pedidos.</p>}
         </>}
         <div className="flex flex-wrap items-center gap-2">
-          {cliente && <IconLink aria-label="Novo pedido" tone="primary" href={`/pedidos?novo=${cliente}`}><Plus /></IconLink>}
           {!("vinculo" in pessoa) && <Vinculo pessoa={pessoa} atualizar={atualizar} />}
         </div>
       </div>
-      {cliente && !dados && <p role="status" className="text-sm text-neutro-500">{falha === cliente ? "Não foi possível carregar o histórico." : "Carregando pedidos…"}</p>}
-      {dados && <>
-        <div className="space-y-2 border-t border-border pt-4">
-          <h3 className="text-xs font-semibold tracking-wide text-neutro-500 uppercase">Últimos pedidos</h3>
-          {!dados.pedidos.length && <p className="text-sm text-neutro-500">Sem pedidos de varejo.</p>}
-          {dados.pedidos.map((p) => (
-            <Link key={p.id} prefetch={false} href={`/pedidos?mes=${mesDe(p.data_pedido)}&pedido=${p.id}`}
-              className="group block rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-berinjela-50">
-              <div className="flex items-center justify-between gap-2 text-xs"><span>#{p.id.slice(0,8)}</span><span className="font-semibold">{formatarMoeda(p.valor_total)}</span></div>
-              <p className="my-1.5 line-clamp-2 text-xs leading-relaxed">{p.pedido_itens.map((i) => `${i.quantidade}× ${i.produtos?.nome}`).join(" · ")}</p>
-              <p className="flex items-center gap-1 text-xs text-neutro-500">{diaChat(p.data_pedido).slice(0,5)} · {STATUS_LABEL[p.status]}<ArrowUpRight className="ml-auto size-3.5 shrink-0" /></p>
-            </Link>
-          ))}
-        </div>
+      {cliente && saldo?.cliente === cliente && <>
         <Link href={`/clientes?cliente=${cliente}`} className="block rounded-xl bg-salvia-bg p-3 text-salvia-text hover:bg-salvia/20">
           <p className="flex items-center gap-2 text-sm font-semibold"><Stamp className="size-4" />Fidelidade</p>
           <p className="mt-1 text-xs">{fidelidade.cortesias ? `${fidelidade.cortesias} cortesia(s) a entregar` : `${fidelidade.carimbos} de ${META_FIDELIDADE} carimbos`}</p>

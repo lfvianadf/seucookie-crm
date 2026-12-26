@@ -90,14 +90,12 @@ export async function criarEncomenda(params: {
   return criarPedidoManual({ ...params, tipoVenda: "encomenda" });
 }
 
-export async function atualizarStatusPedido(id: string, status: PedidoStatus) {
+export async function atualizarStatusPedido(id: string, status: PedidoStatus, versao?: string) {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("pedidos")
-    .update({ status })
-    .eq("id", id)
-    .select("tipo_venda")
-    .single();
+  const consulta = supabase.from("pedidos").update({ status }).eq("id", id);
+  // Evita que uma ficha antiga reverta um pagamento ou uma etapa de outro atendente.
+  if (versao) consulta.eq("updated_at",versao);
+  const { data, error } = await consulta.select("tipo_venda,status,pagamento_recebido,updated_at,link_cartao_enviado_em").single();
   if (error) throw error;
   revalidatePath("/clientes");
   revalidatePath("/okrs");
@@ -106,10 +104,12 @@ export async function atualizarStatusPedido(id: string, status: PedidoStatus) {
   revalidatePath("/");
   revalidatePath("/financeiro");
   revalidatePath("/insumos", "layout");
+  if (versao) return data;
 }
 
 export async function atualizarPedido(params: {
   pedidoId: string;
+  versao?: string;
   itens: (ItemCarrinho & { id?: string })[];
   observacoes?: string;
   dataEntregaPrevista?: string | null;
@@ -160,12 +160,11 @@ export async function atualizarPedido(params: {
     dadosAtualizados.data_entrega_prevista = dataEntregaPrevista;
   }
 
-  const { error: updateError } = await supabase
-    .from("pedidos")
-    .update(dadosAtualizados)
-    .eq("id", pedidoId);
-
+  const consulta = supabase.from("pedidos").update(dadosAtualizados).eq("id", pedidoId);
+  if (params.versao) consulta.eq("updated_at", params.versao);
+  const { data: alterado, error: updateError } = await consulta.select("updated_at,link_cartao_enviado_em").maybeSingle();
   if (updateError) throw new Error(updateError.message);
+  if (!alterado) throw new Error("O pedido mudou. Confira a ficha antes de editar.");
 
   // reconcilia por id do item (não por produto_id) — um pedido pode ter
   // duas boxes com o mesmo produto_id e composições diferentes, então
@@ -222,6 +221,7 @@ export async function atualizarPedido(params: {
   revalidatePath("/pedidos");
   revalidatePath("/encomendas");
   revalidatePath("/financeiro");
+  if (params.versao) return alterado;
 }
 
 export async function excluirPedido(id: string) {
@@ -256,11 +256,40 @@ export async function salvarEmbalagensPedido(pedidoId: string, embalagens: { ins
   return { erro: null };
 }
 
-export async function enviarPedidoFormulario(params: Parameters<typeof criarPedidoManual>[0]) {
+export async function enviarPedidoFormulario(params: Parameters<typeof criarPedidoManual>[0],
+  chat?: { clienteId: string; abertos: string[] }) {
   try {
-    await criarPedidoManual(params);
-    return { erro: null };
+    if (chat) {
+      const supabase = await createClient();
+      const { data, error } = await supabase.rpc("chat_criar_pedido", {
+        p_cliente: chat.clienteId, p_abertos: chat.abertos, p_itens: params.itens,
+        p_embalagens: params.embalagens ?? [], p_observacoes: params.observacoes ?? null,
+      });
+      if (error) return { erro: error.message };
+      for (const rota of ["/pedidos","/clientes","/okrs","/financeiro","/"]) revalidatePath(rota);
+      revalidatePath("/insumos", "layout");
+      return { erro: null, id: data };
+    }
+    const pedido = await criarPedidoManual(params);
+    return { erro: null, id: pedido.id };
   } catch (error) {
     return { erro: error instanceof Error ? error.message : "Não foi possível salvar o pedido." };
   }
+}
+
+export async function marcarLinkCartao(id: string, anterior: string | null, valor: number) {
+  const supabase = await createClient();
+  const acesso = await supabase.from("chat_equipe").select("usuario_id").maybeSingle();
+  if (!acesso.data) return { erro: "Acesso restrito à equipe de atendimento." };
+  const consulta = supabase.from("pedidos")
+    .update({ link_cartao_enviado_em: anterior ? null : new Date().toISOString() })
+    .eq("id", id).eq("tipo_venda", "varejo").in("origem", ["whatsapp","site"])
+    .neq("status", "cancelado").eq("pagamento_recebido", false).eq("valor_total", valor)
+    .like("observacoes", "%WhatsApp · % · Enviar link do cartão%");
+  if (anterior) consulta.eq("link_cartao_enviado_em", anterior);
+  else consulta.is("link_cartao_enviado_em", null);
+  const { data, error } = await consulta.select("link_cartao_enviado_em,updated_at").maybeSingle();
+  if (error || !data) return { erro: "O pedido mudou. Atualize a ficha e confira o pagamento." };
+  revalidatePath("/pedidos");
+  return { erro: null, pedido: data };
 }

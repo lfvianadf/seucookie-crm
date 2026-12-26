@@ -20,7 +20,8 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
       "2026-07-13_buscar_cliente_por_telefone", "2026-07-14_tipo_produto_box",
       "2026-07-14_pedido_item_composicao", "2026-08-04_preco_variavel_box",
       "2026-08-06_perdas", "2026-08-29_telefone_digitos", "2026-08-31_tipo_venda_e_canal",
-      "2026-08-31c_encomenda_acerto",
+      "2026-08-31c_encomenda_acerto", "2026-09-07_pedido_ifood", "2026-09-07b_pedido_ifood_valor_liquido",
+      "20261105221328_crm_mcp_atomic_writes",
     ]) await migrar(nome);
     await db.exec("grant select, insert on all tables in schema public to anon, authenticated; set role anon");
     await assert.rejects(db.query("insert into clientes(nome,telefone) values ('Teste','84900000000') returning id"), /row-level security/);
@@ -48,7 +49,8 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
       grant usage on schema vault to service_role;
       grant select on all tables in schema vault to service_role;
       grant delete on vault.secrets to service_role;
-      alter table pedidos add column pagamento_recebido boolean;
+      alter table pedidos add column pagamento_recebido boolean default false;
+      grant update on clientes to authenticated;
       grant usage on schema auth to service_role;
       grant all on all tables in schema public to service_role;`);
     for (const nome of [
@@ -58,7 +60,24 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
       "20261226152016_atendimento_vendas_whatsapp",
       "20261226152223_identificar_pedidos_pelo_historico",
       "20261226164242_mensagens_e_perfis_whatsapp",
+      "20261226194738_atendimento_pedidos_e_indicadores",
     ]) await migrar(nome);
+    const membro = await scalar("select usuario_id from chat_equipe");
+    await db.exec(`create or replace function auth.uid() returns uuid language sql as $uid$
+      select nullif(current_setting('teste.usuario',true),'')::uuid $uid$;
+      set role anon;`);
+    const indicadores = () => scalar("select chat_indicadores_agente(7)");
+    const pendencias = () => scalar("select count(*)::int from chat_pendencias");
+    await assert.rejects(indicadores(), /permission denied/);
+    await assert.rejects(pendencias(), /permission denied/);
+    await db.exec("set role authenticated");
+    await assert.rejects(indicadores(), /Acesso restrito/);
+    await assert.rejects(scalar("select chat_criar_pedido(null,null,null,null,null)"),/Acesso restrito/);
+    assert.equal(await pendencias(),0);
+    await db.exec(`set teste.usuario='${membro}'`);
+    await assert.rejects(scalar("select chat_indicadores_agente(91)"),/Período inválido/);
+    assert.equal((await indicadores()).conversas,0);
+    await db.exec("reset role; set teste.usuario=''");
     const cookie = await scalar("insert into produtos(nome,preco,acrescimo_box,qtd_estoque) values ('Nutella',10.90,1.99,12) returning id");
     const caixa = await scalar("insert into produtos(nome,preco,tipo_produto,qtd_cookies_box) values ('Combo',20,'box',2) returning id");
     await db.query("insert into produto_box_itens values ($1,$2)",[caixa,cookie]);
@@ -236,6 +255,56 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
     assert.equal((await ficha()).previa,"Você: Mensagem apagada");
     assert.equal(await estoque(),0);
     assert.equal(await contagem(),vendas);
+
+    // A mesma conversa gerou mais de uma venda, houve cancelamento e um checkout já existente.
+    await db.exec("update chat_mensagens set estado='entregue' where pedido_agente_id is not null; set role authenticated");
+    await db.exec(`set teste.usuario='${membro}'`);
+    const relatorio = await indicadores();
+    assert.equal(relatorio.conversas,1);
+    assert.equal(relatorio.convertidas,1);
+    assert.equal(relatorio.repasses,1);
+    assert.equal(relatorio.pedidos,2);
+    assert.equal(relatorio.site,1);
+    assert.equal(relatorio.valor,139.52);
+    assert.equal(relatorio.recebido,0);
+    const idLink = await scalar("select pedido_id from chat_pendencias where pagamento='cartao'");
+    assert.ok(idLink);
+    assert.equal(await scalar("select conversa_id from chat_pendencias where pedido_id=$1",[site]),conversa);
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pagamento='pix'"),2);
+    await db.query("update pedidos set link_cartao_enviado_em=now(),status='pronto' where id=$1",[idLink]);
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pedido_id=$1 and logistica and pagamento='pagamento'",[idLink]),1);
+    await db.query("update pedidos set valor_total=72 where id=$1",[idLink]);
+    assert.equal(await scalar("select pagamento from chat_pendencias where pedido_id=$1",[idLink]),"cartao");
+    await db.query("update pedidos set valor_total=69.76 where id=$1",[idLink]);
+    await db.query("update pedidos set pagamento_recebido=true where id=$1",[idLink]);
+    assert.equal(await scalar("select logistica and pagamento is null from chat_pendencias where pedido_id=$1",[idLink]),true);
+    assert.equal((await indicadores()).recebido,0);
+    await db.query("update pedidos set status='entregue' where id=$1",[idLink]);
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pedido_id=$1",[idLink]),0);
+    assert.equal((await indicadores()).recebido,69.76);
+    await db.exec("update pedidos set pagamento_recebido=null where not pagamento_recebido and status='entregue'");
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pagamento='pix'"),1);
+    const manual = (abertos=[]) => scalar("select chat_criar_pedido($1,$2,'[]','WhatsApp · Retirada pelo cliente · Pix',$3)",
+      [pedido.cliente_id,JSON.stringify([{produto_id:cookie,quantidade:1,preco_unitario:10.90}]),abertos]);
+    await assert.rejects(manual(), /pedido em andamento/);
+    await assert.rejects(manual([null]), /pedido em andamento/);
+    await db.query("update produtos set qtd_estoque=5 where id=$1",[cookie]);
+    const vendaChat=await manual([site]);
+    assert.equal(await estoque(),4);
+    await assert.rejects(manual([site]),/pedido em andamento/);
+    assert.equal(await scalar("select origem from pedidos where id=$1",[vendaChat]),"whatsapp");
+    assert.equal((await indicadores()).pedidos,2);
+    await db.query("update pedidos set observacoes='WhatsApp · Entrega a combinar com a equipe · Pix', pagamento_recebido=true where id=$1",[vendaChat]);
+    assert.equal(await scalar("select logistica and pagamento is null from chat_pendencias where pedido_id=$1",[vendaChat]),true);
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pedido_id=$1",[vendaChat]),1);
+    await db.exec("set role service_role; update chat_conversas set atendimento='equipe',nao_lidas=0");
+    await receber("Alguém pode conferir?");
+    await db.exec("set role authenticated; update chat_conversas set nao_lidas=0");
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pedido_id is null and conversa_id=$1",[conversa]),1);
+    await db.exec("update chat_conversas set arquivada=true");
+    assert.equal(await scalar("select count(*)::int from chat_pendencias where pedido_id is null"),0);
+    await db.exec("set teste.usuario=''");
+    assert.equal(await pendencias(),0);
   } finally {
     await db.close();
   }

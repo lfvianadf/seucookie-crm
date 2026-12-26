@@ -47,3 +47,12 @@ test("WhatsApp diferencia DDI e DDD 55 e ignora telefones incompletos", () => {
     assert.equal(linkWhatsApp(telefone, "Oi"), null);
   }
 });
+
+test("Instrução do cartão acompanha o registro do envio e o pagamento", () => {
+  const pedido = { origem:"whatsapp", status:"pronto", pagamento_recebido:false,
+    observacoes:"WhatsApp · Retirada pelo cliente · Enviar link do cartão\nEmbalar para presente." };
+  assert.equal(instrucaoChat(pedido),"Retirada pelo cliente · Enviar link do cartão");
+  assert.equal(instrucaoChat({...pedido,link_cartao_enviado_em:"2026-12-26T01:00:00Z"}),"Retirada pelo cliente · Link enviado");
+  assert.equal(instrucaoChat({...pedido,pagamento_recebido:true}),"Retirada pelo cliente · Cartão");
+  assert.equal(instrucaoChat({...pedido,status:"cancelado"}),"Retirada pelo cliente · Cartão");
+});

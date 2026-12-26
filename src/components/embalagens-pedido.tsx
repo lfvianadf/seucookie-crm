@@ -33,13 +33,14 @@ export function SelecionarEmbalagens({ opcoes, quantidades, onChange }: {
   );
 }
 
-export function EmbalagensDoPedido({ pedidoId, consumos, opcoes, cookies, cancelado, fechado }: {
+export function EmbalagensDoPedido({ pedidoId, consumos, opcoes, cookies, cancelado, fechado, aoSalvar }: {
   pedidoId: string;
   consumos: ConsumoEmbalagem[];
   opcoes: EmbalagemDisponivel[];
   cookies: number;
   cancelado: boolean;
   fechado: boolean;
+  aoSalvar?: () => void;
 }) {
   const [edicao, setEdicao] = useState<Record<string, number> | null>(null);
   const [erro, setErro] = useState("");
@@ -70,6 +71,7 @@ export function EmbalagensDoPedido({ pedidoId, consumos, opcoes, cookies, cancel
                 const resultado = await salvarEmbalagensPedido(pedidoId, listaEmbalagens(edicao));
                 if (resultado.erro) { setErro(resultado.erro); return; }
                 setEdicao(null);
+                aoSalvar?.();
                 toast("Embalagens salvas");
               } catch { setErro("Não foi possível salvar as embalagens."); }
             })}><Save /></IconButton>

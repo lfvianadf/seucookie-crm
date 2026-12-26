@@ -20,6 +20,7 @@ import { EmptyState } from "./ui/empty-state";
 import { Select } from "./ui/field";
 import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import {
+  confirmarMudanca,
   STATUS_ORDEM,
   STATUS_LABEL,
   STATUS_TONE,
@@ -63,15 +64,18 @@ export function PedidosKanban({
   useEffect(() => {
     const supabase = createClient();
     // Busca a venda completa após o commit, mantendo o mês e o filtro da tela.
+    let timer: ReturnType<typeof setTimeout>;
+    function recarregar() {
+      clearTimeout(timer);
+      timer = setTimeout(() => router.refresh(), 250);
+    }
     const canal = supabase.channel("pedidos-da-loja")
       .on("postgres_changes", {
         event: "INSERT", schema: "public", table: "pedidos", filter: "origem=in.(site,whatsapp)",
-      }, () => router.refresh())
+      }, recarregar)
       .on("postgres_changes", {
-        event:"UPDATE", schema:"public", table:"pedidos", filter:"origem=eq.site",
-      }, evento => {
-        if (evento.new.status === "novo" && evento.new.observacoes?.includes("WhatsApp · ")) router.refresh();
-      })
+        event:"UPDATE", schema:"public", table:"pedidos", filter:"tipo_venda=eq.varejo",
+      }, recarregar)
       .subscribe();
     let ocultoDesde = 0;
     const aoVoltar = () => {
@@ -80,6 +84,7 @@ export function PedidosKanban({
     };
     document.addEventListener("visibilitychange", aoVoltar);
     return () => {
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", aoVoltar);
       void supabase.removeChannel(canal);
     };
@@ -138,31 +143,26 @@ export function PedidosKanban({
   function moverPedido(id: string, status: PedidoStatus) {
     const pedido = pedidos.find(p => p.id === id);
     if (!pedido || pedido.status === status) return;
-    if (pedido.pagamento_recebido && (pedido.status === "entregue" || status === "cancelado")) {
-      const valor = formatarMoeda(pedido.valor_liquido_recebido ?? pedido.valor_total);
-      confirmar({
-        titulo: status === "cancelado" ? "Cancelar o pedido pago?" : "Reabrir o pedido pago?",
-        texto: (pedido.status === "entregue" ? valor + " serão estornados do caixa. " : "")
-          + (status === "cancelado" ? "O pagamento será desmarcado e o estoque será devolvido."
-            : "O pagamento continua confirmado e volta ao caixa quando o pedido for entregue de novo."),
-        botao: status === "cancelado" ? "Cancelar pedido" : "Reabrir pedido",
-        destrutiva: true,
-        confirmar: () => atualizarEtapa(id, status, pedido.status),
-      });
-    } else atualizarEtapa(id, status, pedido.status);
+    const aviso = confirmarMudanca(pedido, status);
+    const mudar = () => atualizarEtapa(pedido, status);
+    if (aviso) confirmar({ ...aviso, confirmar: mudar });
+    else mudar();
   }
 
-  function atualizarEtapa(id: string, status: PedidoStatus, anterior: PedidoStatus) {
+  function atualizarEtapa(pedido: Pedido, status: PedidoStatus) {
+    const { id, status: anterior } = pedido;
     setPedidos((prev) => prev.map((p) => p.id === id ? { ...p, status } : p));
     startTransition(async () => {
       try {
-        await atualizarStatusPedido(id, status);
+        const salvo = await atualizarStatusPedido(id, status, pedido.updated_at);
+        if (salvo) setPedidos(lista => lista.map(p => p.id === id && p.status === status ? { ...p, ...salvo } : p));
         toast(status === "cancelado"
           ? "Pedido cancelado. Estoque atualizado."
           : `Pedido movido para "${STATUS_LABEL[status]}"`);
       } catch {
         if (anterior) setPedidos((prev) => prev.map((p) =>
           p.id === id && p.status === status ? { ...p, status: anterior } : p));
+        router.refresh();
         toast(anterior === "cancelado"
           ? "Não foi possível reabrir. Confira o estoque de cookies e embalagens."
           : "Não foi possível alterar o status.", "error");

@@ -1,3 +1,4 @@
+import { formatarMoeda } from "./formatacao";
 import type { PedidoStatus } from "@/lib/types/database";
 import type { BadgeTone } from "@/components/ui/badge";
 
@@ -34,3 +35,19 @@ export const STATUS_SELECT_CLASSES: Record<BadgeTone, string> = {
   atencao: "bg-atencao-bg text-atencao-text",
   erro: "bg-erro-bg text-erro-text",
 };
+
+export function confirmarMudanca(
+  pedido: { status: PedidoStatus; pagamento_recebido: boolean | null; valor_total: number; valor_liquido_recebido: number | null },
+  status: PedidoStatus,
+) {
+  if (!pedido.pagamento_recebido || (pedido.status !== "entregue" && status !== "cancelado")) return;
+  const valor = formatarMoeda(pedido.valor_liquido_recebido ?? pedido.valor_total);
+  return {
+    titulo: status === "cancelado" ? "Cancelar o pedido pago?" : "Reabrir o pedido pago?",
+    texto: (pedido.status === "entregue" ? valor + " serão estornados do caixa. " : "")
+      + (status === "cancelado" ? "O pagamento será desmarcado e o estoque será devolvido."
+        : "O pagamento continua confirmado e volta ao caixa quando o pedido for entregue de novo."),
+    botao: status === "cancelado" ? "Cancelar pedido" : "Reabrir pedido",
+    destrutiva: true,
+  };
+}

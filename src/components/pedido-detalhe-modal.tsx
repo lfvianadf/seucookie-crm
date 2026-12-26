@@ -3,7 +3,8 @@
 import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
 
 import { useState, useTransition } from "react";
-import { Wallet, Phone, MapPin, Pencil, X, AlertCircle } from "lucide-react";
+import { CreditCard, Wallet, Phone, MapPin, Pencil, X, AlertCircle } from "lucide-react";
+import { CondicoesPedido } from "./condicoes-pedido";
 import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
 import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import { definirRecebimentoPedido } from "@/lib/actions/caixa";
@@ -11,13 +12,13 @@ import { Confirmacao } from "@/components/confirmacao";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatarMoeda, instrucaoChat } from "@/lib/formatacao";
+import { formatarMoeda, instrucaoChat, instrucaoOriginal, observacoesAtendimento } from "@/lib/formatacao";
 import { formatarTelefone } from "@/lib/telefone";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { atualizarPedido, excluirPedido } from "@/lib/actions/pedidos";
+import { atualizarPedido, excluirPedido, marcarLinkCartao } from "@/lib/actions/pedidos";
 import {
   STATUS_ORDEM,
   STATUS_LABEL,
@@ -46,8 +47,10 @@ export type Pedido = {
   valor_total: number;
   valor_liquido_recebido: number | null;
   pagamento_recebido: boolean | null;
+  link_cartao_enviado_em: string | null;
   observacoes: string | null;
   data_pedido: string;
+  updated_at: string;
   clientes: { id: string; nome: string; telefone: string; endereco: string | null } | null;
   pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
@@ -68,29 +71,44 @@ export function PedidoDetalheModal({
   onStatusChange,
   onDeleted,
   onUpdated,
+  emAtendimento = false,
+  atualizando = false,
 }: {
   pedido: Pedido | null;
   embalagens: EmbalagemDisponivel[];
   produtos: Produto[];
   onClose: () => void;
   onStatusChange: (id: string, status: PedidoStatus) => void;
-  onDeleted: (id: string) => void;
+  onDeleted?: (id: string) => void;
+  emAtendimento?: boolean;
+  atualizando?: boolean;
   onUpdated: (pedido: Pedido) => void;
 }) {
   const [modoEdicao, setModoEdicao] = useState(false);
   const [itensEdicao, setItensEdicao] = useState<ItemEdicao[]>([]);
+  const [entrega, escolherEntrega] = useState("");
+  const [pagamento, escolherPagamento] = useState("");
   const [observacoesEdicao, setObservacoesEdicao] = useState("");
   const [produtoParaAdicionar, setProdutoParaAdicionar] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
 
+  const instrucao = pedido && instrucaoOriginal(pedido);
+  const observacoes = instrucao ? pedido?.observacoes?.replace(/^WhatsApp · .+$/m, "").trim() : pedido?.observacoes;
+  const combinar = pedido && (pedido.origem === "site" || pedido.origem === "whatsapp")
+    && pedido.pagamento_recebido === false && pedido.status !== "cancelado" &&
+    (!instrucao || /^(Retirada na loja|Retirada pelo cliente|Uber solicitado e pago pelo cliente|Entrega a combinar com a equipe) · (Pix|Enviar link do cartão|Na retirada)$/.test(instrucao));
+
   function iniciarEdicao() {
     if (!pedido) return;
     setItensEdicao(
       pedido.pedido_itens.map((i) => ({ ...i, key: i.id }))
     );
-    setObservacoesEdicao(pedido.observacoes ?? "");
+    const [tipo, forma] = instrucao?.split(" · ") ?? [];
+    escolherEntrega(tipo === "Retirada na loja" ? "Retirada pelo cliente" : tipo ?? "");
+    escolherPagamento(forma ?? "");
+    setObservacoesEdicao(observacoes ?? "");
     setErro(null);
     setModoEdicao(true);
   }
@@ -140,6 +158,12 @@ export function PedidoDetalheModal({
     if (!pedido) return;
     setErro(null);
 
+    if (combinar && (entrega || pagamento || instrucao) && (!entrega || !pagamento)) {
+      setErro("Escolha como o cliente vai receber e pagar o pedido.");
+      return;
+    }
+    const texto = combinar ? observacoesAtendimento(entrega,pagamento,observacoesEdicao)
+      : [instrucao && "WhatsApp · " + instrucao,observacoesEdicao.trim()].filter(Boolean).join("\n");
     if (itensEdicao.length === 0) {
       setErro("O pedido precisa de ao menos um item.");
       return;
@@ -157,19 +181,20 @@ export function PedidoDetalheModal({
 
     startTransition(async () => {
       try {
-        await atualizarPedido({
+        const salvo = await atualizarPedido({
           pedidoId: pedido.id,
+          versao: pedido.updated_at,
           itens: itensEdicao.map((i) => ({
             id: i.id,
             produto_id: i.produto_id,
             quantidade: i.quantidade,
             preco_unitario: i.preco_unitario,
           })),
-          observacoes: observacoesEdicao.trim() || undefined,
+          observacoes: texto || undefined,
         });
 
         onUpdated({
-          ...pedido,
+          ...pedido, ...salvo,
           pedido_itens: itensEdicao.map((i) => ({
             id: i.id ?? i.key,
             produto_id: i.produto_id,
@@ -178,7 +203,7 @@ export function PedidoDetalheModal({
             produtos: i.produtos,
             pedido_item_composicao: i.pedido_item_composicao,
           })),
-          observacoes: observacoesEdicao.trim() || null,
+          observacoes: texto || null,
           valor_total: novoValorTotal,
         });
         toast(pedido.status === "cancelado"
@@ -186,7 +211,7 @@ export function PedidoDetalheModal({
           : "Pedido atualizado, estoque ajustado");
         setModoEdicao(false);
       } catch {
-        setErro("Não foi possível salvar. Tente novamente.");
+        setErro("Não foi possível salvar. Reabra a ficha para conferir se o pedido ou o estoque mudou.");
       }
     });
   }
@@ -220,6 +245,7 @@ export function PedidoDetalheModal({
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <select
                 aria-label="Etapa do pedido"
+                disabled={atualizando || isPending || modoEdicao}
                 value={pedido.status}
                 onChange={(e) =>
                   onStatusChange(pedido.id, e.target.value as PedidoStatus)
@@ -242,21 +268,27 @@ export function PedidoDetalheModal({
                 <IconButton aria-label="Editar pedido" title="Editar" onClick={iniciarEdicao}>
                   <Pencil className="h-4 w-4" strokeWidth={1.75} />
                 </IconButton>
-                <ConfirmDeleteButton
+                {onDeleted && <ConfirmDeleteButton
                   label={pedido.pagamento_recebido && pedido.status === "entregue" ? "o pedido e estornar o recebimento do caixa" : undefined}
                   itemName={`o pedido de ${pedido.clientes?.nome ?? "cliente"}`}
                   onConfirm={async () => {
                     await excluirPedido(pedido.id);
                     onDeleted(pedido.id);
                   }}
-                />
+                />}
               </div>
             )}
           </div>
 
-          {!modoEdicao && pedido.status !== "cancelado" && <Recebimento pedido={pedido} />}
+          {!modoEdicao && pedido.status !== "cancelado" && <Recebimento pedido={pedido} atualizar={onUpdated} bloqueado={atualizando} />}
 
-          {(pedido.clientes?.telefone || pedido.clientes?.endereco) && (
+          {modoEdicao && combinar && <div className="rounded-xl border border-border p-4">
+            <CondicoesPedido entrega={entrega} pagamento={pagamento} escolherEntrega={escolherEntrega} escolherPagamento={escolherPagamento} />
+            {pedido.link_cartao_enviado_em && <p className="mt-2 text-xs leading-relaxed text-atencao-text">
+              Se o valor mudar, gere outro link e confira o anterior no banco.
+            </p>}
+          </div>}
+          {(!modoEdicao || !combinar) && (pedido.clientes?.telefone || pedido.clientes?.endereco) && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-berinjela-50 p-4 text-sm text-neutro-700">
               <div className="min-w-0 flex-1 basis-36 space-y-2">
                 {pedido.clientes.telefone && (
@@ -270,7 +302,7 @@ export function PedidoDetalheModal({
                   </p>
                 )}
               </div>
-              <WhatsAppPedido pedido={pedido} />
+              {!emAtendimento && <WhatsAppPedido pedido={pedido} />}
             </div>
           )}
 
@@ -382,18 +414,19 @@ export function PedidoDetalheModal({
           </div>
 
           {!modoEdicao && <EmbalagensDoPedido key={pedido.id} pedidoId={pedido.id}
+            aoSalvar={emAtendimento ? () => onUpdated(pedido) : undefined}
             consumos={pedido.pedido_embalagens} opcoes={embalagens}
             cancelado={pedido.status === "cancelado"} fechado={false}
             cookies={pedido.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
               ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
 
           {!modoEdicao ? (
-            pedido.observacoes && (
+            observacoes && (
               <div>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutro-500">
                   Observações
                 </p>
-                <p className="text-sm text-neutro-700">{pedido.observacoes}</p>
+                <p className="text-sm whitespace-pre-wrap wrap-anywhere text-neutro-700">{observacoes}</p>
               </div>
             )
           ) : (
@@ -463,7 +496,10 @@ export function PedidoDetalheModal({
   );
 }
 
-function Recebimento({ pedido }: { pedido: Pedido }) {
+function Recebimento({ pedido, atualizar, bloqueado }: { pedido: Pedido; atualizar: (pedido: Pedido) => void; bloqueado: boolean }) {
+  const [confirmarLink, pedirLink] = useState(false);
+  const enviado = pedido.link_cartao_enviado_em;
+  const cartao = pedido.pagamento_recebido === false && instrucaoOriginal(pedido)?.endsWith(" · Enviar link do cartão");
   const [confirmando, confirmar] = useState(false);
   const [pendente, iniciar] = useTransition();
   const [erro, setErro] = useState("");
@@ -482,12 +518,26 @@ function Recebimento({ pedido }: { pedido: Pedido }) {
     setErro("");
     iniciar(async () => {
       try {
-        const resposta = await definirRecebimentoPedido(pedido.id, !pago, valor);
+        const resposta = await definirRecebimentoPedido(pedido.id, !pago, valor, pedido.updated_at);
         if (resposta.erro) return setErro(resposta.erro);
+        if (resposta.pedido) atualizar({ ...pedido, ...resposta.pedido });
         toast(pago ? "Recebimento desfeito" : "Pagamento confirmado");
       } catch {
         setErro("Não foi possível confirmar a alteração. Atualize o pedido antes de tentar novamente.");
       }
+    });
+  }
+
+  function salvarLink() {
+    setErro("");
+    iniciar(async () => {
+      try {
+        const resposta = await marcarLinkCartao(pedido.id, enviado, pedido.valor_total);
+        if (resposta.erro || !resposta.pedido)
+          return setErro(resposta.erro || "Confira se o link foi registrado.");
+        atualizar({ ...pedido, ...resposta.pedido });
+        toast(enviado ? "Link voltou às pendências de envio." : "Envio registrado. Aguardando pagamento.");
+      } catch { setErro("Não foi possível registrar o envio. Atualize a ficha."); }
     });
   }
 
@@ -500,10 +550,24 @@ function Recebimento({ pedido }: { pedido: Pedido }) {
           </p>
           <p className="mt-1 text-xs leading-relaxed text-neutro-500">{detalhe}</p>
         </div>
-        <Button variant={pago || pago === null ? "ghost" : "secondary"} size="sm" loading={pendente}
+        <Button variant={pago || pago === null ? "ghost" : "secondary"} size="sm" disabled={bloqueado} loading={pendente}
           className="max-sm:w-full" onClick={() => confirmar(true)}>{titulo}</Button>
       </div>
       {erro && <p role="alert" className="mt-2 text-sm text-erro-text">{erro}</p>}
+      {cartao && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <span className="flex items-center gap-2 text-sm font-medium"><CreditCard className="size-4" />
+          {enviado ? "Link enviado" : "Link do cartão pendente"}
+        </span>
+        <Button variant="ghost" size="sm" disabled={bloqueado || pendente} onClick={() => pedirLink(true)}>
+          {enviado ? "Desfazer marcação" : "Marcar link enviado"}
+        </Button>
+      </div>}
+      {confirmarLink && <Confirmacao fechar={() => pedirLink(false)} acao={{
+        titulo: enviado ? "Voltar a pedir o envio do link?" : "Já enviou o link ao cliente?",
+        texto: enviado ? "A central voltará a mostrar o link como pendente." :
+          "Marque somente se já enviou o link. O CRM mantém o pagamento em aberto e não envia nenhuma mensagem.",
+        botao: enviado ? "Desfazer marcação" : "Já enviei", confirmar: salvarLink,
+      }} />}
       {confirmando && <Confirmacao fechar={() => confirmar(false)} acao={{
         titulo: titulo + " de " + formatarMoeda(valor) + "?",
         texto: pago

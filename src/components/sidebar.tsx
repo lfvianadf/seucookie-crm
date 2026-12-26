@@ -10,6 +10,7 @@ import {
   Cookie,
   ClipboardList,
   MessagesSquare,
+  ListChecks,
   Workflow,
   Settings,
   Users,
@@ -34,6 +35,7 @@ const SECOES = [
     links: [
       { href: "/pedidos", label: "Pedidos", icon: ClipboardList },
       { href: "/chat", label: "Chat", icon: MessagesSquare },
+      { href: "/pendencias", label: "Pendências", icon: ListChecks },
       { href: "/automacoes", label: "Automações", icon: Workflow },
       { href: "/encomendas", label: "Encomendas", icon: PackageCheck },
       { href: "/clientes", label: "Clientes", icon: Users },
