@@ -25,6 +25,14 @@ Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone 
 - **Cartão fidelidade** prepara o PNG atualizado e sugere o agradecimento se o campo estiver vazio. A equipe revisa antes de enviar.
 - A caixa recebe novas mensagens individuais. Em WhatsApp, **Importar recentes** consulta as últimas 100 mensagens da instância e ignora grupos e duplicatas. A importação preserva as contagens de não lidas. Desconectar mantém o histórico.
 
+### Pedidos no Chat, pendências e indicadores
+
+Na ficha de um cliente vinculado, abra **Pedidos** para conferir os itens, alterar a etapa ou registrar um recebimento. Em **Novo pedido**, confira primeiro as vendas em aberto. Se uma delas veio do site, continue no mesmo pedido. Use **É outra compra** só quando o cliente estiver fazendo um pedido adicional. O CRM verifica novamente as vendas em aberto na hora de salvar.
+
+A [Central de pendências](https://admin.sigaseucookie.com.br/pendencias) reúne atendimentos que precisam da equipe, Pix para conferir, links de cartão, pagamentos e entregas. Um pedido pode aparecer em mais de um filtro. O atalho da conversa usa o vínculo confirmado. Registrar o envio do link de cartão mantém a cobrança em aberto até a confirmação do pagamento.
+
+Em [Indicadores do agente](https://admin.sigaseucookie.com.br/configuracoes?aba=indicadores), escolha hoje ou os últimos 7, 30 ou 90 dias. A conversão conta conversas com pelo menos uma nova venda do agente no WhatsApp. O painel separa as compras do site acompanhadas pelo agente, as vendas registradas e os valores entregues e pagos.
+
 ## Mensagens e perfil do WhatsApp
 
 Passe o cursor sobre uma mensagem enviada pela loja ou toque nos três pontos ao lado do balão. O menu está disponível depois que a linha confirma o envio.
@@ -92,11 +100,28 @@ Cada ação da regra entra na fila uma vez por pedido, etapa e destino. Pedidos 
 
 Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente ou recusado, confira a linha e a conversa antes de usar **Tentar envio**. Se o WhatsApp deixou de confirmar um envio, verifique no aparelho para evitar mensagens duplicadas. As quatro ferramentas de gestão de regras estão em [MCP.md](./MCP.md).
 
+### Simular antes de ativar
+
+1. Em **Automações**, escolha o fluxo e clique no frasco **Simular fluxo**. O simulador usa as edições atuais do quadro, inclusive as que ainda não foram salvas.
+2. Busque um cliente por nome, apelido ou telefone. Escolha um dos dez pedidos de varejo mais recentes que não foram cancelados ou crie um cenário fictício com canal, valor e quantidade de cookies.
+3. Escolha o evento. Confira quais ações seriam executadas, as mensagens, a linha, o aviso interno e a prévia do cartão. Um alerta indica ações já registradas para o mesmo pedido, etapa e destino.
+4. O saldo atual já inclui os pedidos em aberto. Um cenário fictício soma a quantidade indicada. Um cancelamento simulado desconta a quantidade do pedido real. A simulação não salva alterações, ativa regras ou envia mensagens.
+
+## Remarketing manual
+
+Em [Remarketing](https://admin.sigaseucookie.com.br/remarketing), abra a conversa para conhecer o contexto. Use **Preparar mensagem** para escolher a linha, revisar o texto e confirmar a autorização do destinatário. Só o botão **Enviar pelo WhatsApp** solicita o envio individual pela UAZAPI.
+
+- **Compra sem conclusão** considera pedidos iniciados no Chat, inclusive um resumo do agente sem venda posterior. O CRM não acompanha carrinhos anônimos no site.
+- **Interesse recente** considera sinais em mensagens ou nas notas do agente. Os dois filtros do Chat usam os últimos 30 dias. Confira a conversa antes de abordar a pessoa.
+- **Perto da cortesia** considera cartões com 8 ou 9 cookies. O CRM descarta compras em andamento, números da loja e contatos internos. Sugere um contato por número após pelo menos duas horas sem atividade.
+- **Últimos contatos** mostra a última tentativa por telefone. Confira o Chat se faltar confirmação. Uma nova sugestão após o envio requer pelo menos sete dias e um novo sinal. Não há repetição automática.
+- **Pausar sugestões** retira o número da lista em todas as linhas. Em **Pausados**, é possível retomar as sugestões. Pedidos de saída reconhecidos, como **PARAR**, continuam bloqueando o remarketing.
+
 ## Operação técnica
 
 O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Os membros compartilham o histórico e as configurações de atendimento. Apenas quem tem `chat_equipe.gerencia_integracoes` pode cadastrar ou remover credenciais, parear aparelhos e importar históricos. O administrador original tem essa autorização. Novos membros ficam sem ela por padrão. Os próprios membros não podem alterar esse acesso.
 
-Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat`, `vinculo_nono_digito_chat`, `alternancia_agente_equipe_chat`, `atendimento_vendas_whatsapp`, `identificar_pedidos_pelo_historico`, `fluxos_de_comunicacao_kanban` e `mensagens_e_perfis_whatsapp`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
+Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat`, `vinculo_nono_digito_chat`, `alternancia_agente_equipe_chat`, `atendimento_vendas_whatsapp`, `identificar_pedidos_pelo_historico`, `fluxos_de_comunicacao_kanban`, `mensagens_e_perfis_whatsapp`, `atendimento_pedidos_e_indicadores` e `remarketing_manual`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
 
 A fila de envios manuais usa um identificador único por mensagem. O servidor confere a conta da loja, reserva esse ID e envia com rastreamento à UAZAPI. A confirmação da fila ainda mantém o status **Enviando**. O webhook atualiza a entrega. Se faltar o recibo, o serviço consulta o rastreamento sem reenviar. O agente também usa a fila e confere os recibos. Os disparos do Kanban aguardam a confirmação do provedor.
 
