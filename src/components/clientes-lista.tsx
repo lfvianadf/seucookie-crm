@@ -89,7 +89,9 @@ export function ClientesLista({ clientes }: { clientes: Cliente[] }) {
         </div>
         <Busca label="Buscar por nome ou telefone" valor={busca} onChange={setBusca} />
       </div>
-      <span className="sr-only" role="status">{visiveis.length} clientes encontrados</span>
+      <span className="sr-only" role="status">
+        {visiveis.length === 1 ? "1 cliente encontrado" : `${visiveis.length} clientes encontrados`}
+      </span>
       {visiveis.length ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4 md:max-[855px]:grid-cols-2 xl:gap-5"
           style={{ "--carimbo": `url("${COOKIE_CARIMBO_BASE64}")` } as CSSProperties}>

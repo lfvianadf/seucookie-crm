@@ -246,7 +246,7 @@ export default async function FinanceiroPage({ searchParams }: {
       </div>
       {f.encomendasAbertas > 0 && (
         <section className="mt-4 rounded-2xl border border-atencao/30 bg-atencao-bg p-5">
-          <Link className="inline-flex items-center gap-2 font-semibold hover:underline" href="/encomendas" prefetch={false}>
+          <Link className="inline-flex items-center gap-2 font-semibold hover:underline" href="/encomendas?filtro=abertas" prefetch={false}>
             Encomendas em aberto ({f.encomendasAbertas}) <ArrowUpRight className="size-4" />
           </Link>
           {f.aReceber.pedidos > 0 && <p className="mt-2 text-sm">A receber pelas entregas sem acerto ({f.aReceber.pedidos}) · <strong>{reais(f.aReceber.valor)}</strong></p>}

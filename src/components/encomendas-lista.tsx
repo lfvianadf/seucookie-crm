@@ -27,7 +27,7 @@ type Encomenda = Omit<EncomendaDetalhe, "acerto"> & {
 
 const prioridade: SituacaoEncomenda[] = ["atrasada", "entregue_pendente", "agendada", "acertada", "cancelada"];
 const opcoes = {
-  todas: "Todas", entregar: "A entregar", atrasada: "Atrasadas", entregue_pendente: "A receber",
+  todas: "Todas", abertas: "Em aberto", entregar: "A entregar", atrasada: "Atrasadas", entregue_pendente: "A receber",
   agendada: "Agendadas", acertada: "Acertadas", cancelada: "Canceladas",
 };
 const colunas = "grid items-center gap-x-3 grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_7rem_10rem_7.5rem_1.25rem] xl:grid-cols-[minmax(0,1fr)_9rem_11rem_9rem_1.25rem]";
@@ -66,7 +66,8 @@ export function EncomendasLista({ encomendasIniciais, produtos, embalagens, hoje
   });
   const selecionada = lista.find(e => e.id === selecionadaId);
   const { quantidades, entregar, receber, recebido } = resumirEncomendas(lista);
-  const totais = { ...quantidades, todas: lista.length, entregar: quantidades.agendada + quantidades.atrasada };
+  const aEntregar = quantidades.agendada + quantidades.atrasada;
+  const totais = { ...quantidades, todas: lista.length, entregar: aEntregar, abertas: aEntregar + quantidades.entregue_pendente };
   const resumo = [
     { chave: "entregar", titulo: "A entregar", valor: entregar, icone: Truck, cor: "bg-berinjela-50 text-berinjela",
       detalhe: [quantidades.atrasada && `${quantidades.atrasada} ${quantidades.atrasada === 1 ? "atrasada" : "atrasadas"}`,
@@ -79,6 +80,7 @@ export function EncomendasLista({ encomendasIniciais, produtos, embalagens, hoje
   const termo = textoParaBusca(busca);
   const telefone = normalizarTelefone(termo);
   const visiveis = lista.filter(e => (filtro === "todas" || e.situacao === filtro ||
+    (filtro === "abertas" && e.situacao !== "cancelada" && e.situacao !== "acertada") ||
     (filtro === "entregar" && (e.situacao === "agendada" || e.situacao === "atrasada"))) &&
     (!termo || textoParaBusca([e.clientes?.nome, ...e.pedido_itens.map(i => i.produtos?.nome)].join(" ")).includes(termo)
       || (telefone && normalizarTelefone(e.clientes?.telefone ?? "").includes(telefone))));
@@ -119,7 +121,7 @@ export function EncomendasLista({ encomendasIniciais, produtos, embalagens, hoje
         <Busca label="Buscar cliente, telefone ou produto" placeholder="Buscar cliente ou produto" valor={busca} onChange={setBusca} />
         <div className="grid w-full gap-2 min-[370px]:grid-cols-[1.2fr_1fr] sm:w-auto">
           <Select aria-label="Filtrar por situação" value={filtro} onChange={e => setFiltro(e.target.value)}>
-            {(["todas", "entregar", ...prioridade] as const).map(chave => chave !== "cancelada" || totais.cancelada > 0 || filtro === chave
+            {(["todas", "abertas", "entregar", ...prioridade] as const).map(chave => chave !== "cancelada" || totais.cancelada > 0 || filtro === chave
               ? <option key={chave} value={chave}>{opcoes[chave]} ({totais[chave]})</option> : null)}
           </Select>
           <Select aria-label="Ordenar encomendas" value={ordem} onChange={e => setOrdem(e.target.value)}>
@@ -130,9 +132,11 @@ export function EncomendasLista({ encomendasIniciais, produtos, embalagens, hoje
         </div>
       </div>
 
+      <span className="sr-only" role="status">
+        {visiveis.length === 1 ? "1 encomenda encontrada" : `${visiveis.length} encomendas encontradas`}
+      </span>
       {visiveis.length ? (
-        <section className="rounded-[1.25rem] border border-border bg-white shadow-sm">
-          <h2 className="sr-only" role="status">{visiveis.length} encomendas encontradas</h2>
+        <section aria-label="Lista de encomendas" className="rounded-[1.25rem] border border-border bg-white shadow-sm">
           <div aria-hidden className={`${colunas} border-b border-border px-5 py-3.5 text-[13px] font-semibold text-neutro-500 max-lg:hidden xl:px-6`}>
             <span>Cliente e produtos</span><span>Referência</span><span>Situação</span><span className="text-right">Valor</span>
           </div>
