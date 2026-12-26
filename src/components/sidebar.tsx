@@ -2,11 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import {
   LayoutDashboard,
   Cookie,
   ClipboardList,
+  MessagesSquare,
+  Workflow,
+  Settings,
   Users,
   Stamp,
   Package,
@@ -30,6 +35,8 @@ const SECOES = [
     titulo: "Vendas",
     links: [
       { href: "/pedidos", label: "Pedidos", icon: ClipboardList },
+      { href: "/chat", label: "Chat", icon: MessagesSquare },
+      { href: "/automacoes", label: "Automações", icon: Workflow },
       { href: "/encomendas", label: "Encomendas", icon: PackageCheck },
       { href: "/clientes", label: "Clientes", icon: Users },
       { href: "/fidelidade", label: "Fidelidade", icon: Stamp },
@@ -50,11 +57,42 @@ const SECOES = [
       { href: "/financeiro", label: "Financeiro", icon: Wallet },
       { href: "/maquinario", label: "Maquinário", icon: Wrench },
       { href: "/okrs", label: "Metas", icon: Target },
+      { href: "/configuracoes", label: "Configurações", icon: Settings },
     ],
   },
 ];
 
 const LINKS = SECOES.flatMap((s) => s.links);
+
+function ConversasNaoLidas() {
+  const [total, setTotal] = useState(0);
+  useEffect(() => {
+    const db = createClient();
+    let ativo = true;
+    let timer: ReturnType<typeof setTimeout>;
+    function atualizar() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(async () => {
+        const { count } = await db.from("chat_conversas").select("id", { count: "exact", head: true })
+          .eq("arquivada", false).gt("nao_lidas", 0);
+        if (ativo && count !== null) setTotal(count);
+      }, 250);
+    }
+    atualizar();
+    const canal = db.channel("indicador-chat").on("postgres_changes",
+      { event: "*", schema: "public", table: "chat_conversas" }, atualizar).subscribe();
+    document.addEventListener("visibilitychange", atualizar);
+    return () => {
+      ativo = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", atualizar);
+      void db.removeChannel(canal);
+    };
+  }, []);
+  return total > 0 ? <span className="ml-auto min-w-5 rounded-full bg-rosa px-1.5 text-center text-[11px] leading-5 font-semibold text-white"
+    aria-label={total === 1 ? "1 conversa não lida" : `${total} conversas não lidas`}>{total > 99 ? "99+" : total}</span> : null;
+}
 
 // o link ativo é o de href mais longo que casa com a rota atual — sem isso
 // /insumos ficaria aceso junto de /insumos/receitas.
@@ -140,6 +178,7 @@ export function Sidebar({
                       strokeWidth={1.75}
                     />
                     {link.label}
+                    {link.href === "/chat" && <ConversasNaoLidas />}
                   </Link>
                 );
               })}

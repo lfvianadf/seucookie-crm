@@ -6,7 +6,7 @@ O MCP chama as mesmas actions do CRM, com um cliente Supabase isolado por requis
 
 ## Ferramentas disponíveis
 
-O servidor oferece 50 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
+O servidor oferece 54 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
 
 | Área | Operações |
 | --- | --- |
@@ -17,6 +17,7 @@ O servidor oferece 50 ferramentas e reutiliza as ações e os cálculos das tela
 | Produções | Registrar, corrigir e estornar fornadas com os movimentos FIFO do banco |
 | Pedidos e encomendas | Criar, editar itens/observações/data, excluir e alternar entre os seis estados; registrar e desfazer acertos e destinar sobras |
 | Clientes | Criar, editar, excluir quando não houver histórico e consultar pedidos vinculados |
+| Automações | Consultar regras, números e disparos, salvar uma regra pausada, ativar, pausar e excluir regras inativas |
 | Fidelidade | Consultar saldo, gerar cartão PNG e preparar texto/link de WhatsApp, registrar/desfazer cortesia; não envia mensagens |
 | Financeiro | Resumo por mês ou intervalo, custos únicos/recorrentes/parcelados, encerramento de recorrência, perdas e estornos |
 | Metas | Criar, editar e excluir objetivos/resultados-chave, atualizar progresso manual e consultar indicadores automáticos |
@@ -31,6 +32,12 @@ As ferramentas resolvem cadastros por UUID. Consulte nomes antes de gravar. Edi�
 Cancelar devolve os cookies avulsos e os sabores das caixas ao estoque e as embalagens aos lotes. Itens natalinos continuam sob demanda. Editar ou excluir um pedido cancelado não movimenta o estoque. Reabrir exige saldo para todos os itens atuais e volta a consumir as embalagens pelo FIFO. Desfaça o acerto antes de cancelar ou excluir uma encomenda acertada. As exclusões continuam sujeitas aos vínculos e validações do banco.
 
 A aba **Entregas** ainda não possui operações implementadas na interface; o MCP permite apenas consultar sua tabela. Rotinas agendadas ficam a cargo do usuário/cliente MCP.
+
+### Regras do Kanban
+
+`consultar_automacoes` retorna as regras, linhas e os 50 últimos disparos, com filtro opcional por `pedidoId`. Use `salvar_automacao` para criar ou substituir uma regra inteira. Ela fica pausada. Para uma entrega com o cartão, use `etapa: "entregue"`, `mensagem: "{{fidelidade}}"`, `cartao: true` e `numero_id` da linha. A origem pode ser `manual`, `site`, `ifood` ou nula para todas.
+
+Use `ativar_automacao` com o ID e `ativa: true` apenas com autorização expressa para disparos reais. Para pausar, use `ativa: false`. `excluir_automacao` só remove regras pausadas e preserva o histórico. Criar ou mover um pedido para a etapa de uma regra ativa pode enviar uma mensagem. Veja [configuração do Chat](CHAT.md).
 
 ## Ativação em produção
 

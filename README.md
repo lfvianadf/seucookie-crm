@@ -2,6 +2,8 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Integração com Dot/ChatGPT por MCP: consulte [MCP.md](./MCP.md).
 
+Para configurar o WhatsApp, o agente e as automações de pedidos, consulte [Atendimento do Seu Cookie](./CHAT.md).
+
 ## Getting Started
 
 First, run the development server:

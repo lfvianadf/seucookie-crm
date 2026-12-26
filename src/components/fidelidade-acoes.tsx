@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/toast";
 import { registrarResgate } from "@/lib/actions/fidelidade";
 import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
 import { linkWhatsApp } from "@/lib/telefone";
-import { cartaoFidelidadeSvg } from "@/lib/cartao-svg";
+import { cartaoFidelidadePng } from "@/lib/cartao-png";
 
 export function FidelidadeAcoes({
   clienteId,
@@ -29,31 +29,6 @@ export function FidelidadeAcoes({
   const temCortesia = fidelidade.cortesias > 0;
   const mensagem = mensagemFidelidade(nome, fidelidade);
 
-  /** Rasteriza o cartão. PNG e não SVG porque o WhatsApp trata SVG como
-   *  documento — chegaria como anexo pra baixar, não como foto na conversa. */
-  function gerarPng(): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        // 2x pra não borrar quando o WhatsApp reamostra
-        const canvas = document.createElement("canvas");
-        canvas.width = 1800;
-        canvas.height = 1240;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return reject(new Error("sem canvas"));
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("sem blob"))),
-          "image/png"
-        );
-      };
-      img.onerror = () => reject(new Error("falha ao carregar svg"));
-      img.src =
-        "data:image/svg+xml;charset=utf-8," +
-        encodeURIComponent(cartaoFidelidadeSvg(nome, fidelidade));
-    });
-  }
-
   /**
    * Manda o cartão pro cliente.
    *
@@ -70,7 +45,7 @@ export function FidelidadeAcoes({
   async function enviarCartao() {
     setEnviando(true);
     try {
-      const blob = await gerarPng();
+      const blob = await cartaoFidelidadePng(nome, fidelidade);
       const primeiroNome = nome.trim().split(/\s+/)[0].toLowerCase();
       const arquivo = new File([blob], `cartao-${primeiroNome}.png`, {
         type: "image/png",

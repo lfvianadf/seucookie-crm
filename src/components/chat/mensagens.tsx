@@ -1,0 +1,98 @@
+"use client";
+
+import Image from "next/image";
+import { Fragment, useEffect, useState } from "react";
+import { Check, CheckCheck, Clock, Download, FileText, Loader2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { chamarChat, diaChat, erroChat, horarioChat } from "@/lib/chat";
+import type { Mensagem } from "@/lib/types/chat";
+
+function Texto({ texto }: { texto: string }) {
+  return <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+    {texto.split(/(https?:\/\/[^\s<>"']+)/gi).map((parte, i) => {
+      if (i % 2 === 0) return parte;
+      const url = parte.replace(/[.,!?;:)]+$/, "");
+      return <Fragment key={i}><a href={url} target="_blank" rel="noopener noreferrer"
+        className="font-medium text-[#255b70] underline underline-offset-2 hover:text-berinjela">{url}</a>{parte.slice(url.length)}</Fragment>;
+    })}
+  </p>;
+}
+
+function Anexo({ m }: { m: Mensagem }) {
+  const [url, setUrl] = useState("");
+  const [falha, setFalha] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [caminho, setCaminho] = useState("");
+  const arquivo = m.arquivo || caminho;
+  const nome = m.arquivo_nome ?? "Anexo";
+  useEffect(() => {
+    if (!arquivo) return;
+    let ativo = true;
+    async function assinar() {
+      const { data, error } = await createClient().storage.from("chat-anexos")
+        .createSignedUrl(arquivo, 3600, m.tipo === "documento" ? { download: nome } : {});
+      if (ativo && data) setUrl(data.signedUrl);
+      if (ativo && error) setFalha("Não foi possível acessar o anexo.");
+    }
+    void assinar();
+    const timer = setInterval(assinar, 3300000);
+    return () => { ativo = false; clearInterval(timer); };
+  }, [arquivo, m.tipo, nome]);
+
+  if (!url) return <div className="text-xs">
+    {arquivo && !falha ? <span className="flex items-center gap-2"><Loader2 className="size-4 animate-spin" />Abrindo anexo…</span> :
+      <button disabled={ocupado || m.estado === "enviando" || m.estado === "falhou"}
+        className="flex min-h-10 max-w-full cursor-pointer items-center gap-2 rounded-md border border-border px-2 hover:bg-white/50"
+        onClick={async () => {
+          setOcupado(true);
+          setFalha("");
+          try {
+            const r = await chamarChat<{ arquivo: string }>({ acao: "baixar", id: m.id, numeroId: m.numero_id });
+            setCaminho(r.arquivo);
+          } catch (e) { setFalha(erroChat(e)); }
+          finally { setOcupado(false); }
+        }}>
+        {ocupado ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Download className="size-4 shrink-0" />}
+        <span className="truncate">{m.estado === "falhou" ? nome : `Carregar ${nome}`}</span>
+      </button>}
+    {falha && <p role="alert" className="mt-1 text-erro-text">{falha}</p>}
+  </div>;
+  if (m.tipo === "imagem") return <a href={url} rel="noopener noreferrer" target="_blank" className="block w-fit max-w-full overflow-hidden rounded-lg">
+    <Image src={url} alt={nome} unoptimized width={320} height={300} className="max-h-72 w-auto max-w-full object-contain" />
+  </a>;
+  if (m.tipo === "video") return <video controls playsInline preload="metadata" aria-label={nome} className="max-h-72 max-w-full rounded-lg" src={url} />;
+  if (m.tipo === "audio") return <audio controls preload="metadata" aria-label={nome} className="h-11 w-64 max-w-full" src={url} />;
+  return <a href={url} download={nome} target="_blank" rel="noopener noreferrer"
+    className="flex min-h-12 max-w-full items-center gap-2 rounded-lg border border-border bg-white/60 px-3 py-2 hover:bg-white">
+    <FileText className="size-5 shrink-0 text-rosa" /><span className="min-w-0 flex-1 truncate text-xs font-medium">{nome}</span><Download className="size-4 shrink-0" />
+  </a>;
+}
+
+export function Bolha({ m, mostrarDia }: { m: Mensagem; mostrarDia: boolean }) {
+  const dia = diaChat(m.criada_em);
+  const alerta = m.estado === "falhou" || m.estado === "incerta";
+  return (
+    <>
+      {mostrarDia && <div className="my-4 text-center">
+        <span className="inline-block rounded-full border border-border bg-white px-3 py-1 text-xs font-medium text-neutro-500">
+          {dia === diaChat(new Date().toISOString()) ? "Hoje" : dia}
+        </span>
+      </div>}
+      <div className={`mb-2 flex ${m.saida ? "justify-end" : "justify-start"}`}>
+        <div className={`min-w-0 max-w-[88%] space-y-1.5 rounded-2xl border border-border px-3.5 pt-2.5 pb-2 text-sm leading-relaxed shadow-sm sm:max-w-[80%] ${m.saida ? "rounded-br-sm bg-[#e3eddf]" : "rounded-bl-sm bg-white"}`}>
+          {m.tipo !== "texto" && <Anexo m={m} />}
+          {m.texto && <Texto texto={m.texto} />}
+          <div className={`flex flex-wrap items-center justify-end gap-1 text-[11px] leading-none ${alerta ? "text-erro-text" : "text-neutro-500"}`}>
+            <span className="sr-only">{m.saida ? "Loja" : "Cliente"}</span>
+            {alerta && <span>{m.estado === "falhou" ? "Falha no envio" : "Sem confirmação"}</span>}
+            <time dateTime={m.criada_em}>{horarioChat(m.criada_em)}</time>
+            {m.saida && !alerta && <span title={m.estado} aria-label={m.estado} role="img">
+              {m.estado === "enviando" ? <Clock className="size-3.5" /> : m.estado === "enviada" ?
+                <Check className="size-3.5" /> : <CheckCheck className={`size-4 ${m.estado === "lida" ? "text-sky-700" : ""}`} />}
+            </span>}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

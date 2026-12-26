@@ -2,7 +2,8 @@
 
 import type { EmbalagemDisponivel } from "@/lib/embalagens";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
@@ -26,14 +27,26 @@ type BoxCookies = Record<
 
 export function NovoPedidoModal({
   produtos,
+  clienteInicial,
   embalagens,
   boxCookies,
 }: {
   embalagens: EmbalagemDisponivel[];
+  clienteInicial?: { id: string; nome: string; telefone: string; endereco: string | null };
   produtos: Produto[];
   boxCookies: BoxCookies;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!clienteInicial) return;
+    const frame = requestAnimationFrame(() => setOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, [clienteInicial]);
+  const router = useRouter();
+  function fechar() {
+    setOpen(false);
+    if (clienteInicial) router.replace("/pedidos");
+  }
   const toast = useToast();
 
   return (
@@ -45,17 +58,18 @@ export function NovoPedidoModal({
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={fechar}
         title="Novo pedido"
         description="Telefone, itens, confirmar. O mais rápido possível."
         maxWidth="max-w-3xl"
       >
         <NovoPedidoForm
+          clienteInicial={clienteInicial}
           embalagens={embalagens}
           produtos={produtos}
           boxCookies={boxCookies}
           onSuccess={() => {
-            setOpen(false);
+            fechar();
             toast("Pedido criado");
           }}
         />

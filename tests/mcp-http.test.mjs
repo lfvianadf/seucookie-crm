@@ -18,8 +18,26 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const sign = (s) => createHmac('sha256', secret).update(s).digest('base64url');
+  const disparo = { id: randomUUID(), chave: randomUUID() };
+  let cartao;
   const mock = createServer(async (req, res) => {
     const raw = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+    if (req.url === '/functions/v1/chat-whatsapp/automacao') {
+      const envio = new Request('http://localhost/', { method: 'POST', headers: req.headers, body: req, duplex: 'half' });
+      const form = req.headers['content-type']?.startsWith('multipart/form-data');
+      const dados = form ? Object.fromEntries(await envio.formData()) : await envio.json();
+      if (dados.chave !== disparo.chave || dados.id !== disparo.id || raw !== 'test-anon-key') {
+        res.writeHead(403); res.end(); return;
+      }
+      res.setHeader('content-type','application/json');
+      if (!form) {
+        res.end(JSON.stringify({ pedido: pedidoId, etapa: 'entregue', total: 24, nome: 'Clara Silva', saldo: 9, mensagem: '{{fidelidade}}', cartao: true }));
+      } else {
+        cartao = dados;
+        res.end(JSON.stringify({estado: 'enviado'}));
+      }
+      return;
+    }
     const [header, payload, signature] = raw.split('.');
     if (!signature || sign(`${header}.${payload}`) !== signature) {
       res.writeHead(401, { 'content-type': 'application/json' }); res.end(JSON.stringify({ message: 'Invalid token' })); return;
@@ -37,6 +55,10 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     if (failTable === table) { res.statusCode = 400; res.end(JSON.stringify({ message: 'Operação recusada pelo banco', code: '23503' })); return; }
     if (url.pathname.includes('/rpc/')) { res.end(JSON.stringify(randomUUID())); return; }
     const fixtures = {
+      chat_equipe: [{ usuario_id: claims.sub }],
+      chat_numeros: [{ id: clienteId, nome: 'Loja', estado: 'conectado', telefone: '558500000000' }],
+      chat_automacoes: [{ id: produtoId, nome: 'Entrega', numero_id: clienteId, ativa: false, cartao: true, etapa: 'entregue', mensagem: '{{fidelidade}}' }],
+      chat_disparos: [],
       produtos: [{ id: produtoId, nome: 'Cookie', tipo_produto: 'cookie', receita_id: receitaId, qtd_estoque: 17, preco: 10.9, canal: 'varejo', disponivel: true, produto_box_itens: [] }],
       insumos: [{ id: insumoId, nome: claims.sub, unidade_base: 'g', categoria: 'secos', custo_medio_por_unidade: 40, estoque_atual: 1000 }],
       receitas: [{ id: receitaId, nome: 'Massa', rendimento_cookies: 10 }],
@@ -102,6 +124,22 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
     assert.ok(ready, logs);
+    const entregar = body => fetch(new URL('/api/automacoes', origin), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    assert.equal((await entregar({})).status,400);
+    assert.equal((await entregar({ ...disparo, texto: 'substituição' })).status,400);
+    assert.equal((await entregar({ ...disparo, chave: randomUUID() })).status,403);
+    assert.equal(cartao,undefined);
+    assert.equal((await entregar(disparo)).status,204);
+    assert.equal(cartao.acao,'disparar');
+    assert.match(cartao.texto,/Oi, Clara!/);
+    assert.match(cartao.texto,/falta só 1 cookie/);
+    assert.equal(cartao.arquivo.type,'image/png');
+    const imagemCartao = Buffer.from(await cartao.arquivo.arrayBuffer());
+    assert.equal(imagemCartao.subarray(1,4).toString(),'PNG');
+    assert.equal(imagemCartao.readUInt32BE(16),1800);
+    assert.equal(imagemCartao.readUInt32BE(20),1240);
     let res = await fetch(url, { method: 'POST', body: '{}' }); assert.equal(res.status, 401); assert.ok(res.headers.get('www-authenticate'));
     for (const bad of ['invalid', 'e30.e30.eA', token({ exp: 1 }), token({ sub: randomUUID() }), token({ client_id: randomUUID() }), token({ iss: 'https://evil.test' })]) {
       res = await fetch(url, { method: 'POST', headers: headers(bad), body: '{}' }); assert.ok([401,403].includes(res.status), `${bad}: ${res.status}`);
@@ -114,7 +152,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       clients.push(client); return client;
     };
     const a = await connect(token()), b = await connect(token({ sub: userB }));
-    const { tools } = await a.listTools(); assert.equal(tools.length,50);
+    const { tools } = await a.listTools(); assert.equal(tools.length,54);
     for (const t of tools) assert.equal(t.annotations.destructiveHint, !t.annotations.readOnlyHint, t.name);
     assert.ok(tools.find((t) => t.name === 'consultar').annotations.readOnlyHint);
     const [ra, rb] = await Promise.all([a.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } }), b.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } })]);
@@ -140,6 +178,20 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       return result.content[0].type === 'text' ? JSON.parse(result.content[0].text) : result.content[0];
     };
     const reject = async (name, args) => assert.equal((await a.callTool({ name, arguments: args })).isError, true, name);
+    const regras = await call('consultar_automacoes', { pedidoId });
+    assert.equal(regras.numeros[0].id, clienteId);
+    assert.ok(requests.find(r => r.url.includes('/chat_disparos?') && r.url.includes('pedido_id=eq.') && !r.url.includes('chave')));
+    const regra = { nome: 'Cartão', etapa: 'entregue', numero_id: clienteId, mensagem: '{{fidelidade}}', cartao: true };
+    const nova = await call('salvar_automacao', regra);
+    assert.equal(nova.ativa, false);
+    assert.equal(nova.origem, null);
+    await reject('salvar_automacao', { ...regra, ativa: true });
+    await reject('salvar_automacao', { ...regra, etapa: 'cancelado' });
+    await reject('salvar_automacao', { ...regra, mensagem: '{{desconhecido}}' });
+    await reject('salvar_automacao', { ...regra, numero_id: 'inválido' });
+    assert.equal((await call('ativar_automacao', { id: produtoId, ativa: true })).ativa, true);
+    assert.equal((await call('ativar_automacao', { id: produtoId, ativa: false })).ativa, false);
+    assert.ok(!requests.some(r => r.url.startsWith('/functions/v1/chat-whatsapp')));
     for (const estado of ['novo', 'em_producao', 'pronto', 'saiu_entrega', 'entregue', 'cancelado']) await call('atualizar_status_pedido', { id: pedidoId, status: estado });
     assert.deepEqual(requests.filter((r) => r.method === 'PATCH' && r.body?.status).map((r) => r.body.status), ['novo', 'em_producao', 'pronto', 'saiu_entrega', 'entregue', 'cancelado']);
     await call('atualizar_cliente', { id: clienteId, endereco: 'Novo endereço' });

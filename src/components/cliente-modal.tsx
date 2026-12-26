@@ -20,9 +20,11 @@ type ClienteExistente = {
 export function ClienteModal({
   clienteExistente,
   trigger,
+  aoSalvar,
 }: {
   clienteExistente?: ClienteExistente;
   trigger?: React.ReactNode;
+  aoSalvar?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export function ClienteModal({
           toast("Cliente criado");
         }
         setOpen(false);
+        aoSalvar?.();
       } catch (e) {
         // a action avisa quando o telefone já é de outro cliente
         setErro(

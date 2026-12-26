@@ -1,5 +1,7 @@
 import { Suspense } from "react";
-import { Search } from "lucide-react";
+import { Search, Workflow } from "lucide-react";
+import Link from "next/link";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { PedidosKanban } from "@/components/pedidos-kanban";
 import { NovoPedidoModal } from "@/components/novo-pedido-modal";
@@ -10,9 +12,10 @@ import { mesAtual, intervaloDoMes } from "@/lib/competencia";
 export default async function PedidosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; q?: string }>;
+  searchParams: Promise<{ mes?: string; q?: string; novo?: string }>;
 }) {
-  const { mes: mesParam, q } = await searchParams;
+  const { mes: mesParam, q, novo } = await searchParams;
+  const clienteId = z.uuid().safeParse(novo).data;
   const mes = mesParam ?? mesAtual();
   const { inicio, fim } = intervaloDoMes(mes);
 
@@ -55,7 +58,7 @@ export default async function PedidosPage({
       : queryPedidos.is("cliente_id", null);
   }
 
-  const [{ data: pedidos }, { data: produtos }, { data: boxItens }, { data: embalagens }] =
+  const [{ data: pedidos }, { data: produtos }, { data: boxItens }, { data: embalagens }, cliente] =
     await Promise.all([
       queryPedidos.throwOnError(),
       supabase
@@ -73,6 +76,7 @@ export default async function PedidosPage({
       supabase.from("produto_box_itens").select("box_id, cookie_id"),
       supabase.from("insumos").select("id, nome, estoque_atual, custo_medio_por_unidade")
         .eq("arquivado", false).eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),
+      clienteId ? supabase.from("clientes").select("id,nome,telefone,endereco").eq("id",clienteId).maybeSingle().throwOnError() : null,
     ]);
 
   const produtosLista = produtos ?? [];
@@ -101,7 +105,12 @@ export default async function PedidosPage({
         title="Pedidos"
         description="Arraste o cartão pra mudar o status, ou use o seletor."
         action={
-          <NovoPedidoModal embalagens={embalagens} produtos={produtosLista} boxCookies={boxCookies} />
+          <>
+            <Link href="/automacoes" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-strong bg-white px-3 text-sm font-medium transition-colors hover:bg-berinjela-50">
+              <Workflow className="size-4" /> Automações
+            </Link>
+            <NovoPedidoModal key={clienteId} clienteInicial={cliente?.data ?? undefined} embalagens={embalagens} produtos={produtosLista} boxCookies={boxCookies} />
+          </>
         }
       />
 

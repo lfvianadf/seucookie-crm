@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Phone, MapPin, Stamp, ClipboardList } from "lucide-react";
+import { Phone, MapPin, Stamp, ClipboardList, MessagesSquare } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -80,6 +80,9 @@ export function ClienteDetalheModal({
             )}
           </div>
 
+          <Link href={`/chat?cliente=${cliente.id}`} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-berinjela text-sm font-medium text-white transition-colors hover:bg-berinjela/90">
+            <MessagesSquare className="size-4" /> Abrir no Chat
+          </Link>
           <Link
             href="/fidelidade"
             className="flex items-center gap-2 text-sm text-neutro-500 transition-colors duration-150 hover:text-berinjela"

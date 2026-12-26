@@ -1,3 +1,5 @@
+import type { ChatTabelas, ClienteChat, Conversa } from "./chat";
+
 export type PedidoStatus =
   | "novo"
   | "em_producao"
@@ -41,7 +43,7 @@ export type EncomendaDestinoSobra = "estoque" | "perda";
 
 export interface Database {
   public: {
-    Tables: {
+    Tables: ChatTabelas & {
       produtos: {
         Row: {
           id: string;
@@ -796,6 +798,8 @@ export interface Database {
       };
     };
     Views: {
+      chat_caixa: { Row: Conversa; Relationships: [] };
+      chat_diretorio: { Row: ClienteChat; Relationships: [] };
       fidelidade_clientes: {
         Row: {
           cliente_id: string;

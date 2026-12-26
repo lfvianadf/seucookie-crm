@@ -1,0 +1,108 @@
+import type { PedidoOrigem, PedidoStatus } from "./database";
+
+export type Numero = {
+  id: string;
+  nome: string;
+  telefone: string | null;
+  estado: "conectado" | "conectando" | "desconectado";
+};
+
+export type Contato = {
+  id: string;
+  telefone: string;
+  nome: string | null;
+  nome_whatsapp: string | null;
+  apelidos: string[];
+  cliente_id: string | null;
+};
+
+type Atendimento = {
+  id: string;
+  numero_id: string;
+  contato_id: string;
+  arquivada: boolean;
+  nao_lidas: number;
+  previa: string;
+  ultima_em: string | null;
+};
+
+export type Conversa = Atendimento & Omit<Contato, "id"> & {
+  atividade: string;
+  cliente_nome: string | null;
+  cliente_telefone: string | null;
+  cliente_confirmado: boolean;
+  busca: string;
+};
+
+export type ClienteChat = Omit<Contato, "id" | "cliente_id"> & {
+  cliente_id: string;
+  cliente_nome: string;
+  cliente_telefone: string;
+  vinculo: string | null;
+  contato_id: string | null;
+  busca: string;
+};
+
+export type Mensagem = {
+  id: string;
+  conversa_id: string;
+  numero_id: string;
+  saida: boolean;
+  estado: "recebida" | "enviando" | "enviada" | "entregue" | "lida" | "falhou" | "incerta";
+  texto: string;
+  tipo: "texto" | "imagem" | "audio" | "video" | "documento";
+  arquivo: string | null;
+  arquivo_nome: string | null;
+  mime: string | null;
+  criada_em: string;
+};
+
+export type Configuracao = {
+  nome: string; modelo: string; ativo: boolean; atendimento: string;
+  enviar_enter: boolean; marcar_lida: boolean; previa_links: boolean; assinatura: string;
+};
+export type BaseConhecimento = {
+  id: string; titulo: string; fonte: "texto" | "cardapio" | "pedidos"; conteudo: string; ativa: boolean;
+};
+export type Regra = {
+  nome: string;
+  etapa: PedidoStatus;
+  origem: PedidoOrigem | null;
+  numero_id: string | null;
+  mensagem: string;
+  cartao: boolean;
+  ativa: boolean;
+};
+export type Automacao = Regra & { id: string; criada_em: string };
+export type Disparo = {
+  id: string;
+  automacao_id: string;
+  nome: string;
+  pedido_id: string;
+  numero_id: string;
+  etapa: PedidoStatus;
+  estado: "pendente" | "processando" | "enviado" | "falhou" | "ignorado" | "incerto";
+  erro: string | null;
+  conversa_id: string | null;
+  criado_em: string;
+  atualizado_em: string;
+};
+
+type Tabela<Linha, Atualizacao = never, Insercao = never> = {
+  Row: Linha;
+  Insert: Insercao;
+  Update: Atualizacao;
+  Relationships: [];
+};
+
+export type ChatTabelas = {
+  chat_equipe: Tabela<{ usuario_id: string }>;
+  chat_numeros: Tabela<Numero, Pick<Numero, "nome">>;
+  chat_contatos: Tabela<Contato, Partial<Pick<Contato, "nome" | "apelidos" | "cliente_id">>, Omit<Contato, "id" | "nome_whatsapp">>;
+  chat_conversas: Tabela<Atendimento, Partial<Pick<Atendimento, "arquivada" | "nao_lidas">>>;
+  chat_mensagens: Tabela<Mensagem>;
+  chat_agente: Tabela<Configuracao & { id: boolean }, Partial<Configuracao>>;
+  chat_bases: Tabela<BaseConhecimento, Partial<Omit<BaseConhecimento,"id">>, Omit<BaseConhecimento,"id">>;
+  chat_automacoes: Tabela<Automacao, Partial<Regra>, Regra>;
+  chat_disparos: Tabela<Disparo>;
+};

@@ -5,7 +5,7 @@ const PUBLIC_PATHS = ["/login"];
 
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  if (pathname === "/api/mcp" || pathname === "/.well-known/oauth-protected-resource") {
+  if (pathname === "/api/mcp" || pathname === "/api/automacoes" || pathname === "/.well-known/oauth-protected-resource") {
     return NextResponse.next({ request });
   }
   let response = NextResponse.next({ request });

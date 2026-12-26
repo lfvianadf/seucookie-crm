@@ -51,6 +51,7 @@ export function NovoPedidoForm({
   boxCookies,
   embalagens,
   tipoVenda = "varejo",
+  clienteInicial,
   onSuccess,
 }: {
   produtos: Produto[];
@@ -58,12 +59,13 @@ export function NovoPedidoForm({
   embalagens: EmbalagemDisponivel[];
   /** encomenda mostra o campo de data prevista e muda o texto do botão */
   tipoVenda?: PedidoTipoVenda;
+  clienteInicial?: ClienteSugestao;
   onSuccess?: () => void;
 }) {
-  const [telefone, setTelefone] = useState("");
-  const [nomeCliente, setNomeCliente] = useState("");
-  const [enderecoCliente, setEnderecoCliente] = useState("");
-  const [clienteEncontrado, setClienteEncontrado] = useState(false);
+  const [telefone, setTelefone] = useState(clienteInicial?.telefone ?? "");
+  const [nomeCliente, setNomeCliente] = useState(clienteInicial?.nome ?? "");
+  const [enderecoCliente, setEnderecoCliente] = useState(clienteInicial?.endereco ?? "");
+  const [clienteEncontrado, setClienteEncontrado] = useState(!!clienteInicial);
   const [observacoes, setObservacoes] = useState("");
   const [buscaProduto, setBuscaProduto] = useState("");
   const [dataEntregaPrevista, setDataEntregaPrevista] = useState("");

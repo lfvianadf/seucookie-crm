@@ -1,0 +1,263 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ArrowRight, BookOpen, Bot, Cookie, ClipboardList, KeyRound, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { chamarChat, erroChat, type Integracoes } from "@/lib/chat";
+import type { BaseConhecimento, Configuracao } from "@/lib/types/chat";
+import { Modal } from "@/components/modal";
+import { Button } from "@/components/ui/button";
+import { Input, Label, Select, Textarea } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/components/ui/toast";
+
+const painel = "space-y-5 rounded-xl border border-border bg-white p-4 sm:p-6";
+
+function Opcao({ nome, titulo, detalhe, marcada }: { nome: string; titulo: string; detalhe: string; marcada: boolean }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start justify-between gap-4">
+      <span>
+        <span className="block text-sm font-medium">{titulo}</span>
+        <span className="mt-1 block text-xs leading-relaxed text-neutro-500">{detalhe}</span>
+      </span>
+      <input type="checkbox" name={nome} defaultChecked={marcada} className="mt-1 size-5 shrink-0 cursor-pointer accent-berinjela" />
+    </label>
+  );
+}
+
+function useSalvar() {
+  const router = useRouter();
+  const toast = useToast();
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState("");
+  async function salvar(acao: () => Promise<void>, mensagem = "Configuração salva.") {
+    setSalvando(true);
+    setErro("");
+    try {
+      await acao();
+      toast(mensagem);
+      router.refresh();
+    } catch (e) {
+      setErro(erroChat(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return { salvando, salvar, erro, setErro };
+}
+
+async function atualizar(dados: Partial<Configuracao>) {
+  await createClient().from("chat_agente").update(dados).eq("id", true).select("id").single().throwOnError();
+}
+
+export function PreferenciasChat({ config }: { config: Configuracao }) {
+  const { salvar, salvando, erro } = useSalvar();
+  return (
+    <form className={`${painel} max-w-2xl`} onSubmit={(e) => {
+      e.preventDefault();
+      const form = new FormData(e.currentTarget);
+      void salvar(() => atualizar({
+        enviar_enter: form.has("enviar_enter"), marcar_lida: form.has("marcar_lida"),
+        previa_links: form.has("previa_links"), assinatura: String(form.get("assinatura")).trim(),
+      }));
+    }}>
+      <h2 className="text-lg font-semibold">Preferências da equipe</h2>
+      <Opcao nome="enviar_enter" titulo="Enviar com Enter" marcada={config.enviar_enter}
+        detalhe="No computador, use Shift + Enter para pular uma linha. No celular, use o botão de envio." />
+      <Opcao nome="marcar_lida" titulo="Marcar como lida ao abrir" marcada={config.marcar_lida}
+        detalhe="Atualiza os contadores da caixa de entrada para toda a equipe." />
+      <Opcao nome="previa_links" titulo="Mostrar prévias dos links" marcada={config.previa_links}
+        detalhe="Solicita uma prévia ao WhatsApp quando você envia um link no texto." />
+      <div>
+        <Label htmlFor="assinatura">Assinatura das mensagens manuais</Label>
+        <Input name="assinatura" id="assinatura" defaultValue={config.assinatura} maxLength={100} placeholder="Ex. Equipe Seu Cookie" />
+        <p className="mt-2 text-xs text-neutro-500">Deixe em branco para enviar sem assinatura.</p>
+      </div>
+      {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
+      <Button loading={salvando}>Salvar preferências</Button>
+    </form>
+  );
+}
+
+export function ConfigurarAgente({ config, integracoes }: { config: Configuracao; integracoes: Integracoes | null }) {
+  const { salvar, salvando, erro } = useSalvar();
+  const [pergunta, setPergunta] = useState("");
+  const [resposta, setResposta] = useState("");
+  const [testando, setTestando] = useState(false);
+  const [falha, setFalha] = useState("");
+  const [temChave, setTemChave] = useState(!!integracoes?.openai);
+
+  async function testar() {
+    setTestando(true);
+    setFalha("");
+    setResposta("");
+    try {
+      const r = await chamarChat<{ sugestao: string }>({ acao: "sugerir", teste: pergunta });
+      setResposta(r.sugestao);
+    } catch (e) { setFalha(erroChat(e)); }
+    finally { setTestando(false); }
+  }
+
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[1.3fr_1fr]">
+      <form className={painel} onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        const campo = e.currentTarget.elements.namedItem("chave") as HTMLInputElement | null;
+        void salvar(async () => {
+          if (campo?.value.trim()) {
+            await chamarChat({ acao: "chave", chave: campo.value.trim() });
+            campo.value = "";
+            setTemChave(true);
+          }
+          await atualizar({
+            nome: String(form.get("nome")).trim(), modelo: String(form.get("modelo")).trim(),
+            ativo: form.has("ativo"), atendimento: String(form.get("atendimento")).trim(),
+          });
+        });
+      }}>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Bot className="size-5" /> Agente de atendimento</h2>
+        <Opcao nome="ativo" titulo="Sugerir respostas no Chat" marcada={config.ativo}
+          detalhe="A equipe revisa e envia cada resposta. O agente não confirma pedidos por conta própria." />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label htmlFor="agente-nome">Nome do agente</Label><Input id="agente-nome" name="nome" defaultValue={config.nome} maxLength={60} required /></div>
+          <div><Label htmlFor="modelo">Modelo da OpenAI</Label>
+            <Input id="modelo" name="modelo" defaultValue={config.modelo} maxLength={80} pattern="[a-zA-Z0-9._\-]+" required />
+          </div>
+        </div>
+        <div>
+          <Label htmlFor="atendimento">Instruções e tom de voz</Label>
+          <Textarea rows={7} id="atendimento" name="atendimento" required defaultValue={config.atendimento} maxLength={4000} />
+        </div>
+        <div className="space-y-2 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" /> API da OpenAI</h3>
+            <Badge tone={temChave ? "salvia" : "atencao"}>{temChave ? "Chave salva" : "Sem chave"}</Badge>
+          </div>
+          {!integracoes?.ambiente && <>
+            <Label htmlFor="chave">{temChave ? "Substituir chave" : "Chave da API"}</Label>
+            <Input id="chave" name="chave" type="password" maxLength={512} placeholder="sk-…" autoComplete="new-password" />
+            <p className="text-xs leading-relaxed text-neutro-500">A chave fica no cofre do servidor. Depois de salva, ela não aparece aqui.</p>
+            {temChave && <button type="button" disabled={salvando} className="min-h-9 cursor-pointer text-xs font-medium text-erro-text underline" onClick={() => {
+              if (confirm("Remover a chave e interromper as sugestões?")) void salvar(async () => {
+                await chamarChat({ acao: "chave", remover: true });
+                setTemChave(false);
+              }, "Chave removida.");
+            }}>Remover chave</button>}
+          </>}
+        </div>
+        {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
+        <Button loading={salvando}>Salvar agente</Button>
+      </form>
+      <div className={painel}>
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold"><Sparkles className="size-4 text-rosa" /> Testar resposta</h2>
+          <p className="mt-2 text-sm leading-relaxed text-neutro-500">Usa as instruções salvas e as bases ativas. O teste não consulta pedidos pessoais nem envia mensagens.</p>
+        </div>
+        <div>
+          <Label htmlFor="pergunta">Mensagem de teste</Label>
+          <Textarea id="pergunta" value={pergunta} onChange={(e) => setPergunta(e.target.value)} maxLength={1200} rows={3}
+            placeholder="Quais sabores posso escolher para a caixa?" />
+        </div>
+        <Button variant="secondary" loading={testando} onClick={testar} disabled={!pergunta.trim() || !temChave || salvando}>Gerar resposta</Button>
+        {falha && <p role="alert" className="text-sm text-erro-text">{falha}</p>}
+        {resposta && <p role="status" className="rounded-xl bg-salvia-bg p-4 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{resposta}</p>}
+        <Link href="/configuracoes?aba=bases" className="flex min-h-11 items-center justify-between gap-2 border-t border-border pt-3 text-sm font-medium hover:underline">
+          Editar bases de conhecimento <ArrowRight className="size-4" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+const fontes = {
+  cardapio: { nome: "Cardápio", icone: Cookie, detalhe: "Consulta preços, disponibilidade e sabores das caixas de varejo a cada resposta." },
+  pedidos: { nome: "Pedidos", icone: ClipboardList, detalhe: "Consulta os três últimos pedidos de varejo quando o telefone confere com o cadastro vinculado." },
+  texto: { nome: "Texto livre", icone: BookOpen, detalhe: "Usa as informações escritas nesta base." },
+};
+
+export function BasesConhecimento({ bases }: { bases: BaseConhecimento[] }) {
+  const { salvar, salvando, erro, setErro } = useSalvar();
+  const [edicao, setEdicao] = useState<BaseConhecimento | null>(null);
+
+  function editar(b: BaseConhecimento) {
+    setErro("");
+    setEdicao(b);
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Bases de conhecimento</h2>
+          <p className="mt-1 text-sm text-neutro-500">O agente usa apenas as bases ativas e suas fontes vinculadas.</p>
+        </div>
+        <Button onClick={() => editar({ id: "", titulo: "", ativa: true, fonte: "texto", conteudo: "" })}><Plus className="size-4" /> Nova base</Button>
+      </div>
+      {!!bases.length && <div className="divide-y divide-border rounded-xl border border-border bg-white">
+        {bases.map((base) => {
+          const fonte = fontes[base.fonte];
+          const Icon = fonte.icone;
+          return (
+            <div key={base.id} className="flex flex-wrap items-center gap-4 p-4 sm:p-5">
+              <span className="hidden size-11 shrink-0 items-center justify-center rounded-xl bg-berinjela-50 sm:flex"><Icon className="size-5" /></span>
+              <div className="min-w-0 basis-full sm:flex-1">
+                <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{base.titulo}</h3>
+                  <Badge tone={base.ativa ? "salvia" : "neutral"}>{base.ativa ? "Ativa" : "Pausada"}</Badge>
+                </div>
+                <p className="text-xs font-medium text-neutro-500">{fonte.nome}</p>
+                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-neutro-500 [overflow-wrap:anywhere]">{base.conteudo}</p>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" disabled={salvando} onClick={() => salvar(async () => {
+                  await createClient().from("chat_bases").update({ ativa: !base.ativa }).eq("id", base.id).select("id").single().throwOnError();
+                }, base.ativa ? "Base pausada." : "Base ativada.")}>{base.ativa ? "Pausar" : "Ativar"}</Button>
+                <IconButton size="toque" aria-label={`Editar ${base.titulo}`} onClick={() => editar(base)}><Pencil className="size-4" /></IconButton>
+                <IconButton size="toque" disabled={salvando} tone="destructive" aria-label={`Excluir ${base.titulo}`} onClick={() => {
+                  if (confirm(`Excluir a base “${base.titulo}”?`)) void salvar(async () => {
+                    await createClient().from("chat_bases").delete().eq("id",base.id).select("id").single().throwOnError();
+                  }, "Base excluída.");
+                }}><Trash2 className="size-4" /></IconButton>
+              </div>
+            </div>
+          );
+        })}
+      </div>}
+      {erro && !edicao && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
+      <Modal open={!!edicao} onClose={() => setEdicao(null)} title={edicao?.id ? "Editar base" : "Nova base de conhecimento"}>
+        {edicao && <form className="space-y-4" onSubmit={(e) => {
+          e.preventDefault();
+          const { id, ...campos } = edicao;
+          void salvar(async () => {
+            const tabela = createClient().from("chat_bases");
+            const valores = { ...campos, titulo: campos.titulo.trim(), conteudo: campos.conteudo.trim() };
+            const consulta = id ? tabela.update(valores).eq("id",id) : tabela.insert(valores);
+            await consulta.select("id").single().throwOnError();
+            setEdicao(null);
+          }, "Base salva.");
+        }}>
+          <div><Label htmlFor="titulo">Título</Label>
+            <Input id="titulo" value={edicao.titulo} onChange={(e) => setEdicao({ ...edicao, titulo: e.target.value })} required maxLength={100} />
+          </div>
+          <div><Label htmlFor="fonte">Fonte de dados</Label>
+            <Select id="fonte" value={edicao.fonte} onChange={(e) => setEdicao({ ...edicao, fonte: e.target.value as BaseConhecimento["fonte"] })}>
+              {Object.entries(fontes).map(([id, f]) => <option value={id} key={id}>{f.nome}</option>)}
+            </Select>
+            <p className="mt-1.5 text-xs leading-relaxed text-neutro-500">{fontes[edicao.fonte].detalhe}</p>
+          </div>
+          <div><Label htmlFor="conteudo-base">Conteúdo e orientações</Label>
+            <Textarea id="conteudo-base" rows={8} required maxLength={8000} value={edicao.conteudo} onChange={(e) => setEdicao({ ...edicao, conteudo: e.target.value })} />
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-berinjela" checked={edicao.ativa}
+            onChange={(e) => setEdicao({ ...edicao, ativa: e.target.checked })} />Usar nas respostas do agente</label>
+          {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
+          <Button loading={salvando} disabled={!edicao.titulo.trim() || !edicao.conteudo.trim()}>Salvar base</Button>
+        </form>}
+      </Modal>
+    </section>
+  );
+}
