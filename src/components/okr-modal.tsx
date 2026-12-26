@@ -11,8 +11,8 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
 import { criarOkr, atualizarOkr, type ResultadoChave } from "@/lib/actions/okrs";
-import { emReais, FONTE, formatarValor, METRICA_LABEL, urlMetas } from "@/lib/okr-metrica";
-import { anoValido, rotuloMes } from "@/lib/competencia";
+import { emReais, FONTE, formatarValor, METRICA_LABEL, tipoMeta, urlMetas } from "@/lib/okr-metrica";
+import { rotuloMeta } from "@/lib/competencia";
 import type { OkrMetrica } from "@/lib/types/database";
 
 type Props = {
@@ -54,8 +54,7 @@ function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Pr
   const [pendente, iniciar] = useTransition();
   const toast = useToast();
   const router = useRouter();
-  const anual = anoValido(periodo);
-  const rotulo = anual ? periodo : rotuloMes(periodo);
+  const rotulo = rotuloMeta(periodo);
   const valor = resultados.length === 1 ? valorAlvo(resultados[0]) : 0;
   const sugestao = resultados.map(r => r.descricao.trim() || METRICA_LABEL[r.metrica]).join(" + ");
 
@@ -76,7 +75,7 @@ function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Pr
     }
     const dados = {
       objetivo: objetivo.trim() || sugestao,
-      ...(anual ? { ano: periodo } : { mes: periodo }),
+      [tipoMeta(periodo)]: periodo,
       resultados: resultados.map(r => ({
         id: r.id, metrica: r.metrica, alvo: valorAlvo(r),
         descricao: r.descricao.trim() || (r.metrica === "manual" ? objetivo.trim() : METRICA_LABEL[r.metrica]),
@@ -146,8 +145,8 @@ function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Pr
           </Button>
         </fieldset>
         {erro && <p role="alert" className="mt-3 text-sm text-erro-text">{erro}</p>}
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-          <p aria-live="polite" className="mr-auto text-sm font-medium">
+        <div className="sticky -bottom-4 -mx-1 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-white px-1 pt-3 pb-1 sm:-bottom-6">
+          <p aria-live="polite" className="mr-auto text-[13px] font-medium sm:text-sm">
             {valor > 0 && Number.isFinite(valor)
               ? formatarValor(valor, resultados[0].metrica) + " em " + rotulo
               : rotulo}

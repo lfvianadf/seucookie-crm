@@ -76,4 +76,6 @@ function revalidarInsumos() {
   revalidatePath("/insumos");
   revalidatePath("/insumos/receitas");
   revalidatePath("/produtos");
+  revalidatePath("/");
+  revalidatePath("/okrs");
 }

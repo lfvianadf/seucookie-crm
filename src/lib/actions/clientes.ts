@@ -106,7 +106,6 @@ export async function atualizarCliente(id: string, formData: FormData) {
   if (error) throw new Error(error.message);
 
   revalidatePath("/clientes");
-  revalidatePath("/fidelidade");
 }
 
 export async function buscarPedidosDoCliente(clienteId: string) {
@@ -117,7 +116,7 @@ export async function buscarPedidosDoCliente(clienteId: string) {
       "id, status, valor_total, data_pedido, pedido_itens(quantidade, produtos(nome))"
     )
     .eq("cliente_id", clienteId)
-    .order("data_pedido", { ascending: false });
+    .order("data_pedido", { ascending: false }).throwOnError();
 
   return data ?? [];
 }

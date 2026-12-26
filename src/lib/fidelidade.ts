@@ -31,6 +31,11 @@ export function calcularFidelidade(saldo: number): Fidelidade {
   };
 }
 
+// Ao fechar um cartão, exiba os dez carimbos até a entrega da cortesia.
+export function carimbosVisiveis(f: Fidelidade) {
+  return f.cortesias > 0 && f.carimbos === 0 ? META_FIDELIDADE : f.carimbos;
+}
+
 /**
  * Mensagem pronta pro WhatsApp, revisada por você antes de enviar.
  *

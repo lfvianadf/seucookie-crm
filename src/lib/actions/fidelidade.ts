@@ -35,7 +35,7 @@ export async function registrarResgate(clienteId: string) {
 
   if (error) throw new Error(error.message);
 
-  revalidatePath("/fidelidade");
+  revalidatePath("/clientes");
 }
 
 export async function desfazerResgate(resgateId: string) {
@@ -47,5 +47,5 @@ export async function desfazerResgate(resgateId: string) {
 
   if (error) throw new Error(error.message);
 
-  revalidatePath("/fidelidade");
+  revalidatePath("/clientes");
 }

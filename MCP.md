@@ -20,10 +20,12 @@ O servidor oferece 54 ferramentas e reutiliza as ações e os cálculos das tela
 | Automações | Consultar regras, números e disparos, salvar uma regra pausada, ativar, pausar e excluir regras inativas |
 | Fidelidade | Consultar saldo, gerar cartão PNG e preparar texto/link de WhatsApp, registrar/desfazer cortesia; não envia mensagens |
 | Financeiro | Resumo por mês ou intervalo, custos únicos/recorrentes/parcelados, encerramento de recorrência, perdas e estornos |
-| Metas | Criar, editar e excluir objetivos/resultados-chave, atualizar progresso manual e consultar indicadores automáticos |
+| Metas | Criar, editar e consultar metas por `semana` (qualquer dia em YYYY-MM-DD, de segunda a domingo), `mes` (YYYY-MM) ou `ano` (YYYY). Excluir metas e atualizar progresso manual |
 | Notas fiscais | Enviar foto para leitura, consultar/reprocessar, validar itens como compras, excluir itens pendentes e acessar foto por link privado de 5 minutos |
 
 `consultar` lista registros e detalhes de 20 entidades, com UUID, busca, datas, vínculos, tipo de venda, status e paginação. Os resumos `consultar_financeiro`, `consultar_okrs`, `consultar_dashboard` e `consultar_custo_receita` preservam os cálculos atuais do sistema. Não implementam uma nova regra de precificação ou de custo histórico.
+
+Em `consultar_financeiro`, `itensVarejo` detalha as quantidades e os valores brutos dos itens vendidos. As vendas já incluem esses pedidos pelo valor líquido quando informado. Se houver `unidadesSemCusto`, o custo de receita dessas unidades estava zerado ou ausente no pedido e o lucro pode estar superestimado.
 
 Ingredientes e estoque de insumos usam **g/ml/un**. Compras usam **kg/L/un**, com o **valor total pago em reais**. Produção informa número de cookies, não número de receitas. Datas exigem ISO 8601 com fuso. Fotos aceitam JPEG, PNG, WebP ou GIF em base64 puro, até **2 MB**; o conteúdo e o tamanho são validados e não há download de URLs externas.
 

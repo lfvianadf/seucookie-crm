@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Check, Link2, Pencil, Phone, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
+import { ArrowUpRight, Check, Link2, Pencil, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { type buscarPedidosDoCliente, criarCliente } from "@/lib/actions/clientes";
 import { mesDe } from "@/lib/competencia";
@@ -11,6 +11,7 @@ import { formatarMoeda } from "@/lib/formatacao";
 import { STATUS_LABEL } from "@/lib/pedido-status";
 import { buscaChat, diaChat, exibirTelefone, nomeConversa } from "@/lib/chat";
 import { Modal } from "@/components/modal";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
@@ -18,15 +19,7 @@ import type { ClienteChat, Conversa } from "@/lib/types/chat";
 
 type Pessoa = ClienteChat | Conversa;
 
-export function Avatar({ nome, grande = false }: { nome: string; grande?: boolean }) {
-  const cores = ["bg-[#f7e6ea] text-[#864459]", "bg-[#e6eee3] text-salvia-text", "bg-[#f8ecda] text-[#795733]", "bg-berinjela-50 text-berinjela"];
-  const iniciais = nome.split(/\s+/).filter(Boolean).slice(0,2).map((s) => Array.from(s)[0]).join("").toUpperCase();
-  return (
-    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${grande ? "size-16 text-lg" : "size-10 text-sm"} ${cores[(nome.charCodeAt(0) || 0) % cores.length]}`}>
-      {/^[+(]/.test(nome) ? <Phone className="size-4" /> : iniciais}
-    </span>
-  );
-}
+export { Avatar };
 
 export function BuscarCliente({ escolher, inicial = "" }: { escolher: (cliente: ClienteChat) => void; inicial?: string }) {
   const [busca, setBusca] = useState(inicial);
@@ -204,7 +197,7 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos }: {
   return (
     <div className="space-y-5">
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <Avatar nome={nome} grande />
+        <Avatar nome={nome} className="size-16 text-lg" />
         <h2 className="mt-2 text-base font-semibold [overflow-wrap:anywhere]">{nome}</h2>
         <p className="text-sm text-neutro-500">{exibirTelefone(pessoa.telefone)}</p>
         {pessoa.nome_whatsapp && pessoa.nome_whatsapp !== nome && <p className="text-xs text-neutro-500 [overflow-wrap:anywhere]">WhatsApp · {pessoa.nome_whatsapp}</p>}

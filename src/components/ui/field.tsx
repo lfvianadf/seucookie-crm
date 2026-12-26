@@ -5,7 +5,7 @@ import type {
 } from "react";
 
 const FIELD_BASE =
-  "min-h-11 w-full min-w-0 rounded-lg border border-border-strong bg-white px-3 py-2.5 text-sm text-berinjela outline-none transition-all duration-150 ease-out placeholder:text-neutro-400 focus:border-rosa focus:shadow-[0_0_0_3px_var(--ring)] disabled:opacity-40";
+  "min-h-11 w-full min-w-0 rounded-xl border border-border-strong bg-white px-3.5 py-2.5 text-sm text-berinjela outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-neutro-400 focus:border-rosa focus:shadow-[0_0_0_3px_var(--ring)] disabled:opacity-40";
 
 export function Label({
   children,
@@ -17,7 +17,7 @@ export function Label({
   return (
     <label
       htmlFor={htmlFor}
-      className="mb-1.5 block text-[13px] font-medium text-berinjela"
+      className="mb-2 block text-[13px] font-semibold text-berinjela"
     >
       {children}
     </label>
@@ -37,7 +37,7 @@ export function Select({
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={`${FIELD_BASE} ${className}`} {...props}>
+    <select className={`seletor ${FIELD_BASE} ${className}`} {...props}>
       {children}
     </select>
   );

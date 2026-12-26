@@ -39,7 +39,7 @@ const SECOES = [
     ],
   },
   {
-    titulo: "Estoque",
+    titulo: "Loja",
     links: [
       { href: "/produtos", label: "Cardápio", icon: Cookie },
       { href: "/insumos", label: "Operacional", icon: Factory },
@@ -132,13 +132,12 @@ export function Sidebar({
     const atual = link.href === ativo;
     const Icon = link.icon;
     return (
-      <Link key={link.href} href={link.href} prefetch onClick={onNavigate}
+      <Link key={link.href} href={link.href} onClick={onNavigate}
         aria-current={atual ? "page" : undefined} ref={atual ? selecionado : null}
-        className={`group relative flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:-outline-offset-2 ${
+        className={`group relative flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2 ${
           link === CONFIG ? "md:min-h-10" : "md:max-h-11 md:min-h-[34px] md:flex-1 md:[@media(max-height:600px)]:min-h-[30px]!"} ${
-          atual ? "bg-white/13 text-white" : "text-white/75 hover:bg-white/7 hover:text-white"}`}>
-        {atual && <span className="absolute left-0 h-4 w-[3px] rounded-full bg-[#f1a4ba]" />}
-        <Icon aria-hidden className="size-[17px] shrink-0 motion-safe:transition-transform motion-safe:group-hover:scale-105" strokeWidth={1.75} />
+          atual ? "bg-berinjela text-white shadow-sm" : "text-neutro-700 hover:bg-berinjela-50 hover:text-berinjela"}`}>
+        <Icon aria-hidden className="size-[18px] shrink-0 motion-safe:transition-transform motion-safe:group-hover:scale-105" strokeWidth={1.75} />
         {link.label}
         {link.href === "/chat" && <ConversasPendentes />}
       </Link>
@@ -146,25 +145,22 @@ export function Sidebar({
   }
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col bg-berinjela text-white md:w-56">
-      <div className="flex h-16 shrink-0 items-center gap-3 px-4 md:[@media(max-height:600px)]:h-12">
+    <aside className="flex h-full w-[min(19rem,88vw)] shrink-0 flex-col border-r border-border bg-white text-berinjela md:w-52 lg:w-56 xl:w-60">
+      <div className="flex h-20 shrink-0 items-center gap-2.5 px-5 md:[@media(max-height:740px)]:h-16 md:[@media(max-height:600px)]:h-12">
         <Image
           src="/logo-mascote.png"
           alt=""
-          width={32}
-          height={32}
-          className="rounded-full"
+          width={40}
+          height={40}
+          className="rounded-full md:[@media(max-height:600px)]:size-8"
         />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold tracking-wide">Seu Cookie</p>
-          <p className="text-xs text-white/65">CRM de gestão</p>
-        </div>
+        <p className="min-w-0 flex-1 text-xl font-bold tracking-[-0.05em]">Seu Cookie</p>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar menu"
-            className="-mr-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-white/70 transition-colors duration-150 hover:bg-white/10 hover:text-white md:hidden"
+            className="-mr-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-neutro-500 transition-colors hover:bg-berinjela-50 md:hidden"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -172,19 +168,23 @@ export function Sidebar({
       </div>
 
       <nav aria-label="Menu principal" className="flex min-h-0 flex-1 flex-col">
-        <div ref={lista} className="flex min-h-0 flex-1 scroll-py-4 flex-col gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-1.5 [scrollbar-color:#ffffff42_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/25">
-          {SECOES.map((secao, i) => (
+        <div ref={lista} className="flex min-h-0 flex-1 scroll-py-4 flex-col gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-1.5 [scrollbar-color:var(--berinjela-100)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-berinjela-100">
+          {SECOES.map((secao) => (
             <Fragment key={secao.titulo ?? "inicio"}>
-              {i > 0 && <div className="mx-3 my-1 h-px shrink-0 bg-white/10 md:[@media(max-height:600px)]:my-0.5" />}
+              {secao.titulo && (
+                <div className="mt-4 mb-1 shrink-0 px-3.5 text-[11px] font-bold tracking-[0.09em] text-neutro-400 uppercase md:[@media(max-height:760px)]:my-1 md:[@media(max-height:680px)]:mx-3 md:[@media(max-height:680px)]:h-px md:[@media(max-height:680px)]:bg-border md:[@media(max-height:680px)]:text-[0px]">
+                  {secao.titulo}
+                </div>
+              )}
               {secao.links.map(item)}
             </Fragment>
           ))}
         </div>
-        <div className="shrink-0 border-t border-white/10 px-2 pt-1.5">{item(CONFIG)}</div>
+        <div className="shrink-0 border-t border-border px-3 pt-1.5">{item(CONFIG)}</div>
       </nav>
 
-      <div className="flex shrink-0 items-center gap-1.5 pr-2 pb-[max(0.375rem,env(safe-area-inset-bottom))] pl-5">
-        <p className="min-w-0 flex-1 truncate text-xs text-white/65" title={userEmail}>{userEmail}</p>
+      <div className="flex shrink-0 items-center gap-1.5 pr-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-6">
+        <p className="min-w-0 flex-1 truncate text-[13px] text-neutro-500" title={userEmail}>{userEmail}</p>
         <form action={logout}>
           <LogoutButton />
         </form>

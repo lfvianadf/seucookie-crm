@@ -38,17 +38,17 @@ export default async function MaquinarioPage() {
           <Button><Plus className="size-4" /> Cadastrar equipamento</Button>
         } />} />
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <StatTile label="Patrimônio total" value={formatarMoeda(total)} icon={Wallet} />
+        <StatTile label="Patrimônio total" value={formatarMoeda(total)} icon={Wallet} tone="destaque" />
         <StatTile label="Equipamentos" value={String(unidades)} icon={Boxes} />
         <StatTile label="Valor médio por unidade" value={unidades ? formatarMoeda(media) : "—"} icon={Calculator} />
       </div>
-      <h2 className="mb-3 text-sm font-semibold text-berinjela">Equipamentos cadastrados</h2>
+      <h2 className="mb-4 text-lg font-bold tracking-[-0.03em] text-berinjela">Equipamentos cadastrados</h2>
       {compras.length ? (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-white">
+        <ul className="divide-y divide-border rounded-2xl border border-border bg-white shadow-sm">
           {compras.map((compra) => (
-            <li key={compra.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+            <li key={compra.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-4 sm:px-5">
               <div className="min-w-0 grow basis-40">
-                <p className="break-words text-sm font-medium text-berinjela">{compra.descricao}</p>
+                <p className="mb-1 text-[15px] font-semibold wrap-anywhere text-berinjela">{compra.descricao}</p>
                 <p className="text-xs text-neutro-500">{rotuloMes(compra.competencia.slice(0, 7))} · {compra.unidades_maquinario} un.</p>
               </div>
               <div className="ml-auto text-right">

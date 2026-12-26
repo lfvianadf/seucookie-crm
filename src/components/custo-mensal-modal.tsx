@@ -84,8 +84,8 @@ export function CustoMensalModal({
           ? (custoExistente ? "Editar equipamento" : "Cadastrar equipamento")
           : (custoExistente ? "Editar custo" : "Novo custo")}
         description={
-          maquinario ? "O valor desta compra também aparece nos custos do Financeiro."
-            : custoExistente ? "A edição vale para todas as parcelas deste lançamento." : "Escolha o mês em que o custo começa."
+          maquinario ? "Esta compra atualiza o patrimônio e os custos do Financeiro."
+            : custoExistente ? "A edição vale para todas as parcelas deste lançamento." : "Compras cadastradas em Maquinário já estão no Financeiro. Lance apenas as outras despesas."
         }
         maxWidth="max-w-md"
       >

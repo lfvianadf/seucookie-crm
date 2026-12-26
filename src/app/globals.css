@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8f6f4;
-  --foreground: #402c36;
+  --background: #f7f7f5;
+  --foreground: #32252d;
 
   /* marca — esqueleto, não vitrine */
-  --berinjela: #402c36;
-  --berinjela-50: #f4f1f2;
-  --berinjela-100: #e6dfe2;
-  --rosa: #ac4363;
-  --rosa-hover: #92334f;
-  --salvia: #62845d;
+  --berinjela: #392832;
+  --berinjela-50: #f6f3f4;
+  --berinjela-100: #eae4e6;
+  --rosa: #ad3859;
+  --rosa-hover: #942d4b;
+  --salvia: #548064;
   --salvia-bg: rgba(125, 155, 118, 0.14);
-  --salvia-text: #405f40;
+  --salvia-text: #326044;
 
   /* funcional */
-  --neutro-50: #f8f6f4;
+  --neutro-50: var(--background);
   --neutro-100: #f2f1ef;
   --neutro-200: #e4e2df;
   --neutro-300: #cfccc8;
@@ -31,8 +31,8 @@
   --atencao-text: #805416;
 
   /* bordas de baixíssimo contraste — separação por espaço/fundo, não linha */
-  --border: rgba(67, 48, 59, 0.12);
-  --border-strong: rgba(67, 48, 59, 0.29);
+  --border: rgba(60, 42, 48, 0.105);
+  --border-strong: rgba(60, 42, 48, 0.24);
 
   /* anel de foco */
   --ring: rgba(172, 67, 99, 0.19);
@@ -67,18 +67,19 @@
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-ring: var(--ring);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-dm-sans);
 
-  --shadow-sm: 0 2px 4px rgba(67, 48, 59, 0.045);
-  --shadow-md: 0 6px 18px rgba(67, 48, 59, 0.08);
-  --shadow-modal: 0 12px 32px rgba(67, 48, 59, 0.14);
+  --shadow-sm: 0 1px 2px rgb(57 40 50 / 4%), 0 5px 14px -8px rgb(57 40 50 / 9%);
+  --shadow-md: 0 2px 4px rgb(57 40 50 / 4%), 0 12px 26px -10px rgb(57 40 50 / 14%);
+  --shadow-modal: 0 8px 22px rgb(57 40 50 / 8%), 0 28px 96px -20px rgb(57 40 50 / 26%);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -99,18 +100,37 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
-* {
-  border-color: var(--border);
+@layer base {
+  * { border-color: var(--border); }
+  h1, h2, h3 { text-wrap: pretty; }
+  button:not(:disabled), summary { cursor: pointer; }
 }
 
-/* Mantém o foco mesmo em botões com sombra e no menu escuro. */
+::selection {
+  color: var(--berinjela);
+  background: #f9dce4;
+}
+
+/* O foco precisa aparecer também nos itens selecionados do menu. */
 :focus-visible {
   outline: 2px solid var(--rosa);
   outline-offset: 2px;
 }
 
-:is(aside, header.bg-berinjela) :focus-visible {
-  outline-color: white;
+aside [aria-current="page"]:focus-visible {
+  outline-color: #f7b8c9;
+}
+
+/* No Safari, a aparência nativa reduz a área de toque mesmo com min-height. */
+@media (forced-colors: none) {
+  select.seletor:not([multiple]) {
+    appearance: none;
+    padding-right: 2rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23695f65' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 1rem;
+  }
 }
 
 @keyframes progresso {
@@ -136,7 +156,7 @@ textarea {
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: translateY(5px) scale(0.987);
   }
   to {
     opacity: 1;

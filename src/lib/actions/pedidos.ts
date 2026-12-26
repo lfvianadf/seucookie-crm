@@ -64,6 +64,8 @@ export async function criarPedidoManual(params: {
   const { data: pedido, error: leituraError } = await supabase.from("pedidos").select().eq("id", pedidoId).single();
   if (leituraError) throw new Error(`Pedido ${pedidoId} criado, mas não foi possível ler os detalhes. Consulte-o antes de repetir.`);
 
+  revalidatePath("/clientes");
+  revalidatePath("/okrs");
   revalidatePath(tipoVenda === "encomenda" ? "/encomendas" : "/pedidos");
   revalidatePath("/");
   revalidatePath("/financeiro");
@@ -97,6 +99,8 @@ export async function atualizarStatusPedido(id: string, status: PedidoStatus) {
     .select("tipo_venda")
     .single();
   if (error) throw error;
+  revalidatePath("/clientes");
+  revalidatePath("/okrs");
   revalidatePath(data?.tipo_venda === "encomenda" ? "/encomendas" : "/pedidos");
   revalidatePath("/produtos");
   revalidatePath("/");
@@ -213,6 +217,8 @@ export async function atualizarPedido(params: {
   }
 
   // serve tanto pedido de varejo quanto encomenda — revalida as duas telas
+  revalidatePath("/clientes");
+  revalidatePath("/okrs");
   revalidatePath("/pedidos");
   revalidatePath("/encomendas");
 }
@@ -227,6 +233,8 @@ export async function excluirPedido(id: string) {
   if (temAcertoRegistrado(pedido.encomenda_acertos)) throw new Error("Desfaça o acerto da encomenda antes de excluir o pedido.");
   const { error } = await supabase.from("pedidos").delete().eq("id", id);
   if (error) throw error;
+  revalidatePath("/clientes");
+  revalidatePath("/okrs");
   revalidatePath(pedido?.tipo_venda === "encomenda" ? "/encomendas" : "/pedidos");
   revalidatePath("/");
   revalidatePath("/financeiro");

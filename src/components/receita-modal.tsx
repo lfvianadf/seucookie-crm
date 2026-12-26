@@ -62,9 +62,10 @@ export function ReceitaModal({
   const insumoUnidade = insumos.find((i) => i.id === insumoSelecionado)?.unidade_base;
 
   function adicionarItem() {
-    if (!insumoSelecionado || !quantidadeSelecionada) return;
+    if (!insumoSelecionado) return setErro("Selecione um insumo.");
     const quantidade = Number(quantidadeSelecionada);
-    if (Number.isNaN(quantidade) || quantidade <= 0) return;
+    if (!Number.isFinite(quantidade) || quantidade <= 0) return setErro("Informe a quantidade do insumo.");
+    setErro(null);
 
     setItens((prev) => {
       const semEsse = prev.filter((i) => i.insumo_id !== insumoSelecionado);
@@ -132,11 +133,11 @@ export function ReceitaModal({
         open={open}
         onClose={() => setOpen(false)}
         title={receitaExistente ? "Editar receita" : "Nova receita"}
-        description="A ficha técnica: quanto de cada insumo entra e quantos cookies rende."
+        description="Informe o rendimento e as quantidades de cada insumo por receita."
         maxWidth="max-w-xl"
       >
         <FieldGroup className="mb-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid items-end gap-4 sm:grid-cols-[1.5fr_1fr]">
             <div>
               <Label htmlFor="receita-nome">Nome</Label>
               <Input
@@ -158,10 +159,10 @@ export function ReceitaModal({
           </div>
 
           <div>
-            <Label>Insumos</Label>
-            <div className="mb-2 flex gap-2">
-              <div className="min-w-0 flex-1">
-                <Select
+            <Label htmlFor="receita-insumo">Insumos</Label>
+            <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_7rem_auto]">
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <Select id="receita-insumo"
                   value={insumoSelecionado}
                   onChange={(e) => setInsumoSelecionado(e.target.value)}
                 >
@@ -177,14 +178,14 @@ export function ReceitaModal({
                   ))}
                 </Select>
               </div>
-              <div className="relative w-24 shrink-0">
+              <div className="relative min-w-0">
                 <Input
                   type="number"
                   step="0.001"
                   value={quantidadeSelecionada}
                   onChange={(e) => setQuantidadeSelecionada(e.target.value)}
-                  placeholder="Qtd"
-                  className={insumoUnidade ? "pr-9" : undefined}
+                  placeholder="Qtd." aria-label="Quantidade do insumo" min="0.001"
+                  className={insumoUnidade ? "pr-9!" : undefined}
                 />
                 {insumoUnidade && (
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-neutro-400">
@@ -206,7 +207,7 @@ export function ReceitaModal({
                       key={item.insumo_id}
                       className="flex items-center justify-between px-3 py-2 text-sm"
                     >
-                      <span className="text-berinjela">
+                      <span className="min-w-0 wrap-anywhere text-berinjela">
                         {insumo?.nome ?? "?"}{" "}
                         <span className="text-neutro-500">
                           — {item.quantidade} {insumo?.unidade_base}
@@ -216,7 +217,7 @@ export function ReceitaModal({
                         type="button"
                         onClick={() => removerItem(item.insumo_id)}
                         aria-label={`Remover ${insumo?.nome}`}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
+                        className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
                       >
                         <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -235,7 +236,7 @@ export function ReceitaModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-border pt-5">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
           <Button
             type="button"
             variant="ghost"

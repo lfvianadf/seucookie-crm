@@ -1,16 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { carregarFinanceiro } from "@/lib/financeiro";
-import { anoValido, competenciaDe, periodoDaMeta } from "@/lib/competencia";
-import { progressoDoResultado } from "@/lib/okr-metrica";
+import { dataLocal, periodoDaMeta } from "@/lib/competencia";
+import { progressoDoResultado, tipoMeta } from "@/lib/okr-metrica";
 
 export async function carregarMetas(referencia: string) {
-  const anual = anoValido(referencia);
+  const tipo = tipoMeta(referencia);
   const periodo = periodoDaMeta(referencia);
   const client = await createClient();
   const [{ data }, { resumo, meses }] = await Promise.all([
     client.from("okrs").select("*, okr_resultados(*)")
-      .eq("anual", anual)
-      .eq("competencia", anual ? referencia + "-01-01" : competenciaDe(referencia))
+      .eq("anual", tipo === "ano")
+      .eq("semanal", tipo === "semana")
+      .eq("competencia", dataLocal(periodo.inicio))
       .order("created_at")
       .order("created_at", { referencedTable: "okr_resultados" })
       .order("id", { referencedTable: "okr_resultados" })

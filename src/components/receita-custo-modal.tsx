@@ -2,20 +2,12 @@
 
 import { AlertTriangle } from "lucide-react";
 import { Modal } from "@/components/modal";
+import { formatarMoeda } from "@/lib/formatacao";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
 import type { ItemCusto } from "@/lib/receita-custo";
 
 export function ReceitaCustoModal({
-  nome,
-  rendimento,
-  custoReceita,
-  custoPorCookie,
-  cookiesPossiveis,
-  itens,
-  acoes,
-  open,
-  onOpenChange,
-  children,
+  nome, rendimento, custoReceita, custoPorCookie, cookiesPossiveis, itens, acoes, open, onOpenChange, children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -25,130 +17,57 @@ export function ReceitaCustoModal({
   custoPorCookie: number;
   cookiesPossiveis: number;
   itens: ItemCusto[];
-  /** editar/excluir — só aparece no mobile, onde não existe hover no card */
-  acoes?: React.ReactNode;
+  acoes: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <>
-      <button
-        type="button"
-        onClick={() => onOpenChange(true)}
-        className="w-full cursor-pointer text-left"
-      >
+      <button type="button" aria-haspopup="dialog" onClick={() => onOpenChange(true)}
+        className="group flex h-full w-full flex-col items-start justify-between rounded-[1.25rem] border border-border bg-white p-5 text-left shadow-sm transition duration-200 motion-safe:hover:-translate-y-0.5 hover:border-berinjela/25 hover:shadow-md">
         {children}
+        <span className="sr-only">Ver ficha e custos</span>
       </button>
-
-      <Modal
-        open={open}
-        onClose={() => onOpenChange(false)}
-        title={nome}
-        description={`Rende ${rendimento} cookies · de onde vem cada centavo`}
-        maxWidth="max-w-2xl"
-      >
-        <div className="mb-4 grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-berinjela-50 px-3 py-2">
-            <p className="text-[11px] uppercase tracking-wide text-neutro-500">
-              Custo da receita
-            </p>
-            <p className="text-sm font-semibold text-berinjela">
-              R$ {custoReceita.toFixed(2)}
-            </p>
+      <Modal open={open} onClose={() => onOpenChange(false)} title={nome}
+        description={`Rendimento de ${rendimento} cookies por receita`} maxWidth="max-w-2xl">
+        <dl className="mb-6 grid grid-cols-2 gap-4 rounded-2xl bg-berinjela-50 p-4 sm:grid-cols-3">
+          <div><dt className="text-[13px] text-neutro-500">Por cookie</dt>
+            <dd className="mt-1 text-lg font-bold tracking-tight">{formatarMoeda(custoPorCookie)}</dd>
           </div>
-          <div className="rounded-lg bg-berinjela-50 px-3 py-2">
-            <p className="text-[11px] uppercase tracking-wide text-neutro-500">
-              Custo/cookie
-            </p>
-            <p className="text-sm font-semibold text-berinjela">
-              R$ {custoPorCookie.toFixed(2)}
-            </p>
+          <div><dt className="text-[13px] text-neutro-500">Por receita</dt>
+            <dd className="mt-1 text-lg font-bold tracking-tight">{formatarMoeda(custoReceita)}</dd>
           </div>
-          <div className="rounded-lg bg-berinjela-50 px-3 py-2">
-            <p className="text-[11px] uppercase tracking-wide text-neutro-500">
-              Dá pra fazer
-            </p>
-            <p
-              className={`text-sm font-semibold ${
-                cookiesPossiveis === 0 ? "text-erro-text" : "text-salvia-text"
-              }`}
-            >
-              {cookiesPossiveis} cookies
-            </p>
+          <div className="max-sm:col-span-2"><dt className="text-[13px] text-neutro-500">Estoque para</dt>
+            <dd className={`mt-1 text-lg font-bold tracking-tight ${cookiesPossiveis ? "text-salvia-text" : "text-erro-text"}`}>{cookiesPossiveis} {cookiesPossiveis === 1 ? "cookie" : "cookies"}</dd>
           </div>
-        </div>
-
-        {itens.length === 0 ? (
-          <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-neutro-500">
-            Essa receita ainda não tem insumos cadastrados.
-          </p>
-        ) : (
-          <>
-            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-              {itens.map((item) => (
-                <li key={item.insumoId} className="px-3 py-2.5">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="min-w-0 flex-1 truncate text-sm font-medium text-berinjela">
-                      {item.nome}
-                    </p>
-                    <p className="shrink-0 text-sm font-semibold text-berinjela">
-                      R$ {item.custoNaReceita.toFixed(2)}
-                    </p>
-                  </div>
-
-                  <p className="mt-0.5 text-xs text-neutro-500">
-                    {item.quantidade.toLocaleString("pt-BR")} {item.unidadeBase} ×
-                    R$ {item.custoUnitario.toFixed(2)}/
-                    {UNIDADE_GRANDE[item.unidadeBase]} · R${" "}
-                    {item.custoPorCookie.toFixed(3)} por cookie
-                  </p>
-
-                  {/* a barra dá o peso relativo de relance, sem precisar
-                      comparar número por número */}
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-berinjela-50">
-                      <div
-                        className="h-full rounded-full bg-rosa/60"
-                        style={{ width: `${Math.max(item.fatiaDoCusto * 100, 1)}%` }}
-                      />
-                    </div>
-                    <span className="w-9 shrink-0 text-right text-xs tabular-nums text-neutro-500">
-                      {(item.fatiaDoCusto * 100).toFixed(0)}%
-                    </span>
-                  </div>
-
-                  <p
-                    className={`mt-1.5 flex items-center gap-1 text-xs ${
-                      item.ehGargalo ? "text-atencao-text" : "text-neutro-500"
-                    }`}
-                  >
-                    {item.ehGargalo && (
-                      <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={1.75} />
-                    )}
-                    Estoque: {item.estoqueAtual.toLocaleString("pt-BR")}{" "}
-                    {item.unidadeBase} ={" "}
-                    {Math.floor(item.receitasPossiveis * rendimento)} cookies
-                    {item.ehGargalo && " · é o que limita a produção"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
-              <span className="text-sm font-medium text-berinjela">
-                Total da receita
-              </span>
-              <span className="text-base font-semibold text-berinjela">
-                R$ {custoReceita.toFixed(2)}
-              </span>
-            </div>
-          </>
-        )}
-
-        {acoes && (
-          <div className="mt-4 flex items-center justify-end gap-1 border-t border-border pt-4 md:hidden">
-            {acoes}
-          </div>
-        )}
+        </dl>
+        <h3 className="font-bold tracking-tight">Custo por insumo</h3>
+        {!itens.length && <p className="py-4 text-sm text-neutro-500">Essa receita ainda não tem insumos cadastrados.</p>}
+        <ul className="divide-y divide-border">
+          {itens.map(item => (
+            <li key={item.insumoId} className="py-4">
+              <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+                <p className="min-w-0 wrap-anywhere">{item.nome}</p>
+                <p className="shrink-0">{formatarMoeda(item.custoNaReceita)}</p>
+              </div>
+              <p className="mt-1 text-[13px] text-neutro-500">
+                {item.quantidade.toLocaleString("pt-BR")} {item.unidadeBase} × {formatarMoeda(item.custoUnitario)}/{UNIDADE_GRANDE[item.unidadeBase]}
+                {" · "}{item.custoPorCookie.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 3, maximumFractionDigits: 3 })} por cookie
+              </p>
+              <div className="my-1.5 flex items-center gap-2">
+                <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-berinjela-50">
+                  <div className="barra-meta h-full rounded-full bg-berinjela/75" style={{ width: `${item.fatiaDoCusto * 100}%` }} />
+                </div>
+                <span className="w-9 text-right text-xs text-neutro-500">{(item.fatiaDoCusto * 100).toFixed(0)}%</span>
+              </div>
+              <p className={`flex items-center gap-1.5 text-xs ${item.ehGargalo ? "font-medium text-atencao-text" : "text-neutro-500"}`}>
+                {item.ehGargalo && <AlertTriangle className="size-3.5 shrink-0" />}
+                {item.estoqueAtual.toLocaleString("pt-BR")} {item.unidadeBase} em estoque · rende {Math.max(0, Math.floor(item.receitasPossiveis * rendimento))} cookies
+                {item.ehGargalo && " · limita a produção"}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <div className="sticky -bottom-4 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-white px-1 pt-4 pb-1 sm:-bottom-6">{acoes}</div>
       </Modal>
     </>
   );

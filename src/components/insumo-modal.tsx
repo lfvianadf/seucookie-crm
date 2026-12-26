@@ -6,6 +6,7 @@ import { Label, Input, Select, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { criarInsumo, atualizarInsumo } from "@/lib/actions/insumos";
+import { formatarMoeda } from "@/lib/formatacao";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
 import {
   CATEGORIA_ORDEM,
@@ -75,7 +76,7 @@ export function InsumoModal({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 min-[420px]:grid-cols-2">
               <div>
                 <Label htmlFor="categoria">Categoria</Label>
                 <Select
@@ -131,7 +132,7 @@ export function InsumoModal({
                 <div className="mt-1 flex items-baseline justify-between gap-3">
                   <span className="text-xs text-neutro-500">Custo médio</span>
                   <span className="text-sm font-medium text-berinjela">
-                    R$ {Number(insumoExistente.custo_medio_por_unidade).toFixed(2)}{" "}
+                    {formatarMoeda(insumoExistente.custo_medio_por_unidade)}{" "}
                     / {UNIDADE_GRANDE[insumoExistente.unidade_base]}
                   </span>
                 </div>
@@ -143,7 +144,7 @@ export function InsumoModal({
             )}
           </FieldGroup>
 
-          <div className="flex justify-end gap-2 border-t border-border pt-5">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
             <Button
               type="button"
               variant="ghost"

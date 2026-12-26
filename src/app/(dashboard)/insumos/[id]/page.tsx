@@ -7,6 +7,7 @@ import { EntradaInsumoModal } from "@/components/entrada-insumo-modal";
 import { LoteModal } from "@/components/lote-modal";
 import { IconButton } from "@/components/ui/icon-button";
 import { Button } from "@/components/ui/button";
+import { instanteProducao } from "@/lib/competencia";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
 
 export default async function InsumoDetalhePage({
@@ -233,7 +234,7 @@ export default async function InsumoDetalhePage({
                       href={`/insumos/producao/${producao.id}`}
                       className="hover:underline underline-offset-2"
                     >
-                      {new Date(producao.data).toLocaleDateString("pt-BR")}
+                      {instanteProducao(producao.data).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" })}
                     </Link>
                   </td>
                   <td className="px-4 py-3 font-medium text-berinjela">

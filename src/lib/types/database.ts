@@ -479,6 +479,7 @@ export interface Database {
           objetivo: string;
           competencia: string;
           anual: boolean;
+          semanal: boolean;
           created_at: string;
         };
         Insert: {
@@ -486,6 +487,7 @@ export interface Database {
           objetivo: string;
           competencia: string;
           anual?: boolean;
+          semanal?: boolean;
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["okrs"]["Insert"]>;
@@ -819,6 +821,7 @@ export interface Database {
           p_objetivo: string;
           p_competencia: string | null;
           p_anual: boolean | null;
+          p_semanal: boolean | null;
           p_resultados: { id?: string; descricao: string; metrica: OkrMetrica; alvo: number }[];
         };
         Returns: string;

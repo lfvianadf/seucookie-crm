@@ -15,6 +15,9 @@ test("janeiro e ano independentes, edição atômica e progresso preservado", as
     await migration("2026-08-05_financeiro_okrs.sql");
     await db.exec("insert into okrs(objetivo, competencia) values('Legada', '2026-01-01')");
     await migration("20261226010638_metas_anuais.sql");
+    await migration("20261226022601_metas_semanais.sql");
+    assert.equal(await scalar("select semanal from okrs"), false);
+    assert.equal(await scalar("select has_function_privilege('anon', 'salvar_meta_crm(uuid,text,date,boolean,jsonb,boolean)', 'execute')"), false);
     assert.equal(await scalar("select anual from okrs"), false);
     assert.equal(await scalar("select has_function_privilege('anon', 'salvar_meta_crm(uuid,text,date,boolean,jsonb)', 'execute')"), false);
     await db.exec("grant select, insert, update, delete on okrs, okr_resultados to authenticated; set role authenticated");
@@ -35,6 +38,19 @@ test("janeiro e ano independentes, edição atômica e progresso preservado", as
     assert.equal(await scalar("select competencia::text from okrs where id=$1 and not anual", [meta]), "2027-02-01");
     assert.equal(Number(await scalar("select progresso_manual from okr_resultados where id=$1", [id])), 2);
     assert.equal(await scalar("select count(*)::int from okr_resultados"), 1);
+    const semana = (id, data, results) => scalar("select salvar_meta_crm($1,'Semana',$2,false,$3,true)", [id, data, JSON.stringify(results)]);
+    await assert.rejects(semana(null, "2027-02-02", [venda]));
+    await assert.rejects(save(null, "2027-02-08", false, [venda]));
+    await assert.rejects(db.exec("insert into okrs(objetivo,competencia,anual,semanal) values('Ambígua','2029-01-01',true,true)"));
+    await semana(null, "2027-02-01", [venda]);
+    assert.equal(await scalar("select count(*)::int from okrs where competencia='2027-02-01'"), 2);
+    assert.equal(await scalar("select count(*)::int from okrs where semanal"), 1);
+    await semana(meta, "2026-12-28", [{ ...manual, id }]);
+    await save(meta, null, null, [{ ...manual, id }]);
+    assert.equal(await scalar("select competencia::text from okrs where id=$1 and semanal", [meta]), "2026-12-28");
+    assert.equal(Number(await scalar("select progresso_manual from okr_resultados where id=$1", [id])), 2);
+    await save(meta, "2027-01-01", true, [{ ...manual, id }]);
+    assert.equal(await scalar("select semanal from okrs where id=$1", [meta]), false);
   } finally {
     await db.close();
   }

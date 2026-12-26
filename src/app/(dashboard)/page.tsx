@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ClipboardList,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { StatTile } from "@/components/ui/stat-tile";
+import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { SeletorMes } from "@/components/seletor-mes";
@@ -17,7 +19,8 @@ import { STATUS_LABEL, STATUS_TONE } from "@/lib/pedido-status";
 import { ESTOQUE_BAIXO } from "@/lib/estoque";
 import { temAcertoRegistrado } from "@/lib/encomenda";
 import { formatarMoeda } from "@/lib/formatacao";
-import { mesAtual, intervaloDoMes, datasDoPeriodo, mesValido } from "@/lib/competencia";
+import { producoesNoPeriodo } from "@/lib/financeiro";
+import { mesAtual, intervaloDoMes, datasDoPeriodo, mesValido, instanteProducao } from "@/lib/competencia";
 
 export default async function DashboardPage({
   searchParams,
@@ -36,7 +39,7 @@ export default async function DashboardPage({
   const [
     { data: pedidosDoMes },
     { data: pendencias },
-    { data: producoesDoMes },
+    producoesLista,
     { data: produtos },
   ] = await Promise.all([
     supabase
@@ -51,12 +54,7 @@ export default async function DashboardPage({
       .from("pedidos")
       .select("id, status, tipo_venda, encomenda_acertos(id)")
       .neq("status", "cancelado"),
-    supabase
-      .from("producoes")
-      .select("id, quantidade_produzida, data, receitas(nome), produtos(nome)")
-      .gte("data", inicio.toISOString())
-      .lt("data", fim.toISOString())
-      .order("data", { ascending: false }),
+    producoesNoPeriodo(supabase, { inicio, fim }),
     supabase
       .from("produtos")
       .select("id, nome, qtd_estoque, tipo_produto")
@@ -66,7 +64,6 @@ export default async function DashboardPage({
   ]);
 
   const varejoDoMes = pedidosDoMes ?? [];
-  const producoesLista = producoesDoMes ?? [];
   const pendenciasLista = pendencias ?? [];
 
   const pedidosNovos = pendenciasLista.filter(
@@ -107,17 +104,29 @@ export default async function DashboardPage({
   const zerados = precisaAssar.filter((p) => p.qtd_estoque <= 0).length;
 
   return (
-    <div>
-      <PageHeader title="Dashboard" description="Visão geral de pedidos e produção." />
-
-      <div className="mb-4">
-        {/* SeletorMes usa useSearchParams, que exige um limite de Suspense */}
-        <Suspense fallback={<div className="h-8" />}>
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Dashboard" action={
+        <Suspense fallback={<div className="h-11" />}>
           <SeletorMes mes={mes} />
         </Suspense>
-      </div>
+      } />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatTile
+          label="Vendas no varejo"
+          value={formatarMoeda(faturamentoMes)}
+          href={"/financeiro?" + new URLSearchParams(datasDoPeriodo({ inicio, fim }))}
+          icon={Wallet}
+          tone="destaque"
+          hint="líquido quando informado"
+        />
+        <StatTile
+          label="Cookies produzidos"
+          value={cookiesMes.toLocaleString("pt-BR")}
+          icon={Cookie}
+          hint="no mês"
+          href={`/insumos/producao?mes=${mes}`}
+        />
         <StatTile
           label="Pedidos recebidos"
           value={String(pedidosNovos)}
@@ -132,20 +141,6 @@ export default async function DashboardPage({
           icon={Factory}
           hint="pedidos na fila agora"
           href="/pedidos"
-        />
-        <StatTile
-          label="Vendas no varejo"
-          value={formatarMoeda(faturamentoMes)}
-          href={"/financeiro?" + new URLSearchParams(datasDoPeriodo({ inicio, fim }))}
-          icon={Wallet}
-          hint="líquido quando informado"
-        />
-        <StatTile
-          label="Cookies produzidos"
-          value={cookiesMes.toLocaleString("pt-BR")}
-          icon={Cookie}
-          hint="no mês"
-          href="/insumos/producao"
         />
       </div>
 
@@ -176,7 +171,7 @@ export default async function DashboardPage({
             </div>
             <Link
               href="/insumos/producao"
-              className="shrink-0 text-xs text-neutro-500 underline underline-offset-2 hover:text-berinjela"
+              className="shrink-0 text-[13px] font-semibold text-rosa hover:underline"
             >
               registrar produção
             </Link>
@@ -201,37 +196,37 @@ export default async function DashboardPage({
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-border bg-white">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-berinjela">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-5">
+            <h2 className="text-lg font-bold tracking-[-0.03em] text-berinjela">
               Pedidos recentes
             </h2>
             <Link
-              href="/pedidos"
-              className="text-xs text-neutro-500 underline underline-offset-2 hover:text-berinjela"
+              href={`/pedidos?mes=${mes}`}
+              className="text-[13px] font-semibold text-rosa hover:underline"
             >
-              ver todos
+              Ver todos
             </Link>
           </div>
           {pedidosRecentes.length ? (
-            <div>
-              {pedidosRecentes.map((pedido, i) => (
-                <div
+            <div className="divide-y divide-border">
+              {pedidosRecentes.map(pedido => (
+                <Link
                   key={pedido.id}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-berinjela-50/60 ${
-                    i > 0 ? "border-t border-border" : ""
-                  }`}
+                  href={`/pedidos?mes=${mes}&q=%23${pedido.id.slice(0, 8)}`}
+                  className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-berinjela-50/60 sm:px-5"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-berinjela">
-                      {pedido.clientes?.nome ?? "—"}
+                  <Avatar nome={pedido.clientes?.nome ?? "Cliente"} className="size-10 text-sm max-[368px]:hidden" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold text-berinjela group-hover:underline">
+                      {pedido.clientes?.nome ?? "Cliente avulso"}
                     </p>
                     <p className="text-xs text-neutro-500">
-                      {new Date(pedido.data_pedido).toLocaleDateString("pt-BR")}
+                      {new Date(pedido.data_pedido).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" })}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex shrink-0 flex-col items-end gap-1 min-[440px]:flex-row min-[440px]:items-center min-[440px]:gap-3 lg:max-xl:flex-col lg:max-xl:items-end lg:max-xl:gap-1">
                     <span className="text-sm font-medium text-berinjela">
                       {formatarMoeda(pedido.valor_total)}
                     </span>
@@ -239,7 +234,7 @@ export default async function DashboardPage({
                       {STATUS_LABEL[pedido.status]}
                     </Badge>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (
@@ -249,39 +244,42 @@ export default async function DashboardPage({
           )}
         </div>
 
-        <div className="rounded-xl border border-border bg-white">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-berinjela">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-5">
+            <h2 className="text-lg font-bold tracking-[-0.03em] text-berinjela">
               Produção recente
             </h2>
             <Link
-              href="/insumos/producao"
-              className="text-xs text-neutro-500 underline underline-offset-2 hover:text-berinjela"
+              href={`/insumos/producao?mes=${mes}`}
+              className="text-[13px] font-semibold text-rosa hover:underline"
             >
-              ver todas
+              Ver todas
             </Link>
           </div>
           {producaoRecente.length ? (
-            <div>
-              {producaoRecente.map((producao, i) => (
-                <div
+            <div className="divide-y divide-border">
+              {producaoRecente.map(producao => (
+                <Link
                   key={producao.id}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-berinjela-50/60 ${
-                    i > 0 ? "border-t border-border" : ""
-                  }`}
+                  href={`/insumos/producao/${producao.id}`}
+                  className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-berinjela-50/60 sm:px-5"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-berinjela">
+                  <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-berinjela-50 text-neutro-500">
+                    {producao.produtos?.foto_url ? <Image src={producao.produtos.foto_url} alt="" fill sizes="40px" className="object-cover" />
+                      : <Cookie className="size-5" strokeWidth={1.5} />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold text-berinjela group-hover:underline">
                       {producao.produtos?.nome ?? producao.receitas?.nome ?? "—"}
                     </p>
                     <p className="text-xs text-neutro-500">
-                      {new Date(producao.data).toLocaleDateString("pt-BR")}
+                      {instanteProducao(producao.data).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" })}
                     </p>
                   </div>
-                  <span className="shrink-0 text-sm font-medium text-berinjela">
-                    {producao.quantidade_produzida} cookies
+                  <span className="shrink-0 text-sm font-semibold text-salvia-text">
+                    +{producao.quantidade_produzida} {producao.quantidade_produzida === 1 ? "cookie" : "cookies"}
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (

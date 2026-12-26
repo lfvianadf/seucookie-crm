@@ -1,97 +1,35 @@
-import { ClipboardList, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { excluirReceita, duplicarReceita } from "@/lib/actions/receitas";
 import { ReceitaModal } from "@/components/receita-modal";
-import { ReceitaCard } from "@/components/receita-card";
+import { ReceitasLista } from "@/components/receita-card";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoOperacional } from "@/components/cabecalho-operacional";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 
 export default async function ReceitasPage() {
   const supabase = await createClient();
+  const [{ data: receitas }, { data: ingredientes }, { data: insumos }] = await Promise.all([
+    supabase.from("receitas").select("id, nome, rendimento_cookies, produtos(foto_url)").order("nome").throwOnError(),
+    supabase.from("receita_insumos").select("receita_id, insumo_id, quantidade").throwOnError(),
+    supabase.from("insumos").select("id, nome, unidade_base, categoria, estoque_atual, custo_medio_por_unidade").order("nome").throwOnError(),
+  ]);
 
-  const [{ data: receitas }, { data: receitaInsumos }, { data: insumos }] =
-    await Promise.all([
-      supabase.from("receitas").select("*").order("nome"),
-      supabase.from("receita_insumos").select("*"),
-      supabase.from("insumos").select("*").order("nome"),
-    ]);
-
-  const insumosLista = insumos ?? [];
-  const receitaInsumosLista = receitaInsumos ?? [];
-
-  const receitasComCalculo = (receitas ?? []).map((receita) => {
-    const {
-      custoReceita,
-      custoPorCookie,
-      cookiesPossiveis,
-      gargaloInsumoId,
-      detalhamento,
-    } = calcularCustoReceita(receita, receitaInsumosLista, insumosLista);
-
+  const fichas = receitas.map(({ produtos, ...receita }) => {
+    const itens = ingredientes.filter(i => i.receita_id === receita.id);
     return {
       ...receita,
-      custoReceita,
-      custoPorCookie,
-      cookiesPossiveis,
-      detalhamento,
-      gargaloInsumo: insumosLista.find((i) => i.id === gargaloInsumoId)?.nome ?? null,
-      itens: receitaInsumosLista
-        .filter((ri) => ri.receita_id === receita.id)
-        .map((ri) => ({
-          insumo_id: ri.insumo_id,
-          quantidade: ri.quantidade,
-        })),
+      ...calcularCustoReceita(receita, itens, insumos),
+      foto: produtos.find(p => p.foto_url)?.foto_url ?? null,
+      itens: itens.map(({ insumo_id, quantidade }) => ({ insumo_id, quantidade })),
     };
   });
 
   return (
-    <div>
-      <CabecalhoOperacional
-        aba="Receitas"
-        action={
-          <ReceitaModal
-            insumos={insumosLista}
-            trigger={
-              <Button className="w-full sm:w-auto">
-                <Plus className="h-4 w-4" strokeWidth={2} />
-                Nova receita
-              </Button>
-            }
-          />
-        }
-      />
-
-      {receitasComCalculo.length ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {receitasComCalculo.map((receita) => (
-            <ReceitaCard
-              key={receita.id}
-              receita={receita}
-              insumos={insumosLista}
-              onExcluir={excluirReceita.bind(null, receita.id)}
-              onDuplicar={duplicarReceita.bind(null, receita.id)}
-            />
-          ))}
-        </div>
-      ) : (
-        <EmptyState
-          icon={ClipboardList}
-          title="Nenhuma receita ainda. Crie a primeira."
-          action={
-            <ReceitaModal
-              insumos={insumosLista}
-              trigger={
-                <Button>
-                  <Plus className="h-4 w-4" strokeWidth={2} />
-                  Nova receita
-                </Button>
-              }
-            />
-          }
-        />
-      )}
+    <div className="mx-auto max-w-6xl">
+      <CabecalhoOperacional aba="Receitas" action={
+        <ReceitaModal insumos={insumos} trigger={<Button><Plus className="size-4" />Nova receita</Button>} />
+      } />
+      <ReceitasLista receitas={fichas} insumos={insumos} />
     </div>
   );
 }

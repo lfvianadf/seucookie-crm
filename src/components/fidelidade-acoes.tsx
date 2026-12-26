@@ -24,6 +24,7 @@ export function FidelidadeAcoes({
   const [enviando, setEnviando] = useState(false);
   const [copiada, setCopiada] = useState(false);
   const toast = useToast();
+  const [erro, setErro] = useState("");
 
   const fidelidade = calcularFidelidade(saldo);
   const temCortesia = fidelidade.cortesias > 0;
@@ -43,6 +44,7 @@ export function FidelidadeAcoes({
    *    você anexar.
    */
   async function enviarCartao() {
+    setErro("");
     setEnviando(true);
     try {
       const blob = await cartaoFidelidadePng(nome, fidelidade);
@@ -72,7 +74,7 @@ export function FidelidadeAcoes({
 
       const conversa = linkWhatsApp(telefone, mensagem);
       if (!conversa) {
-        toast("Cartão baixado. Confira o telefone com DDD no cadastro do cliente.", "error");
+        setErro("Cartão baixado. Confira o telefone com DDD no cadastro do cliente.");
         return;
       }
       window.open(conversa, "_blank", "noopener,noreferrer");
@@ -80,7 +82,7 @@ export function FidelidadeAcoes({
     } catch (e) {
       // cancelar a folha de compartilhamento cai aqui; não é erro pra avisar
       if (!(e instanceof DOMException && e.name === "AbortError")) {
-        toast("Não foi possível gerar o cartão.");
+        setErro("Não foi possível gerar o cartão.");
       }
     } finally {
       setEnviando(false);
@@ -94,18 +96,19 @@ export function FidelidadeAcoes({
       // volta ao normal sozinho: um "copiado!" permanente vira ruído
       setTimeout(() => setCopiada(false), 2000);
     } catch {
-      toast("Não foi possível copiar.");
+      setErro("Não foi possível copiar.");
     }
   }
 
   function resgatar() {
     if (!window.confirm(`Confirmar a entrega da cortesia para ${nome}?`)) return;
+    setErro("");
     startTransition(async () => {
       try {
         await registrarResgate(clienteId);
-        toast("Cortesia entregue, cartão zerado");
+        toast("Entrega de uma cortesia registrada");
       } catch (e) {
-        toast(
+        setErro(
           e instanceof Error && e.message
             ? e.message
             : "Não foi possível registrar."
@@ -116,31 +119,33 @@ export function FidelidadeAcoes({
 
   return (
     <div className="space-y-2">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="secondary"
           onClick={enviarCartao}
           loading={enviando}
-          className="flex-1 sm:flex-none"
+          className="flex-1 whitespace-nowrap"
         >
           <Send className="h-4 w-4" strokeWidth={1.75} />
           Enviar cartão
         </Button>
 
         {temCortesia && (
-          <Button onClick={resgatar} loading={isPending} className="flex-1 sm:flex-none">
+          <Button onClick={resgatar} loading={isPending} className="flex-1 whitespace-nowrap">
             <Gift className="h-4 w-4" strokeWidth={1.75} />
             Entreguei
           </Button>
         )}
       </div>
 
+      {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
+
       {/* sugestão de legenda: o compartilhamento manda só a imagem, então o
           texto fica aqui à mão pra quem quiser mandar junto */}
       <button
         type="button"
         onClick={copiarMensagem}
-        className="group flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-berinjela-50/50 px-3 py-2 text-left transition-colors duration-150 hover:bg-berinjela-50"
+        className="group flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-berinjela-50/50 px-3 py-2 text-left transition-colors duration-150 hover:bg-berinjela-50"
       >
         <span className="min-w-0 flex-1 truncate text-xs text-neutro-600">
           {mensagem}

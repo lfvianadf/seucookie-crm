@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, ChartNoAxesColumn, Check, Cookie, Pencil, Plus, ReceiptText, TrendingUp, Wallet } from "lucide-react";
 import { carregarMetas } from "@/lib/metas";
-import { anoValido, datasDoPeriodo, mesAtual, mesValido, rotuloMes } from "@/lib/competencia";
+import { anoValido, datasDoPeriodo, inicioDaSemana, mesAtual, mesValido, rotuloMes, rotuloMeta } from "@/lib/competencia";
 import { excluirOkr } from "@/lib/actions/okrs";
 import { FONTE, formatarValor, METRICA_LABEL, progressoDoResultado } from "@/lib/okr-metrica";
 import { PeriodoMeta } from "@/components/periodo-meta";
@@ -18,12 +18,12 @@ const indicadores = [
 ] as const;
 
 export default async function OkrsPage({ searchParams }: {
-  searchParams: Promise<{ mes?: string; ano?: string }>;
+  searchParams: Promise<{ semana?: string; mes?: string; ano?: string }>;
 }) {
-  const { mes, ano } = await searchParams;
-  const referencia = anoValido(ano) ? ano : mesValido(mes) ? mes : mesAtual();
+  const { semana, mes, ano } = await searchParams;
+  const referencia = inicioDaSemana(semana) ?? (anoValido(ano) ? ano : mesValido(mes) ? mes : mesAtual());
   const anual = anoValido(referencia);
-  const rotulo = anual ? referencia : rotuloMes(referencia);
+  const rotulo = rotuloMeta(referencia);
   const { objetivos, meses, resumo, periodo } = await carregarMetas(referencia);
   const atingidas = objetivos.filter(o => o.percentual >= 100).length;
   const financeiro = "/financeiro?" + new URLSearchParams(datasDoPeriodo(periodo));

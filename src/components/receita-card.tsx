@@ -1,207 +1,132 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useTransition } from "react";
-import { Pencil, Trash2, Copy } from "lucide-react";
+import { AlertCircle, ArrowUpRight, BookOpen, Cookie, Copy, Pencil, Trash2 } from "lucide-react";
 import { ReceitaModal } from "@/components/receita-modal";
 import { ReceitaCustoModal } from "@/components/receita-custo-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+import { Busca } from "@/components/ui/busca";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
 import type { ItemCusto } from "@/lib/receita-custo";
-import type { IngredienteReceita } from "@/lib/actions/receitas";
+import { duplicarReceita, excluirReceita, type IngredienteReceita } from "@/lib/actions/receitas";
 import type { UnidadeBase, CategoriaInsumo } from "@/lib/types/database";
-import { formatarMoeda } from "@/lib/formatacao";
+import { formatarMoeda, textoParaBusca } from "@/lib/formatacao";
 
-type Insumo = {
-  id: string;
-  nome: string;
-  unidade_base: UnidadeBase;
-  categoria: CategoriaInsumo;
-};
-
+type Insumo = { id: string; nome: string; unidade_base: UnidadeBase; categoria: CategoriaInsumo };
 type Receita = {
   id: string;
   nome: string;
+  foto: string | null;
   rendimento_cookies: number;
   custoReceita: number;
   custoPorCookie: number;
   cookiesPossiveis: number;
-  gargaloInsumo: string | null;
   itens: IngredienteReceita[];
   detalhamento: ItemCusto[];
 };
 
-export function ReceitaCard({
-  receita,
-  insumos,
-  onExcluir,
-  onDuplicar,
-}: {
-  receita: Receita;
-  insumos: Insumo[];
-  onExcluir: () => Promise<void>;
-  onDuplicar: () => Promise<void>;
-}) {
-  // os três modais são controlados aqui pra que abrir um feche o outro —
-  // no mobile editar/excluir saem de dentro do modal de custo, e empilhar
-  // duas camadas de modal deixa a saída confusa.
-  const [custoAberto, setCustoAberto] = useState(false);
-  const [edicaoAberta, setEdicaoAberta] = useState(false);
-  const [exclusaoAberta, setExclusaoAberta] = useState(false);
-  const [duplicando, startDuplicar] = useTransition();
+export function ReceitasLista({ receitas, insumos }: { receitas: Receita[]; insumos: Insumo[] }) {
+  const [busca, setBusca] = useState("");
+  const [disponiveis, setDisponiveis] = useState(false);
+  const termo = textoParaBusca(busca);
+  const comEstoque = receitas.filter(r => r.cookiesPossiveis > 0);
+  const visiveis = (disponiveis ? comEstoque : receitas).filter(r =>
+    textoParaBusca(r.nome).includes(termo) || r.detalhamento.some(i => textoParaBusca(i.nome).includes(termo))
+  );
+
+  if (!receitas.length) return <EmptyState icon={BookOpen} title="Nenhuma receita cadastrada." />;
+
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Busca label="Buscar receita ou ingrediente" valor={busca} onChange={setBusca} />
+        <div className="flex items-center gap-2 text-[13px] font-medium" role="group" aria-label="Filtrar receitas">
+          <button type="button" aria-pressed={!disponiveis} onClick={() => setDisponiveis(false)}
+            className="min-h-11 cursor-pointer rounded-lg px-3 text-neutro-500 hover:bg-berinjela-100/60 aria-pressed:bg-berinjela aria-pressed:text-white">
+            Todas ({receitas.length})
+          </button>
+          <button type="button" aria-pressed={disponiveis} onClick={() => setDisponiveis(true)}
+            className="min-h-11 cursor-pointer rounded-lg px-3 text-salvia-text hover:bg-salvia-bg aria-pressed:bg-salvia-text aria-pressed:text-white">
+            Com estoque ({comEstoque.length})
+          </button>
+        </div>
+      </div>
+      {visiveis.length ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4">
+          {visiveis.map(r => <ReceitaCard key={r.id} receita={r} insumos={insumos} />)}
+        </div>
+      ) : <EmptyState icon={BookOpen} title="Nenhuma receita encontrada." action={
+        <Button variant="secondary" onClick={() => { setBusca(""); setDisponiveis(false); }}>Limpar filtros</Button>
+      } />}
+    </>
+  );
+}
+
+function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[] }) {
+  const [modal, setModal] = useState<"ficha" | "editar" | "excluir" | null>(null);
+  const [duplicando, iniciar] = useTransition();
   const toast = useToast();
+  const { id, nome, foto, rendimento_cookies, custoReceita, custoPorCookie, cookiesPossiveis, detalhamento } = receita;
+  const limite = detalhamento.find(i => i.ehGargalo);
 
   function duplicar() {
-    setCustoAberto(false);
-    startDuplicar(async () => {
-      await onDuplicar();
-      toast("Receita duplicada");
+    iniciar(async () => {
+      try {
+        await duplicarReceita(id);
+        setModal(null);
+        toast("Receita duplicada");
+      } catch {
+        setModal(null);
+        toast("Não foi possível duplicar a receita.", "error");
+      }
     });
   }
 
-  function abrirEdicao() {
-    setCustoAberto(false);
-    setEdicaoAberta(true);
-  }
-
-  function abrirExclusao() {
-    setCustoAberto(false);
-    setExclusaoAberta(true);
-  }
-
   return (
-    <div className="group rounded-xl border border-border bg-white p-4 transition-shadow duration-150 hover:shadow-md">
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-berinjela">
-            {receita.nome}
-          </p>
-          <p className="text-xs text-neutro-500">
-            Rende {receita.rendimento_cookies} cookies
-          </p>
-        </div>
-        <div className="-mr-1.5 -mt-1.5 flex shrink-0 items-center gap-0.5">
-          <IconButton
-            aria-label={`Editar ${receita.nome}`}
-            title="Editar"
-            onClick={abrirEdicao}
-          >
-            <Pencil className="h-4 w-4" strokeWidth={1.75} />
-          </IconButton>
-          <IconButton
-            aria-label={`Duplicar ${receita.nome}`}
-            title="Duplicar"
-            onClick={duplicar}
-            disabled={duplicando}
-          >
-            <Copy className="h-4 w-4" strokeWidth={1.75} />
-          </IconButton>
-          <IconButton
-            tone="destructive"
-            aria-label={`Excluir ${receita.nome}`}
-            title="Excluir"
-            onClick={abrirExclusao}
-          >
-            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-          </IconButton>
-        </div>
-      </div>
-
-      <ReceitaCustoModal
-        open={custoAberto}
-        onOpenChange={setCustoAberto}
-        nome={receita.nome}
-        rendimento={receita.rendimento_cookies}
-        custoReceita={receita.custoReceita}
-        custoPorCookie={receita.custoPorCookie}
-        cookiesPossiveis={receita.cookiesPossiveis}
-        itens={receita.detalhamento}
+    <article className="min-w-0">
+      <ReceitaCustoModal open={modal === "ficha"} onOpenChange={aberto => setModal(aberto ? "ficha" : null)}
+        nome={nome} rendimento={rendimento_cookies} custoReceita={custoReceita} custoPorCookie={custoPorCookie}
+        cookiesPossiveis={cookiesPossiveis} itens={detalhamento}
         acoes={
           <>
-            <IconButton
-              aria-label={`Editar ${receita.nome}`}
-              title="Editar"
-              size="toque"
-              onClick={abrirEdicao}
-            >
-              <Pencil className="h-4 w-4" strokeWidth={1.75} />
-            </IconButton>
-            <IconButton
-              aria-label={`Duplicar ${receita.nome}`}
-              title="Duplicar"
-              size="toque"
-              onClick={duplicar}
-              disabled={duplicando}
-            >
-              <Copy className="h-4 w-4" strokeWidth={1.75} />
-            </IconButton>
-            <IconButton
-              tone="destructive"
-              aria-label={`Excluir ${receita.nome}`}
-              title="Excluir"
-              size="toque"
-              onClick={abrirExclusao}
-            >
-              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-            </IconButton>
+            <IconButton aria-label={`Excluir ${nome}`} title="Excluir" tone="destructive" size="toque" className="mr-auto"
+              disabled={duplicando} onClick={() => setModal("excluir")}><Trash2 className="size-4" /></IconButton>
+            <Button variant="secondary" size="sm" loading={duplicando} onClick={duplicar}><Copy className="size-4" />Duplicar</Button>
+            <Button size="sm" disabled={duplicando} onClick={() => setModal("editar")}><Pencil className="size-4" />Editar</Button>
           </>
-        }
-      >
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg bg-berinjela-50 px-3 py-2">
-            <p className="text-[11px] uppercase tracking-wide text-neutro-500">
-              Custo/cookie
-            </p>
-            <p className="text-sm font-semibold text-berinjela">
-              {formatarMoeda(receita.custoPorCookie)}
-            </p>
-          </div>
-          <div className="rounded-lg bg-berinjela-50 px-3 py-2">
-            <p className="text-[11px] uppercase tracking-wide text-neutro-500">
-              Dá pra fazer
-            </p>
-            <p
-              className={`text-sm font-semibold ${
-                receita.cookiesPossiveis === 0
-                  ? "text-erro-text"
-                  : "text-salvia-text"
-              }`}
-            >
-              {receita.cookiesPossiveis} cookies
-            </p>
-          </div>
-        </div>
-
-        {receita.gargaloInsumo && receita.cookiesPossiveis === 0 && (
-          <p className="mt-3 text-xs text-erro-text">
-            Gargalo: falta {receita.gargaloInsumo}
-          </p>
-        )}
-
-        <p className="mt-3 text-xs font-medium text-neutro-500">
-          Ver custo item a item
-        </p>
+        }>
+        <span className="flex w-full items-center gap-3">
+          <span className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-rosa/10 text-rosa">
+            {foto ? <Image src={foto} alt="" fill sizes="64px" className="object-cover" />
+              : <Cookie className="size-7" strokeWidth={1.5} />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold wrap-anywhere">{nome}</span>
+            <span className="mt-1 block text-[13px] text-neutro-500">{receita.itens.length} {receita.itens.length === 1 ? "insumo" : "insumos"} · Rende {rendimento_cookies} cookies</span>
+          </span>
+          <ArrowUpRight aria-hidden className="size-4 shrink-0 text-neutro-400 transition-colors group-hover:text-rosa" />
+        </span>
+        <span className="mt-5 grid w-full grid-cols-2 divide-x divide-border text-[13px] text-neutro-500">
+          <span className="pr-2">Por cookie<strong className="mt-1 block text-lg font-semibold tracking-tight text-berinjela">{formatarMoeda(custoPorCookie)}</strong></span>
+          <span className="pl-4">Por receita<strong className="mt-1 block text-lg font-semibold tracking-tight text-berinjela">{formatarMoeda(custoReceita)}</strong></span>
+        </span>
+        <span className="mt-4 flex w-full items-center gap-2 border-t border-border pt-3 text-[13px]">
+          {cookiesPossiveis > 0 ? (
+            <span className="text-salvia-text">Estoque para <strong>{cookiesPossiveis} {cookiesPossiveis === 1 ? "cookie" : "cookies"}</strong></span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-erro-text wrap-anywhere">
+              <AlertCircle className="size-4 shrink-0" />{limite ? "Falta " + limite.nome : "Sem ingredientes disponíveis"}
+            </span>
+          )}
+        </span>
       </ReceitaCustoModal>
-
-      <ReceitaModal
-        insumos={insumos}
-        open={edicaoAberta}
-        onOpenChange={setEdicaoAberta}
-        receitaExistente={{
-          id: receita.id,
-          nome: receita.nome,
-          rendimento_cookies: receita.rendimento_cookies,
-          itens: receita.itens,
-        }}
-      />
-
-      <ConfirmDeleteButton
-        semBotao
-        open={exclusaoAberta}
-        onOpenChange={setExclusaoAberta}
-        itemName={receita.nome}
-        onConfirm={onExcluir}
-      />
-    </div>
+      {modal === "editar" && <ReceitaModal insumos={insumos} open onOpenChange={() => setModal(null)} receitaExistente={receita} />}
+      <ConfirmDeleteButton semBotao open={modal === "excluir"} onOpenChange={() => setModal(null)}
+        itemName={nome} label="receita" onConfirm={excluirReceita.bind(null, id)} />
+    </article>
   );
 }

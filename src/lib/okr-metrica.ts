@@ -39,6 +39,11 @@ export function formatarValor(valor: number, metrica: OkrMetrica) {
   return emReais(metrica) ? formatarMoeda(valor) : valor.toLocaleString("pt-BR");
 }
 
+export function tipoMeta(referencia: string) {
+  if (referencia.length === 10) return "semana";
+  return referencia.length === 4 ? "ano" : "mes";
+}
+
 export function urlMetas(referencia: string) {
-  return referencia.length === 4 ? "/okrs?ano=" + referencia : "/okrs?mes=" + referencia;
+  return "/okrs?" + tipoMeta(referencia) + "=" + referencia;
 }

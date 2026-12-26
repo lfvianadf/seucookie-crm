@@ -67,3 +67,7 @@ export function lerMoeda(texto: string) {
   }
   return /^\d+([.,]\d{1,2})?$/.test(valor) ? Number(valor.replace(",", ".")) : NaN;
 }
+
+export function textoParaBusca(texto: string) {
+  return texto.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}

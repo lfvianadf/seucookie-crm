@@ -123,7 +123,7 @@ export function PedidosKanban({
   return (
     <>
       <div
-        className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:hidden"
+        className="mb-4 flex gap-2 overflow-x-auto pb-1 md:hidden"
         role="tablist"
         aria-label="Status dos pedidos"
       >
@@ -152,7 +152,7 @@ export function PedidosKanban({
         })}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {STATUS_ORDEM.map((status) => {
         const itens = pedidos.filter((p) => p.status === status);
         const isAlvo = colunaAlvo === status;
@@ -172,7 +172,7 @@ export function PedidosKanban({
               setArrastando(null);
               setColunaAlvo(null);
             }}
-            className={`min-h-48 flex-col rounded-xl border border-border border-t-2 bg-berinjela-50/50 transition-shadow duration-150 md:flex ${
+            className={`min-h-48 min-w-0 flex-col rounded-2xl border border-border border-t-2 bg-berinjela-100/35 transition-shadow duration-150 md:flex ${
               statusMobile === status ? "flex" : "hidden"
             } ${STATUS_COLUNA_ACCENT[status]} ${
               isAlvo ? "shadow-[0_0_0_2px_var(--rosa)]" : ""
@@ -187,7 +187,7 @@ export function PedidosKanban({
               </span>
             </div>
 
-            <div className="flex min-h-28 flex-1 flex-col gap-2 px-2 pb-2">
+            <div className="flex min-h-28 min-w-0 flex-1 flex-col gap-2.5 px-2.5 pb-2.5">
               {itens.map((pedido) => {
                 const resumoItens = pedido.pedido_itens.map(formatarItemPedido).join(", ");
 
@@ -201,13 +201,13 @@ export function PedidosKanban({
                     }}
                     onDragEnd={() => setArrastando(null)}
                     onClick={() => setPedidoSelecionadoId(pedido.id)}
-                    className={`cursor-pointer rounded-lg border border-border bg-white p-3 shadow-sm transition-all duration-150 ease-out hover:shadow-md active:cursor-grabbing ${
+                    className={`min-w-0 cursor-pointer rounded-xl border border-border bg-white p-3.5 shadow-sm transition-all duration-150 ease-out hover:shadow-md active:cursor-grabbing ${
                       arrastando === pedido.id ? "opacity-40" : ""
                     }`}
                   >
                     <div className="mb-1 flex items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                        <p className="truncate text-sm font-medium text-berinjela">
+                        <p className="truncate text-[15px] font-semibold text-berinjela">
                           {pedido.clientes?.nome ?? "—"}
                         </p>
                         {pedido.origem !== "manual" && (
@@ -216,12 +216,12 @@ export function PedidosKanban({
                           </Badge>
                         )}
                       </div>
-                      <span className="shrink-0 text-xs font-semibold text-berinjela">
+                      <span className="shrink-0 text-sm font-semibold text-berinjela">
                         {formatarMoeda(pedido.valor_total)}
                       </span>
                     </div>
                     {resumoItens && (
-                      <p className="mb-1 text-xs text-neutro-600">{resumoItens}</p>
+                      <p className="mb-1.5 text-[13px] wrap-anywhere text-neutro-700">{resumoItens}</p>
                     )}
                     {pedido.clientes?.endereco && (
                       <p className="flex items-center gap-1 text-xs text-neutro-500">

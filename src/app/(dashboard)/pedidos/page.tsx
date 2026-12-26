@@ -106,7 +106,7 @@ export default async function PedidosPage({
         description="Arraste o cartão pra mudar o status, ou use o seletor."
         action={
           <>
-            <Link href="/automacoes" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-strong bg-white px-3 text-sm font-medium transition-colors hover:bg-berinjela-50">
+            <Link href="/automacoes" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-strong bg-white px-3 text-sm font-medium transition-colors hover:bg-berinjela-50">
               <Workflow className="size-4" /> Automações
             </Link>
             <NovoPedidoModal key={clienteId} clienteInicial={cliente?.data ?? undefined} embalagens={embalagens} produtos={produtosLista} boxCookies={boxCookies} />
@@ -120,7 +120,7 @@ export default async function PedidosPage({
           <SeletorMes mes={mes} />
         </Suspense>
 
-        <form method="get" className="min-w-0 flex-1 sm:max-w-xs">
+        <form method="get" className="min-w-0 flex-1 basis-56 sm:max-w-xs">
           {/* preserva o mês selecionado — senão a busca reseta esse filtro */}
           <input type="hidden" name="mes" value={mes} />
           <div className="relative">
@@ -133,7 +133,7 @@ export default async function PedidosPage({
               aria-label="Buscar pedidos por nome, telefone ou número"
               defaultValue={q}
               placeholder="Nome, telefone ou #pedido"
-              className="w-full rounded-lg border border-border-strong bg-white py-2.5 pl-9 pr-3 text-sm text-berinjela outline-none transition-all duration-150 ease-out placeholder:text-berinjela-100 focus:border-rosa focus:shadow-[0_0_0_3px_var(--ring)]"
+              className="min-h-11 w-full rounded-xl border border-border-strong bg-white py-2.5 pl-10 pr-3 text-sm text-berinjela outline-none transition-all duration-150 ease-out placeholder:text-neutro-400 focus:border-rosa focus:shadow-[0_0_0_3px_var(--ring)]"
             />
           </div>
         </form>

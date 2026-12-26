@@ -7,6 +7,7 @@ import { Label, Input, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { registrarEntradaInsumo } from "@/lib/actions/insumos";
+import { formatarMoeda } from "@/lib/formatacao";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
 import type { UnidadeBase } from "@/lib/types/database";
 
@@ -34,7 +35,7 @@ export function EntradaInsumoModal({
   const qtd = Number(quantidade);
   const valor = Number(valorPago);
   const precoUnitario =
-    qtd > 0 && valor > 0 ? (valor / qtd).toFixed(2) : null;
+    qtd > 0 && valor > 0 ? formatarMoeda(valor / qtd) : null;
 
   function handleSubmit() {
     setErro(null);
@@ -76,7 +77,7 @@ export function EntradaInsumoModal({
         description="Lançamento rápido de compra. Soma ao estoque e recalcula o custo médio ponderado."
       >
         <FieldGroup className="mb-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid items-end gap-4 min-[380px]:grid-cols-2">
             <div>
               <Label htmlFor="entrada-quantidade">
                 Quantidade ({unidade})
@@ -105,8 +106,8 @@ export function EntradaInsumoModal({
           </div>
 
           {precoUnitario && (
-            <p className="text-xs text-neutro-500">
-              Sai a R$ {precoUnitario} / {unidade} nessa compra.
+            <p className="rounded-xl bg-berinjela-50 p-3 text-sm font-medium">
+              {precoUnitario} por {unidade} nesta compra.
             </p>
           )}
         </FieldGroup>
@@ -118,7 +119,7 @@ export function EntradaInsumoModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-border pt-5">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
           <Button
             type="button"
             variant="ghost"

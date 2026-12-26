@@ -13,7 +13,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const insumoId = randomUUID(), pedidoId = randomUUID(), itemId = randomUUID(), clienteId = randomUUID(), notaId = randomUUID(), notaItemId = randomUUID(), okrId = randomUUID(), resultadoId = randomUUID(), loteId = randomUUID();
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
-  let incluirAcerto = false, anoCheio = false;
+  let incluirAcerto = false, anoCheio = false, vendaSazonal = false;
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -85,6 +85,13 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       fidelidade_clientes: [{ cliente_id: clienteId, nome: 'Pedro', telefone: '85999999999', cookies_no_cartao: 12 }],
     };
     let rows = fixtures[table] ?? [];
+    if (vendaSazonal && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
+      const item = { produto_id: produtoId, quantidade: 1, preco_unitario: 39.9 };
+      rows = [
+        { ...rows[0], valor_total: 199.5, pedido_itens: Array(5).fill(item), pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 0 }], pedido_embalagens: [] },
+        { ...rows[0], id: randomUUID(), valor_liquido_recebido: 9 },
+      ];
+    }
     if (anoCheio && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
       const offset = Number(url.searchParams.get('offset'));
       rows = Array.from({ length: Math.min(1001 - offset, Number(url.searchParams.get('limit'))) }, () => ({ ...rows[0], valor_liquido_recebido: 7 }));
@@ -213,6 +220,15 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     const financeiro = await call('consultar_financeiro', { mes: '2026-11' });
     assert.equal(financeiro.vendas, 10.9); assert.equal(financeiro.custoDosVendidos, 4.5); assert.equal(financeiro.custosFixos, 80);
     assert.ok(Math.abs(financeiro.lucro - (10.9 - 4.5 - 80)) < 0.000001);
+    assert.equal(financeiro.itensVarejo[0].unidadesSemCusto, 0);
+    vendaSazonal = true;
+    const sazonal = await call('consultar_financeiro', { mes: '2026-11' });
+    assert.deepEqual(sazonal.itensVarejo, [
+      { produtoId, nome: 'Cookie', quantidade: 6, valorBruto: 210.4, unidadesSemCusto: 5 },
+    ]);
+    assert.equal(sazonal.vendas, 208.5);
+    assert.equal(sazonal.custoDosVendidos, 4.5);
+    vendaSazonal = false;
     incluirAcerto = true;
     const comAcerto = await call('consultar_financeiro', { mes: '2026-11' });
     assert.equal(comAcerto.encomenda.custoDosVendidos, 10.5);
@@ -232,6 +248,13 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal(paginado.objetivos[0].okr_resultados[0].atual, 7007);
     anoCheio = false;
     await reject('consultar_okrs', { mes: '2026-11', ano: '2026' });
+    await reject('consultar_okrs', { mes: '2026-11', semana: '2026-11-05' });
+    const semanal = await call('consultar_okrs', { semana: '2026-11-05' });
+    assert.equal(semanal.inicio, '2026-11-02');
+    assert.equal(semanal.fim, '2026-11-08');
+    assert.ok(requests.some(r => r.url.includes('semanal=eq.true') && r.url.includes('anual=eq.false') && r.url.includes('competencia=eq.2026-11-02')));
+    await call('cadastrar_okr', { objetivo: 'Crescer', semana: '2027-01-02', resultados: [{ descricao: 'Vendas', metrica: 'vendas', alvo: 500 }] });
+    assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_semanal && !r.body.p_anual && r.body.p_competencia === '2026-12-28'));
     await call('cadastrar_okr', { objetivo: 'Crescer', ano: '2027', resultados: [{ descricao: 'Vendas', metrica: 'vendas', alvo: 5000 }] });
     assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_anual && r.body.p_competencia === '2027-01-01'));
     assert.equal((await call('consultar_okrs', { mes: '2026-11' })).objetivos[0].okr_resultados[0].atual, 10.9);

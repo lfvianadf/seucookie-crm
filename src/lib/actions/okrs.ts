@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { anoValido, competenciaDe, mesValido } from "@/lib/competencia";
+import { dataLocal, periodoDaMeta, referenciaMeta } from "@/lib/competencia";
 import type { OkrMetrica } from "@/lib/types/database";
 
 export type ResultadoChave = {
@@ -13,23 +13,23 @@ export type ResultadoChave = {
 
 type Meta = {
   objetivo: string;
+  semana?: string;
   mes?: string;
   ano?: string;
   resultados: (ResultadoChave & { id?: string })[];
 };
 
-async function salvar({ objetivo, mes, ano, resultados }: Meta, id: string | null) {
-  if ((mes !== undefined && !mesValido(mes)) || (ano !== undefined && !anoValido(ano)) ||
-      (mes && ano) || (!id && !mes && !ano)) {
-    throw new Error("Escolha um mês ou um ano.");
-  }
+async function salvar(meta: Meta, id: string | null) {
+  const referencia = referenciaMeta(meta);
+  if (!id && !referencia) throw new Error("Escolha o período da meta.");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("salvar_meta_crm", {
     p_id: id,
-    p_objetivo: objetivo,
-    p_competencia: ano ? ano + "-01-01" : mes ? competenciaDe(mes) : null,
-    p_anual: ano ? true : mes ? false : null,
-    p_resultados: resultados,
+    p_objetivo: meta.objetivo,
+    p_competencia: referencia ? dataLocal(periodoDaMeta(referencia).inicio) : null,
+    p_anual: referencia ? !!meta.ano : null,
+    p_semanal: referencia ? !!meta.semana : null,
+    p_resultados: meta.resultados,
   });
   if (error) throw new Error(error.message);
   revalidatePath("/okrs");

@@ -6,6 +6,12 @@ export function dataLocal(data: Date) {
   return new Date(data.getTime() - inicioLocal).toISOString().slice(0, 10);
 }
 
+// Até 26/12/2026, o campo de data da fornada salvava o dia escolhido à meia-noite UTC.
+export function instanteProducao(valor: string) {
+  const ms = Date.parse(valor);
+  return new Date(ms < Date.UTC(2026, 11, 27) && ms % dia === 0 ? ms + inicioLocal : ms);
+}
+
 export function mesDe(data: Date | string) {
   if (typeof data === "string" && data.length === 10) return data.slice(0, 7);
   return dataLocal(new Date(data)).slice(0, 7);
@@ -39,12 +45,43 @@ export function intervaloDoMes(mes: string): Periodo {
 
 export const periodoDoMes = intervaloDoMes;
 
+// A semana da loja vai da segunda ao domingo, mesmo na virada do ano.
+export function inicioDaSemana(data: unknown, deslocamento = 0) {
+  if (typeof data !== "string") return null;
+  const periodo = periodoDasDatas(data, data);
+  if (!periodo) return null;
+  const dias = (periodo.inicio.getUTCDay() + 6) % 7;
+  const inicio = new Date(+periodo.inicio + (7 * deslocamento - dias) * dia);
+  if (inicio.getUTCFullYear() < 1000 || new Date(+inicio + 6 * dia).getUTCFullYear() > 9999) return null;
+  return dataLocal(inicio);
+}
+
+export function referenciaMeta({ semana, mes, ano }: { semana?: string; mes?: string; ano?: string }) {
+  const segunda = inicioDaSemana(semana);
+  if ([semana, mes, ano].filter(v => v !== undefined).length > 1 ||
+      (semana !== undefined && !segunda) || (mes !== undefined && !mesValido(mes)) ||
+      (ano !== undefined && !anoValido(ano))) {
+    throw new Error("Escolha uma semana, um mês ou um ano válido.");
+  }
+  return segunda ?? mes ?? ano;
+}
+
 export function periodoDaMeta(referencia: string): Periodo {
   if (anoValido(referencia)) {
     return { inicio: periodoDoMes(referencia + "-01").inicio, fim: periodoDoMes(referencia + "-12").fim };
   }
-  if (!mesValido(referencia)) throw new Error("Escolha um mês ou ano válido.");
-  return periodoDoMes(referencia);
+  if (mesValido(referencia)) return periodoDoMes(referencia);
+  const segunda = inicioDaSemana(referencia);
+  if (!segunda) throw new Error("Escolha uma semana, um mês ou um ano válido.");
+  const inicio = new Date(segunda + "T00:00:00-03:00");
+  return { inicio, fim: new Date(+inicio + 7 * dia) };
+}
+
+export function rotuloMeta(referencia: string) {
+  if (anoValido(referencia)) return referencia;
+  if (mesValido(referencia)) return rotuloMes(referencia);
+  const { inicio, fim } = datasDoPeriodo(periodoDaMeta(referencia));
+  return [inicio, fim].map(d => d.split("-").reverse().join("/")).join(" a ");
 }
 
 export function datasDoPeriodo({ inicio, fim }: Periodo) {

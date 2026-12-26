@@ -6,6 +6,7 @@ import { Modal } from "@/components/modal";
 import { Label, Input, Select, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { dataLocal, instanteProducao, periodoDasDatas } from "@/lib/competencia";
 import { registrarProducao, atualizarProducao } from "@/lib/actions/producao";
 
 type Receita = { id: string; nome: string; rendimento_cookies: number };
@@ -37,7 +38,7 @@ export function ProducaoModal({
     producaoExistente ? String(producaoExistente.quantidade_produzida) : ""
   );
   const [data, setData] = useState(
-    (producaoExistente?.data ?? new Date().toISOString()).slice(0, 10)
+    () => dataLocal(producaoExistente ? instanteProducao(producaoExistente.data) : new Date())
   );
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -46,7 +47,7 @@ export function ProducaoModal({
   function selecionarReceita(id: string) {
     setReceitaId(id);
     const produtoLigado = produtos.find((p) => p.receita_id === id);
-    if (produtoLigado) setProdutoId(produtoLigado.id);
+    setProdutoId(produtoLigado?.id ?? "");
   }
 
   function handleSubmit() {
@@ -61,10 +62,18 @@ export function ProducaoModal({
       setErro("Selecione o produto produzido.");
       return;
     }
-    if (Number.isNaN(qtd) || qtd <= 0) {
+    if (!Number.isInteger(qtd) || qtd <= 0) {
       setErro("Quantidade inválida.");
       return;
     }
+
+    const periodo = periodoDasDatas(data, data);
+    if (!periodo) {
+      setErro("Escolha a data da produção.");
+      return;
+    }
+    const registro = producaoExistente && dataLocal(instanteProducao(producaoExistente.data)) === data
+      ? producaoExistente.data : periodo.inicio.toISOString();
 
     startTransition(async () => {
       try {
@@ -74,7 +83,7 @@ export function ProducaoModal({
             receitaId,
             produtoId,
             quantidade: qtd,
-            data: data ? new Date(data).toISOString() : undefined,
+            data: registro,
           });
           setOpen(false);
           toast("Produção atualizada, estoque recalculado");
@@ -85,7 +94,7 @@ export function ProducaoModal({
           receitaId,
           produtoId,
           quantidade: qtd,
-          data: data ? new Date(data).toISOString() : undefined,
+          data: registro,
         });
         setOpen(false);
         setReceitaId("");
@@ -157,12 +166,12 @@ export function ProducaoModal({
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 min-[445px]:grid-cols-2">
             <div>
               <Label htmlFor="producao-quantidade">Cookies produzidos</Label>
               <Input
                 id="producao-quantidade"
-                type="number"
+                type="number" min="1" step="1" inputMode="numeric"
                 value={quantidade}
                 onChange={(e) => setQuantidade(e.target.value)}
               />
@@ -186,7 +195,7 @@ export function ProducaoModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-border pt-5">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
           <Button
             type="button"
             variant="ghost"
@@ -196,7 +205,7 @@ export function ProducaoModal({
             Cancelar
           </Button>
           <Button type="button" onClick={handleSubmit} loading={isPending}>
-            {producaoExistente ? "Salvar alterações" : "Registrar e baixar estoque"}
+            {producaoExistente ? "Salvar alterações" : "Registrar produção"}
           </Button>
         </div>
       </Modal>

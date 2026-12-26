@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import Image from "next/image";
 import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/sidebar";
 
@@ -43,18 +44,19 @@ export function DashboardShell({
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:p-3">
         Ir para o conteúdo
       </a>
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-berinjela px-3 py-2 md:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-white/95 px-3 py-2 backdrop-blur-md md:hidden">
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Abrir menu"
           aria-expanded={open}
           aria-controls="menu-principal"
-          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-white/80 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-berinjela transition-colors hover:bg-berinjela-50"
         >
           <Menu className="h-5 w-5" strokeWidth={1.75} />
         </button>
-        <span className="text-sm font-semibold text-white">Seu Cookie</span>
+        <Image src="/logo-mascote.png" alt="" width={32} height={32} className="rounded-full" />
+        <span className="text-[17px] font-bold tracking-[-0.04em]">Seu Cookie</span>
       </header>
 
       {open && (
@@ -80,7 +82,7 @@ export function DashboardShell({
 
       {/* só o conteúdo rola: a sidebar fica fixa no desktop */}
       <main id="conteudo" tabIndex={-1} className={`min-w-0 flex-1 scroll-mt-16 focus:outline-none ${chat ?
-        "min-h-0 overflow-hidden bg-white" : "overflow-x-hidden px-4 py-5 md:overflow-y-auto md:p-6 xl:px-9 xl:py-8"}`}>
+        "min-h-0 overflow-hidden bg-white" : "overflow-x-hidden px-4 py-6 md:overflow-y-auto md:p-6 lg:p-8 xl:px-10 xl:py-9 2xl:px-12"}`}>
         {children}
       </main>
     </div>

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { custoEmbalagens } from "@/lib/embalagens";
-import { mesDe, mesesInterceptados, parcelaNoPeriodo, type Periodo } from "@/lib/competencia";
+import { instanteProducao, mesDe, mesesInterceptados, parcelaNoPeriodo, type Periodo } from "@/lib/competencia";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 import { temAcertoRegistrado } from "@/lib/encomenda";
 import type { TipoCusto } from "@/lib/types/database";
@@ -18,6 +18,14 @@ export type ResumoFinanceiro = {
   /** varejo.vendas + encomenda.vendas — mantido pra não quebrar OKRs */
   vendas: number;
   varejo: ResumoCanal;
+  /** Preço registrado em cada item, antes de descontos e taxas do pedido. */
+  itensVarejo: {
+    produtoId: string;
+    nome: string;
+    quantidade: number;
+    valorBruto: number;
+    unidadesSemCusto: number;
+  }[];
   /**
    * Consignado: só conta como venda no mês do ACERTO (encomenda_acertos.data),
    * não no mês da entrega. Antes do acerto, o valor potencial aparece em
@@ -99,6 +107,19 @@ async function todas<T>(consulta: {
   }
 }
 
+export async function producoesNoPeriodo(supabase: Awaited<ReturnType<typeof createClient>>, { inicio, fim }: Periodo) {
+  // Inclui a meia-noite UTC para ler o dia de produção do formulário antigo.
+  const registros = await todas(supabase.from("producoes")
+    .select("id, quantidade_produzida, data, receitas(nome), produtos(nome, foto_url)")
+    .gte("data", inicio.toISOString().slice(0, 10) + "T00:00:00Z")
+    .lt("data", fim.toISOString())
+    .order("data", { ascending: false }).order("id"));
+  return registros.filter(p => {
+    const data = instanteProducao(p.data);
+    return data >= inicio && data < fim;
+  });
+}
+
 /**
  * Números do período.
  *
@@ -124,7 +145,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase
       .from("pedidos")
       .select(
-        "id, data_pedido, valor_total, valor_liquido_recebido, status, tipo_venda, pedido_itens(produto_id, quantidade), pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)"
+        "id, data_pedido, valor_total, valor_liquido_recebido, status, tipo_venda, pedido_itens(produto_id, quantidade, preco_unitario), pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)"
       )
       .eq("tipo_venda", "varejo")
       .neq("status", "cancelado")
@@ -148,11 +169,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
       )
       .eq("tipo_venda", "encomenda")
       .neq("status", "cancelado").order("id")),
-    todas(supabase
-      .from("producoes")
-      .select("data, quantidade_produzida")
-      .gte("data", inicio.toISOString())
-      .lt("data", fim.toISOString()).order("id")),
+    producoesNoPeriodo(supabase, periodo),
     todas(supabase
       .from("insumo_lotes")
       .select("quantidade, preco_unitario")
@@ -187,7 +204,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
   let cookiesProduzidos = 0;
   for (const producao of producoes) {
     cookiesProduzidos += producao.quantidade_produzida;
-    const linha = meses.get(mesDe(producao.data));
+    const linha = meses.get(mesDe(instanteProducao(producao.data)));
     if (linha) linha.cookiesProduzidos += producao.quantidade_produzida;
   }
 
@@ -243,6 +260,25 @@ export async function carregarFinanceiro(periodo: Periodo) {
   }
 
   const varejo = montarResumoCanal(pedidos);
+
+  // A mesma caixa pode ocupar várias linhas do pedido, uma para cada combinação.
+  // O preço e o custo são os da venda, inclusive para produtos fora do cardápio.
+  const nomes = new Map(produtos.map(p => [p.id, p.nome]));
+  const porProduto = new Map<string, ResumoFinanceiro["itensVarejo"][number]>();
+  for (const pedido of pedidos) {
+    const comCusto = new Set(pedido.pedido_custos_receita.filter(c => c.custo_unitario > 0).map(c => c.produto_id));
+    for (const { produto_id, quantidade, preco_unitario } of pedido.pedido_itens) {
+      const linha = porProduto.get(produto_id) ?? {
+        produtoId: produto_id, nome: nomes.get(produto_id) ?? "Produto", quantidade: 0, valorBruto: 0, unidadesSemCusto: 0,
+      };
+      linha.quantidade += quantidade;
+      linha.valorBruto += quantidade * Math.round(preco_unitario * 100);
+      if (!comCusto.has(produto_id)) linha.unidadesSemCusto += quantidade;
+      porProduto.set(produto_id, linha);
+    }
+  }
+  const itensVarejo = Array.from(porProduto.values(), item => ({ ...item, valorBruto: item.valorBruto / 100 }))
+    .sort((a, b) => b.valorBruto - a.valorBruto || a.nome.localeCompare(b.nome, "pt-BR"));
 
   // Encomenda vem dos ACERTOS do mês, não dos pedidos criados no mês — é a
   // competência do dinheiro. Custo usa (entregue - sobra): a sobra que
@@ -372,6 +408,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
 
   const resumo: ResumoFinanceiro = {
     vendas,
+    itensVarejo,
     encomendasAbertas: encomendasSemAcerto.length,
     varejo,
     encomenda,

@@ -1,4 +1,4 @@
-import { META_FIDELIDADE, type Fidelidade } from "@/lib/fidelidade";
+import { carimbosVisiveis, META_FIDELIDADE, type Fidelidade } from "@/lib/fidelidade";
 import { LOGO_BASE64 } from "@/lib/assets/logo-base64";
 import { COOKIE_CARIMBO_BASE64 } from "@/lib/assets/cookie-carimbo-base64";
 
@@ -28,10 +28,7 @@ export function cartaoFidelidadeSvg(nome: string, f: Fidelidade) {
   const x0 = 146;
   const y0 = 330;
 
-  // Cartão recém-fechado tem carimbos = 0 (10 % 10), mas o cliente comprou
-  // os dez — mostrar o cartão vazio pareceria que o progresso sumiu.
-  const preenchidos =
-    f.cortesias > 0 && f.carimbos === 0 ? META_FIDELIDADE : f.carimbos;
+  const preenchidos = carimbosVisiveis(f);
 
   const slots = Array.from({ length: META_FIDELIDADE }, (_, i) => {
     const cx = x0 + (i % 5) * gapX;

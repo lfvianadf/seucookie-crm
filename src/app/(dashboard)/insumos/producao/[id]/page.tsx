@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
+import { instanteProducao } from "@/lib/competencia";
+import { formatarMoeda } from "@/lib/formatacao";
+import { PageHeader } from "@/components/ui/page-header";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function ProducaoDetalhePage({
@@ -15,14 +18,14 @@ export default async function ProducaoDetalhePage({
     .from("producoes")
     .select("*, receitas(nome, rendimento_cookies), produtos(nome)")
     .eq("id", id)
-    .maybeSingle();
+    .maybeSingle().throwOnError();
 
   if (!producao) notFound();
 
   const { data: receitaInsumos } = await supabase
     .from("receita_insumos")
     .select("quantidade, insumos(id, nome, unidade_base, custo_medio_por_unidade)")
-    .eq("receita_id", producao.receita_id);
+    .eq("receita_id", producao.receita_id).throwOnError();
 
   const rendimento = producao.receitas?.rendimento_cookies ?? 0;
   const fator = rendimento > 0 ? producao.quantidade_produzida / rendimento : 0;
@@ -42,101 +45,48 @@ export default async function ProducaoDetalhePage({
 
   const custoTotal = itensConsumidos.reduce((s, i) => s + i.custoConsumido, 0);
 
+  const dia = instanteProducao(producao.data).toLocaleDateString("pt-BR", {
+    timeZone: "America/Fortaleza", day: "numeric", month: "long", year: "numeric",
+  });
+
   return (
-    <div>
-      <Link
-        href="/insumos/producao"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-neutro-500 transition-colors duration-150 hover:text-berinjela"
-      >
-        <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
-        Produção
+    <div className="mx-auto max-w-3xl">
+      <Link href="/insumos/producao" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-neutro-500 hover:text-berinjela">
+        <ChevronLeft className="size-4" />Produções
       </Link>
-
-      <h1 className="mb-1 text-2xl font-semibold text-berinjela">
-        {producao.receitas?.nome ?? "Receita"}
-      </h1>
-      <p className="mb-6 text-sm text-neutro-500">
-        {new Date(producao.data).toLocaleDateString("pt-BR", {
-          day: "2-digit",
-          month: "long",
-          year: "numeric",
-        })}{" "}
-        · {producao.produtos?.nome ?? "—"} ·{" "}
-        {producao.quantidade_produzida} cookies produzidos
-      </p>
-
-      <h2 className="mb-3 text-sm font-semibold text-berinjela">
-        Insumos utilizados nessa produção
-      </h2>
-      <p className="mb-4 text-xs text-neutro-500">
-        Calculado a partir da receita atual e do rendimento — não é um
-        registro histórico congelado do que foi descontado na hora.
-      </p>
-
-      {itensConsumidos.length ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-white">
-          <table className="w-full min-w-[36rem] text-sm">
-            <thead>
-              <tr className="border-b border-border text-left">
-                <th className="px-4 py-3 text-xs font-semibold text-neutro-500">
-                  Insumo
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-neutro-500">
-                  Quantidade consumida
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-neutro-500">
-                  Custo
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+      <PageHeader title={producao.produtos?.nome ?? "Fornada"}
+        description={`${dia} · ${producao.quantidade_produzida} cookies produzidos`} />
+      <section className="rounded-[1.25rem] border border-border bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-lg font-bold tracking-tight">Insumos da fornada</h2>
+        <p className="mt-1 text-sm text-neutro-500">
+          Estimativa com a ficha atual de {producao.receitas?.nome ?? "produção"} e os custos médios de hoje.
+        </p>
+        {itensConsumidos.length ? (
+          <>
+            <ul className="mt-4 divide-y divide-border">
               {itensConsumidos.map((item, i) => (
-                <tr
-                  key={item.insumos?.id ?? i}
-                  className="border-b border-border transition-colors duration-150 last:border-0 hover:bg-berinjela-50/60"
-                >
-                  <td className="px-4 py-3 font-medium text-berinjela">
+                <li key={item.insumos?.id ?? i} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     {item.insumos ? (
-                      <Link
-                        href={`/insumos/${item.insumos.id}`}
-                        className="hover:underline underline-offset-2"
-                      >
+                      <Link href={`/insumos/${item.insumos.id}`} className="font-semibold wrap-anywhere hover:underline">
                         {item.insumos.nome}
                       </Link>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right text-neutro-700">
-                    {item.quantidadeConsumida.toLocaleString("pt-BR", {
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    {item.insumos?.unidade_base}
-                  </td>
-                  <td className="px-4 py-3 text-right text-neutro-700">
-                    R$ {item.custoConsumido.toFixed(2)}
-                  </td>
-                </tr>
+                    ) : "—"}
+                    <span className="text-[13px] text-neutro-500">
+                      {item.quantidadeConsumida.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} {item.insumos?.unidade_base}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-right font-medium sm:w-28">{formatarMoeda(item.custoConsumido)}</span>
+                </li>
               ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border">
-                <td className="px-4 py-3 text-sm font-semibold text-berinjela">
-                  Custo total da fornada
-                </td>
-                <td></td>
-                <td className="px-4 py-3 text-right text-sm font-semibold text-berinjela">
-                  R$ {custoTotal.toFixed(2)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-border bg-white px-6 py-12 text-center text-sm text-neutro-500">
-          Essa receita não tem insumos cadastrados na ficha técnica.
-        </div>
-      )}
+            </ul>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-berinjela-50 px-4 py-3">
+              <span className="text-sm font-semibold">Custo estimado</span>
+              <strong className="text-lg tracking-tight">{formatarMoeda(custoTotal)}</strong>
+            </div>
+          </>
+        ) : <p className="mt-5 text-sm text-neutro-500">Essa receita ainda não tem insumos cadastrados.</p>}
+      </section>
     </div>
   );
 }

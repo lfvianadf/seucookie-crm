@@ -37,7 +37,7 @@ export function SeletorMes({ mes }: { mes: string }) {
   const noMesAtual = mesExibido === mesAtual();
 
   return (
-    <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-white p-0.5">
+    <div className="inline-flex items-center justify-between gap-0.5 rounded-xl border border-border bg-white p-0.5 shadow-sm max-sm:w-full">
       <IconButton
         aria-label="Mês anterior"
         title="Mês anterior"
@@ -51,13 +51,13 @@ export function SeletorMes({ mes }: { mes: string }) {
         onClick={() => !noMesAtual && ir(mesAtual())}
         disabled={noMesAtual || isPending}
         title={noMesAtual ? undefined : "Voltar para o mês atual"}
-        className="flex min-w-32 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-center text-sm font-medium capitalize text-berinjela transition-colors duration-150 ease-out enabled:hover:bg-berinjela-50 disabled:cursor-default"
+        className="flex min-w-32 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-center text-sm font-semibold text-berinjela transition-colors duration-150 ease-out enabled:hover:bg-berinjela-50 disabled:cursor-default"
       >
         {isPending && (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-neutro-400" />
         )}
         <span className={isPending ? "text-neutro-400" : ""}>
-          {rotuloMes(mesExibido)}
+          {rotuloMes(mesExibido).replace(/^./, c => c.toUpperCase())}
         </span>
       </button>
       <IconButton
