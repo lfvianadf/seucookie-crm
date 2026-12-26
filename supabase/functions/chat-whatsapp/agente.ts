@@ -2,7 +2,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.110.2";
 
 import { linkCardapio, type Cardapio } from "./cardapio.ts";
 import { consultarCardapio } from "./mcp.ts";
-import { camposCarrinho, confirmar, pedidoDeConfirmacao, prepararVenda, type PedidoSite, type Proposta } from "./venda.ts";
+import { camposCarrinho, confirmar, pagamentoNoResumo, pedidoDeConfirmacao, prepararVenda, type PedidoSite, type Proposta } from "./venda.ts";
 
 type Item = { quantidade: number; produtos: { nome: string } | null };
 type Pedido = {
@@ -299,8 +299,17 @@ export async function sugerir(db: SupabaseClient, chave: string, conversaId: str
         historico.push({ autor: m.autor, texto: limparTexto(m.texto) });
     }
     const anterior = historico.at(-1);
-    if (confirmar.test(teste.trim()) && anterior?.autor === "loja" && anterior.texto.endsWith(pedidoDeConfirmacao))
-      return { simulouPedido: true, sugestao: "Pedido confirmado na simulação! No WhatsApp, o cliente receberia o código do pedido.", decisao: "continuar" };
+    if (confirmar.test(teste.trim()) && anterior?.autor === "loja" && anterior.texto.endsWith(pedidoDeConfirmacao)) {
+      const linhas = anterior.texto.split("\n");
+      if (linhas.includes(pagamentoNoResumo.cartao)) return {
+        simulouPedido: true, decisao: "pedido",
+        sugestao: "A equipe receberia o aviso de preparo e assumiria a conversa para gerar e enviar o link do cartão.",
+      };
+      if (linhas.includes(pagamentoNoResumo.pix)) return {
+        simulouPedido: true, decisao: "continuar",
+        sugestao: "O cliente receberia a chave Pix. A equipe receberia o aviso de preparo e conferiria o pagamento no extrato.",
+      };
+    }
     historico.push({ autor: "cliente", texto: limparTexto(teste) });
   }
   const entradas = historico.slice(historico.findLastIndex(m => m.autor === "loja") + 1);

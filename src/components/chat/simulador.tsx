@@ -43,6 +43,10 @@ export function Simulador({ disponivel, salvando }: { disponivel?: boolean; salv
     try {
       const r = await chamarChat<Resposta>({ acao:"sugerir", teste:texto, historicoTeste:anterior.slice(-22) });
       mostrar([...conversa, { autor:"loja", texto:r.sugestao }]);
+      if (r.simulouPedido && ultima?.nota) {
+        const pendencia = r.decisao === "pedido" ? "Gerar e enviar o link de pagamento por cartão." : "Conferir o Pix no extrato.";
+        r.nota = { ...ultima.nota, pendencia };
+      }
       concluir(r);
     } catch (e) {
       avisar(erroChat(e));
@@ -57,7 +61,7 @@ export function Simulador({ disponivel, salvando }: { disponivel?: boolean; salv
         <h2 className="flex items-center gap-2 text-base font-semibold"><MessagesSquare className="size-[18px] text-rosa" /> Testar atendimento</h2>
         <p className="mt-1 text-xs leading-relaxed text-neutro-500">Usa o que está salvo. Não envia WhatsApp nem cria pedidos.</p>
       </div>
-      <IconButton aria-label="Reiniciar teste" disabled={!historico.length || ocupado} onClick={reiniciar}><RotateCcw /></IconButton>
+      {!encerrou && <IconButton aria-label="Reiniciar teste" disabled={!historico.length || ocupado} onClick={reiniciar}><RotateCcw /></IconButton>}
     </div>
     <div ref={lista} role="log" aria-label="Conversa de teste" aria-live="polite" className="flex h-[clamp(15rem,38dvh,27rem)] flex-col gap-3 overflow-y-auto overscroll-contain bg-neutro-50 p-4">
       {!historico.length && <div className="my-auto">
@@ -76,7 +80,7 @@ export function Simulador({ disponivel, salvando }: { disponivel?: boolean; salv
       {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
       {encerrou ? <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>{ultima.simulouPedido ? "Simulação concluída" : "A equipe assumiria agora"}</span>
-        <button type="button" onClick={reiniciar} className="min-h-10 cursor-pointer font-semibold text-rosa hover:underline">Novo teste</button>
+        <IconButton aria-label="Novo teste" tone="secondary" onClick={reiniciar}><RotateCcw /></IconButton>
       </div> : <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); void enviar(); }}>
         <Textarea id="mensagem-teste" aria-label="Mensagem de teste" rows={2} maxLength={1200} value={mensagem}
           onChange={e => escrever(e.target.value)} placeholder="Escreva como cliente…"

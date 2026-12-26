@@ -26,6 +26,7 @@ export type Proposta = {
   cliente: string | null; endereco: string; nome: string; recebimento: string; pagamento: string; itens: Item[]; total: number;
 };
 export const confirmar = /^(sim[, ]+)?(sim|confirmo( o pedido)?|pode (fechar|confirmar|finalizar)( o pedido)?)[.! ]*$/i;
+export const pagamentoNoResumo = { pix: "Pagamento por Pix", cartao: "Cartão por link da equipe" };
 export const pedidoDeConfirmacao = "Responda *confirmo* para fechar ou me diga o que quer mudar.";
 
 function moeda(centavos: number) {
@@ -101,7 +102,8 @@ export function prepararVenda(carrinho: Carrinho, menu: Cardapio, cliente: strin
     " · " + moeda(i.preco * i.quantidade));
   const entrega = recebimento === "retirada" ? "Retirada na " + endereco : "Uber solicitado e pago por você, com retirada na " + endereco;
   const resumo = [
-    site ? "Pedido do site #" + site.id.slice(0,8) : nome ? "Pedido de " + nome : "Seu pedido", ...linhas, entrega, pagamento === "pix" ? "Pagamento por Pix" : "Cartão por link da equipe", "*Total " + moeda(total) + "*", "", pedidoDeConfirmacao,
+    site ? "Pedido do site #" + site.id.slice(0,8) : nome ? "Pedido de " + nome : "Seu pedido", ...linhas, entrega,
+    pagamentoNoResumo[pagamento], "*Total " + moeda(total) + "*", "", pedidoDeConfirmacao,
   ].join("\n");
   if ((site && total !== site.total) || resumo.length > 3000 || !Number.isSafeInteger(total) || total <= 0)
     return { pendencia: "Confira os itens e o valor do pedido." };
