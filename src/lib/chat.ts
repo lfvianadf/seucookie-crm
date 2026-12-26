@@ -1,7 +1,8 @@
 import { nomeContato } from "../../supabase/functions/chat-whatsapp/whatsapp";
 import { FunctionRegion } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { formatarTelefone } from "@/lib/telefone";
+import { textoParaBusca } from "@/lib/formatacao";
+import { formatarTelefone, normalizarTelefone } from "@/lib/telefone";
 import type { ClienteChat, Conversa } from "@/lib/types/chat";
 
 export type Integracoes = { openai: boolean; ambiente: boolean; criacaoDireta: boolean; gerencia: boolean; pix?: { nome: string; final: string } | null };
@@ -33,10 +34,16 @@ export function nomeConversa(c: Conversa | ClienteChat) {
   return nomeContato(c.nome, c.cliente_nome, c.nome_whatsapp) || exibirTelefone(c.telefone);
 }
 
+const acentos: Record<string, string> = {
+  a: "[aáàâãä]", e: "[eéèêë]", i: "[iíìîï]", o: "[oóòôõö]", u: "[uúùûü]", c: "[cç]", n: "[nñ]",
+};
+
+// Escape os sinais digitados antes de incluir as variantes acentuadas no filtro.
 export function buscaChat(termo: string) {
-  const s = termo.trim();
-  const texto = /^[+0-9() -]+$/.test(s) ? s.replace(/\D/g, "") : s;
-  return `%${texto.replace(/[\\%_]/g, "\\$&")}%`;
+  const texto = textoParaBusca(termo).replace(/\s+/g, " ");
+  if (/^[+0-9(). -]+$/.test(texto) && /\d/.test(texto)) return normalizarTelefone(texto);
+  return texto.slice(0, 120).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/[aeioucn]/g, letra => acentos[letra]);
 }
 
 export function horarioChat(data: string) {

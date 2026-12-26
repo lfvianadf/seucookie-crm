@@ -171,7 +171,7 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
       if (filtro === "Com o agente") conversas.eq("atendimento", "agente");
       const query = verClientes ?
         db.from("chat_diretorio").select("*").order("cliente_nome").order("cliente_id") : conversas;
-      if (termo.trim()) query.ilike("busca", buscaChat(termo));
+      if (termo.trim()) query.regexIMatch("busca", buscaChat(termo));
       const [result, pendentes] = await Promise.all([
         query.limit(limite + 1),
         !verClientes && !termo && !linha && filtro === "Abertas" ?

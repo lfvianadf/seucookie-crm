@@ -14,6 +14,7 @@ const alias = registerHooks({
 const { simularFluxo } = await import("../src/lib/automacoes.ts");
 const { modeloPadrao, mensagemRemarketing, validarCriterios } = await import("../src/lib/remarketing.ts");
 const { enviarRemarketing, salvarRegraRemarketing } = await import("../src/lib/actions/remarketing.ts");
+const { buscaChat } = await import("../src/lib/chat.ts");
 alias.deregister();
 
 const linha = { id:crypto.randomUUID(), estado:"conectado", telefone:"5584999123333" };
@@ -27,6 +28,18 @@ const dados = {
   telefone:"5584999121111", nome:"Clara Silva", pedido:"abcdef1234", total:78.90, saldo:8,
   criacao:false, etapa:"entregue", origem:"site", anteriores:[],
 };
+
+test("o seletor de cliente busca por nome, apelido e telefone, com acentos e sinais literais", () => {
+  const encontra = (termo,nome) => new RegExp(buscaChat(termo),"i").test(nome);
+  assert.ok(encontra("Luis Felipe","Luís Felipe"));
+  assert.ok(encontra("  LUÍS   FELIPE ","Luis Felipe"));
+  assert.ok(encontra("conCEIcao","Conceição"));
+  assert.ok(encontra("São João","SAO JOAO"));
+  assert.ok(encontra("+55 (84) 99912-1111","5584999121111"));
+  assert.ok(encontra("Cacá [A+B]","Caca [A+B]"));
+  assert.ok(!encontra(".*","Qualquer cliente"));
+  assert.ok(!encontra("Ana (1)","Ana 1"));
+});
 
 test("simulação de fluxo pausado preserva a origem do site e separa mensagens, cartão e aviso", () => {
   const r = simularFluxo(regra,dados,linha,equipe);

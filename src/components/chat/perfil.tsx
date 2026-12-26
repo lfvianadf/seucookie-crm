@@ -35,8 +35,9 @@ export function BuscarCliente({ escolher, inicial = "" }: { escolher: (cliente: 
   useEffect(() => {
     let ativo = true;
     const timer = setTimeout(async () => {
-      const { data, error } = await createClient().from("chat_diretorio").select("*")
-        .ilike("busca", buscaChat(busca)).order("cliente_nome").limit(12);
+      const query = createClient().from("chat_diretorio").select("*").order("cliente_nome").limit(12);
+      if (busca.trim()) query.regexIMatch("busca", buscaChat(busca));
+      const { data, error } = await query;
       if (ativo) { setLista(data); setErro(!!error); }
     }, 200);
     return () => { ativo = false; clearTimeout(timer); };
