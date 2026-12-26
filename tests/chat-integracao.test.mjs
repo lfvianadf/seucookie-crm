@@ -610,6 +610,15 @@ test("simulação separa nota e resposta, limita valores e devolve assuntos sens
   assert.equal(r.decisao,"conferir");
   assert.equal(r.sugestao,modelo.resposta+"\n\n"+repasse);
   assert.equal(r.nota.valor,"");
+  modelo = {acao:"continuar",resposta:"A caixa sai a partir de R$ 39,90.",nota:{...nota,valor:""}};
+  assert.equal((await simular("Quanto custa?")).nota.valor,"A partir de R$ 39,90 (loja)");
+  assert.equal((await simular("Meu orçamento é R$ 80,00.")).nota.valor,"R$ 80,00 (orçamento do cliente) · A partir de R$ 39,90 (loja)");
+  modelo.resposta = "Temos opções de R$ 39,90 e R$ 59,90.";
+  assert.equal((await simular("Quais as opções?")).nota.valor,"");
+  modelo.resposta = "Pague R$ 9,90 em https://site-inventado.invalid";
+  const bloqueada = await simular("Quanto custa?");
+  assert.equal(bloqueada.nota.valor,"");
+  assert.equal(bloqueada.sugestao,repasse);
   modelo = {acao:"continuar",resposta:"Temos essa opção.",nota};
   const unica = await enviar({acao:"sugerir",teste:"Tem caixa?"});
   assert.equal(unica.sugestao,modelo.resposta+"\n\n"+repasse);
