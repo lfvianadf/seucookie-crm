@@ -1,10 +1,32 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { TipoProduto, ProdutoCanal } from "@/lib/types/database";
 
 const FOTOS_BUCKET = "seucookie";
+
+export async function salvarDestaqueSite(produtoId: string | null, anterior: string | null) {
+  const id = z.uuid().nullable();
+  if (!id.safeParse(produtoId).success || !id.safeParse(anterior).success) {
+    return { erro: "Escolha um sabor da lista ou o rodízio automático." };
+  }
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return { erro: "Entre novamente no CRM para alterar o destaque." };
+
+  // A política confere a equipe e o estoque na gravação. Não sobrescreva outra escolha da equipe.
+  const atualizacao = db.from("destaque_site").update({ produto_id: produtoId }).eq("id", true);
+  const { data, error } = await (anterior === null
+    ? atualizacao.is("produto_id", null)
+    : atualizacao.eq("produto_id", anterior)
+  ).select("produto_id").maybeSingle();
+  revalidatePath("/produtos");
+  if (error) return { erro: "Não foi possível salvar o destaque. Confira se o sabor continua disponível." };
+  if (!data) return { erro: "A seleção mudou ou você está sem acesso. Confira o cardápio atualizado." };
+  return { erro: null };
+}
 
 async function uploadFoto(
   supabase: Awaited<ReturnType<typeof createClient>>,

@@ -69,6 +69,18 @@ export type ResumoCaixa = {
 export interface Database {
   public: {
     Tables: ChatTabelas & {
+      destaque_site: {
+        Row: { id: boolean; produto_id: string | null };
+        Insert: never;
+        Update: { produto_id: string | null };
+        Relationships: [{
+          foreignKeyName: "destaque_site_produto_id_fkey";
+          columns: ["produto_id"];
+          isOneToOne: false;
+          referencedRelation: "produtos";
+          referencedColumns: ["id"];
+        }];
+      };
       produtos: {
         Row: {
           id: string;

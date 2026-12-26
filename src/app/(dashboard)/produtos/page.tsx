@@ -8,11 +8,12 @@ import { calcularCustoReceita } from "@/lib/receita-custo";
 
 export default async function ProdutosPage() {
   const db = await createClient();
-  const [{ data: produtos }, { data: fichas }, { data: insumos }, { data: boxItens }] = await Promise.all([
+  const [{ data: produtos }, { data: fichas }, { data: insumos }, { data: boxItens }, destaque] = await Promise.all([
     db.from("produtos").select("*").order("capitulo").order("nome").throwOnError(),
     db.from("receitas").select("id,nome,rendimento_cookies,receita_insumos(receita_id,insumo_id,quantidade)").order("nome").throwOnError(),
     db.from("insumos").select("id,nome,unidade_base,custo_medio_por_unidade,estoque_atual").throwOnError(),
     db.from("produto_box_itens").select("box_id,cookie_id").throwOnError(),
+    db.from("destaque_site").select("produto_id").maybeSingle(),
   ]);
 
   const receitas = fichas.map(({ id, nome }) => ({ id, nome }));
@@ -32,7 +33,10 @@ export default async function ProdutosPage() {
         <ProdutoModal receitas={receitas} cookiesDisponiveis={cookies}
           trigger={<IconButton aria-label="Novo produto" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />
       } />
-      <Cardapio produtos={catalogo} receitas={receitas} cookies={cookies} />
+      {destaque.error && (
+        <p role="alert" className="mb-5 text-sm text-erro-text">Não foi possível carregar o destaque da semana. Atualize a página para tentar novamente.</p>
+      )}
+      <Cardapio produtos={catalogo} receitas={receitas} cookies={cookies} destaque={destaque.data?.produto_id} />
     </div>
   );
 }

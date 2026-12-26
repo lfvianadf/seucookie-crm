@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
-import { Cookie, Package, Pencil } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Cookie, Package, Pencil, Star } from "lucide-react";
 import { DisponibilidadeToggle } from "./disponibilidade-toggle";
 import { ProdutoModal } from "./produto-modal";
 import { Badge } from "./ui/badge";
@@ -10,6 +10,8 @@ import { Busca } from "./ui/busca";
 import { Button } from "./ui/button";
 import { EmptyState } from "./ui/empty-state";
 import { Select } from "./ui/field";
+import { useToast } from "./ui/toast";
+import { salvarDestaqueSite } from "@/lib/actions/produtos";
 import { ESTOQUE_BAIXO } from "@/lib/estoque";
 import { CANAL_LABEL, produtoValeNoTipoVenda } from "@/lib/encomenda";
 import { formatarMoeda, textoParaBusca } from "@/lib/formatacao";
@@ -20,7 +22,67 @@ type Produto = Database["public"]["Tables"]["produtos"]["Row"] & {
 };
 type Opcao = { id: string; nome: string };
 
-export function Cardapio({ produtos, receitas, cookies }: { produtos: Produto[]; receitas: Opcao[]; cookies: Opcao[] }) {
+function DestaqueSite({ produtos, fixo }: { produtos: Produto[]; fixo: string | null }) {
+  const [selecao, setSelecao] = useState(fixo ?? "");
+  const [salvando, iniciar] = useTransition();
+  const toast = useToast();
+  const opcoes = produtos.filter(p => p.tipo_produto === "cookie" && p.codigo_natal === null &&
+    p.disponivel && produtoValeNoTipoVenda(p.canal, "varejo") && p.preco > 0 && p.qtd_estoque > 0);
+  const fixado = produtos.find(p => p.id === fixo);
+  const pausado = fixado && !opcoes.some(p => p.id === fixo);
+  const escolha = selecao && !opcoes.some(p => p.id === selecao) ? fixo ?? "" : selecao;
+  const mudou = escolha !== (fixo ?? "");
+
+  function salvar() {
+    if (!mudou || salvando) return;
+    iniciar(async () => {
+      try {
+        const { erro } = await salvarDestaqueSite(escolha || null, fixo);
+        if (erro) return toast(erro, "error");
+        toast(escolha ? "Sabor fixado no site." : "Rodízio automático reativado.");
+      } catch {
+        toast("Não foi possível salvar o destaque. Tente novamente.", "error");
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={e => { e.preventDefault(); salvar(); }}
+      className="mb-5 flex flex-wrap items-center gap-4 rounded-[1.25rem] border border-border bg-white p-4 shadow-sm sm:px-5">
+      <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-rosa/10 text-rosa">
+          <Star aria-hidden className="size-5" />
+        </span>
+        <div>
+          <label htmlFor="destaque-site" className="font-bold tracking-[-0.02em]">Destaque da semana</label>
+          <p id="destaque-ajuda" className={`mt-0.5 text-[13px] wrap-anywhere ${pausado ? "text-atencao-text" : "text-neutro-500"}`}>
+            {pausado && !mudou ? `${fixado.nome} está indisponível. O rodízio vale até o sabor voltar.`
+              : escolha ? "Se o sabor esgotar, o site usa o rodízio até a reposição."
+              : opcoes.length ? "O site alterna os sabores em estoque toda segunda-feira."
+              : "O rodízio começa quando houver um sabor disponível no site."}
+          </p>
+        </div>
+      </div>
+      <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
+        <Select id="destaque-site" value={escolha} onChange={e => setSelecao(e.target.value)}
+          disabled={salvando || (!opcoes.length && !fixo)} aria-describedby="destaque-ajuda" className="sm:w-60!">
+          <option value="">Rodízio automático</option>
+          {pausado && <option value={fixado.id} disabled>{fixado.nome} (indisponível)</option>}
+          {!!opcoes.length && <optgroup label="Fixar um sabor">
+            {opcoes.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </optgroup>}
+        </Select>
+        <Button type="submit" loading={salvando} disabled={!mudou} className="max-sm:w-full">
+          Salvar destaque
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function Cardapio({ produtos, receitas, cookies, destaque }: {
+  produtos: Produto[]; receitas: Opcao[]; cookies: Opcao[]; destaque: string | null | undefined;
+}) {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState("");
   const termo = textoParaBusca(busca);
@@ -35,6 +97,7 @@ export function Cardapio({ produtos, receitas, cookies }: { produtos: Produto[];
 
   return (
     <>
+      {destaque !== undefined && <DestaqueSite key={destaque} produtos={produtos} fixo={destaque} />}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Busca label="Buscar produto, seção ou nº da receita" valor={busca} onChange={setBusca} />
         <div className="flex min-w-0 items-center gap-3 max-sm:w-full">
