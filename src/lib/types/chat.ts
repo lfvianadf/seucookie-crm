@@ -106,6 +106,27 @@ export type IndicadoresAgente = {
   convertidas: number; pedidos: number; site: number; valor: number; recebido: number;
 };
 
+type Destinatario = {
+  chave: string;
+  telefone: string;
+  nome: string | null;
+  conversa_id: string | null;
+};
+export type Oportunidade = Destinatario & {
+  cliente_id: string | null;
+  numero_id: string | null;
+  motivo: "compra" | "interesse" | "fidelidade";
+  referencia: string;
+  atividade: string;
+  faltam: number | null;
+};
+export type Abordagem = Destinatario & {
+  motivo: Oportunidade["motivo"] | null;
+  abordado_em: string | null;
+  estado: Mensagem["estado"] | null;
+  pausado: boolean;
+};
+
 export type Pendencia = {
   pedido_id: string | null;
   conversa_id: string | null;
@@ -149,6 +170,10 @@ type Tabela<Linha, Atualizacao = never, Insercao = never> = {
 };
 
 export type ChatTabelas = {
+  chat_remarketing: Tabela<{
+    telefone: string; pausado: boolean; mensagem_id: string | null; referencia: string | null;
+    conversa_id: string | null; motivo: Abordagem["motivo"]; abordado_em: string | null;
+  }, { pausado: boolean }, { telefone: string; pausado: boolean }>;
   chat_equipe: Tabela<{ usuario_id: string; gerencia_integracoes: boolean }>;
   chat_numeros: Tabela<Numero & { credencial_removida: boolean }, Pick<Numero, "nome">>;
   chat_contatos: Tabela<Contato, Partial<Pick<Contato, "nome" | "apelidos" | "cliente_id">>, Omit<Contato, "id" | "nome_whatsapp" | "foto_whatsapp">>;
@@ -160,5 +185,5 @@ export type ChatTabelas = {
   chat_destinos_internos: Tabela<DestinoInterno, never, Omit<DestinoInterno,"id">>;
   chat_automacoes: Tabela<Automacao, Partial<Regra>, Regra>;
   chat_disparos: Tabela<Disparo>;
-  chat_avisos: Tabela<AvisoEquipe, Pick<AvisoEquipe, "lido_em">>;
+  chat_avisos: Tabela<AvisoEquipe & { automacao_id: string | null; etapa: PedidoStatus | null }, Pick<AvisoEquipe, "lido_em">>;
 };

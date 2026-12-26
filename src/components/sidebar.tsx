@@ -12,6 +12,7 @@ import {
   MessagesSquare,
   ListChecks,
   Workflow,
+  Megaphone,
   Settings,
   Users,
   Factory,
@@ -39,6 +40,7 @@ const SECOES = [
       { href: "/automacoes", label: "Automações", icon: Workflow },
       { href: "/encomendas", label: "Encomendas", icon: PackageCheck },
       { href: "/clientes", label: "Clientes", icon: Users },
+      { href: "/remarketing", label: "Remarketing", icon: Megaphone },
     ],
   },
   {

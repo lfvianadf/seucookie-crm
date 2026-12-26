@@ -1,8 +1,9 @@
 import { formatarMoeda } from "@/lib/formatacao";
 import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
 import { STATUS_LABEL } from "@/lib/pedido-status";
-import type { PedidoStatus } from "@/lib/types/database";
-import type { Regra } from "@/lib/types/chat";
+import { mesmoDestino } from "../../supabase/functions/chat-whatsapp/whatsapp";
+import type { PedidoOrigem, PedidoStatus } from "@/lib/types/database";
+import type { Numero, DestinoInterno, Regra } from "@/lib/types/chat";
 
 export const CAMPOS = ["nome", "pedido", "total", "etapa", "carimbos", "faltam", "cortesias", "fidelidade"] as const;
 export const CAMPOS_INTERNOS = ["nome","pedido","total","etapa"] as const;
@@ -37,4 +38,36 @@ export function montarMensagem(dados: DadosDisparo) {
   };
   return dados.mensagem.replace(/\{\{(\w+)\}\}/g, (original, campo: keyof typeof valores) =>
     Object.hasOwn(valores, campo) ? String(valores[campo]) : original);
+}
+
+export type CenarioFluxo = Omit<DadosDisparo,"mensagem" | "cartao"> & {
+  origem: PedidoOrigem; criacao: boolean; telefone: string;
+  anteriores: { destino: "cliente" | "equipe" | "aviso"; etapa: PedidoStatus }[];
+};
+
+// Prévia local. Não usa ações de gravação, disparos reais ou o provedor do WhatsApp.
+export function simularFluxo(regra: Regra, c: CenarioFluxo, linha?: Numero, equipe?: DestinoInterno) {
+  const problema = validarRegra({ ...regra, ativa:false });
+  const gatilho = regra.origem && regra.origem !== c.origem ? "Outro canal de venda." :
+    regra.ao_criar && !c.criacao ? "Este fluxo só vale na criação." :
+    !regra.ao_criar && regra.etapa !== c.etapa ? "A etapa não corresponde ao gatilho." : null;
+  const acoes = ([
+    ["cliente",regra.mensagem],["equipe",regra.mensagem_interna],["aviso",regra.aviso_interno],
+  ] as const).flatMap(([destino, mensagem]) => {
+    if (mensagem == null) return [];
+    const telefone = destino === "cliente" ? c.telefone : destino === "equipe" ? equipe?.telefone : null;
+    const cartao = destino === "cliente" && regra.cartao;
+    const repetido = c.anteriores.some(a => a.destino === destino && a.etapa === c.etapa);
+    const texto = montarMensagem({ ...c, cartao, mensagem, saldo:destino === "cliente" ? c.saldo : 0 });
+    const bloqueio = gatilho ? "Gatilho não atendido." : problema || (repetido ? "Esta ação já foi registrada para o pedido nessa etapa." :
+      cartao && c.etapa === "cancelado" ? "Um cancelamento não envia o cartão." :
+      destino === "aviso" ? null :
+      texto.length > (cartao ? 1024 : 4096) ? "A mensagem preenchida excede o limite do WhatsApp." :
+      !linha || linha.estado !== "conectado" ? "Selecione uma linha conectada no fluxo." :
+      !telefone || !/^55[1-9]\d{9,10}$/.test(telefone) ? (destino === "equipe" ? "Escolha um destino da equipe." : "Confira o telefone do cliente.") :
+      linha.telefone && mesmoDestino(linha.telefone, telefone) ? "A linha não pode enviar para si mesma." :
+      destino === "equipe" && mesmoDestino(telefone,c.telefone) ? "O número da equipe é o mesmo do cliente." : null);
+    return [{ destino, telefone, cartao, texto, bloqueio }];
+  });
+  return { problema, gatilho, acoes };
 }

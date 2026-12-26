@@ -1,4 +1,4 @@
-import type { ChatTabelas, ClienteChat, Conversa, IndicadoresAgente, Pendencia } from "./chat";
+import type { Abordagem, ChatTabelas, ClienteChat, Conversa, IndicadoresAgente, Oportunidade, Pendencia } from "./chat";
 
 export type PedidoStatus =
   | "novo"
@@ -853,6 +853,8 @@ export interface Database {
       };
     };
     Views: {
+      chat_oportunidades: { Row: Oportunidade; Relationships: [] };
+      chat_remarketing_historico: { Row: Abordagem; Relationships: [] };
       chat_pendencias: { Row: Pendencia; Relationships: [] };
       chat_caixa: { Row: Conversa; Relationships: [] };
       chat_diretorio: { Row: ClienteChat; Relationships: [] };
@@ -869,6 +871,10 @@ export interface Database {
       };
     };
     Functions: {
+      chat_registrar_abordagem: {
+        Args: { p_chave: string; p_referencia: string; p_motivo: Oportunidade["motivo"]; p_conversa: string; p_numero: string; p_id: string; p_cliente: string | null; p_faltam: number | null };
+        Returns: boolean;
+      };
       chat_indicadores_agente: {
         Args: { p_dias: number };
         Returns: IndicadoresAgente;

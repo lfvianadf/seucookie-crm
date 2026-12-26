@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ClipboardList, History, MessagesSquare, Pause, Pencil, Play, Plus, RefreshCw, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { ClipboardList, FlaskConical, History, MessagesSquare, Pause, Pencil, Play, Plus, RefreshCw, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { Confirmacao, type Acao } from "./confirmacao";
 import { Modal } from "./modal";
 import { IconButton, IconLink } from "./ui/icon-button";
@@ -18,6 +19,8 @@ import { validarRegra } from "@/lib/automacoes";
 import { STATUS_LABEL } from "@/lib/pedido-status";
 import { diaChat, horarioChat } from "@/lib/chat";
 import type { Automacao, DestinoInterno, Disparo, NoFluxo, Numero, Regra } from "@/lib/types/chat";
+
+const Simulador = dynamic(() => import("./automacoes/simulador"), { ssr:false });
 
 const situacao: Record<Disparo["estado"], [string, BadgeTone]> = {
   pendente: ["Na fila", "atencao"], processando: ["Enviando", "atencao"], enviado: ["Enviado", "salvia"],
@@ -45,6 +48,7 @@ export function Automacoes({regras,numeros,destinos,gerencia,disparos}:Props) {
   const [dados,atualizar]=useState(()=>editar(original));
   const [no,selecionar]=useState<NoFluxo>(original?.mensagem?"cliente":"gatilho");
   const [ocupado,setOcupado]=useState("");
+  const [simulando,simular]=useState(false);
   const [historico,setHistorico]=useState(false);
   const [equipe,gerenciar]=useState(false);
   const [erro,avisar]=useState("");
@@ -168,6 +172,7 @@ export function Automacoes({regras,numeros,destinos,gerencia,disparos}:Props) {
         <div className="ml-auto flex items-center gap-1">
           {alterado && <><span role="status" className="mr-1 hidden text-xs text-atencao-text sm:block">Alterações não salvas</span>
             <IconButton disabled={!!ocupado} aria-label="Desfazer alterações" onClick={()=>trocar(original)}><Undo2/></IconButton></>}
+          <IconButton tone="secondary" size="toque" aria-label="Simular fluxo" aria-haspopup="dialog" disabled={!!ocupado} onClick={()=>simular(true)}><FlaskConical/></IconButton>
           {original && <>
             <IconButton tone="destructive" disabled={!!ocupado||original.ativa} aria-label="Excluir automação" loading={ocupado==="excluir"}
               title={original.ativa?"Pause para excluir":undefined} onClick={excluir}><Trash2/></IconButton>
@@ -193,6 +198,7 @@ export function Automacoes({regras,numeros,destinos,gerencia,disparos}:Props) {
         </div>
       </div>
     </div>
+    {simulando && <Simulador regra={dados} id={original?.id} linha={linha} destino={destino} fechar={()=>simular(false)}/>}
     {equipe && <Destinos lista={destinos} gerencia={gerencia} fechar={()=>gerenciar(false)} selecionar={id=>alterar({destino_id:id})}/>}
     <Modal open={historico} onClose={()=>setHistorico(false)} title="Histórico de envios" maxWidth="max-w-3xl">
           <div className="mb-3 flex items-center justify-between">
