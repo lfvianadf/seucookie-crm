@@ -11,7 +11,7 @@ import { Confirmacao } from "@/components/confirmacao";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatarMoeda } from "@/lib/formatacao";
+import { formatarMoeda, instrucaoChat } from "@/lib/formatacao";
 import { formatarTelefone } from "@/lib/telefone";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
@@ -48,7 +48,7 @@ export type Pedido = {
   pagamento_recebido: boolean | null;
   observacoes: string | null;
   data_pedido: string;
-  clientes: { nome: string; telefone: string; endereco: string | null } | null;
+  clientes: { id: string; nome: string; telefone: string; endereco: string | null } | null;
   pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
 };
@@ -199,7 +199,7 @@ export function PedidoDetalheModal({
         setModoEdicao(false);
         onClose();
       }}
-      title={pedido?.origem === "site"
+      title={pedido?.origem === "site" || pedido?.origem === "whatsapp"
         ? `${pedido.clientes?.nome ?? "Pedido"} · #${pedido.id.slice(0, 8)}`
         : pedido?.clientes?.nome ?? "Pedido"}
       description={
@@ -257,17 +257,19 @@ export function PedidoDetalheModal({
           {!modoEdicao && pedido.status !== "cancelado" && <Recebimento pedido={pedido} />}
 
           {(pedido.clientes?.telefone || pedido.clientes?.endereco) && (
-            <div className="space-y-2.5 rounded-2xl bg-berinjela-50 p-4 text-sm text-neutro-700">
-              {pedido.clientes.telefone && (
-                <a href={`tel:${pedido.clientes.telefone}`} className="flex items-center gap-2 font-medium hover:underline">
-                  <Phone className="size-4 shrink-0" />{formatarTelefone(pedido.clientes.telefone)}
-                </a>
-              )}
-              {pedido.clientes.endereco && (
-                <p className="flex items-start gap-2 wrap-anywhere">
-                  <MapPin className="mt-0.5 size-4 shrink-0" />{pedido.clientes.endereco}
-                </p>
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-berinjela-50 p-4 text-sm text-neutro-700">
+              <div className="min-w-0 flex-1 basis-36 space-y-2">
+                {pedido.clientes.telefone && (
+                  <a href={`tel:${pedido.clientes.telefone}`} className="flex items-center gap-2 font-medium hover:underline">
+                    <Phone className="size-4 shrink-0" />{formatarTelefone(pedido.clientes.telefone)}
+                  </a>
+                )}
+                {(instrucaoChat(pedido) || pedido.clientes.endereco) && (
+                  <p className="flex items-start gap-2 wrap-anywhere">
+                    <MapPin className="mt-0.5 size-4 shrink-0" />{instrucaoChat(pedido) || pedido.clientes.endereco}
+                  </p>
+                )}
+              </div>
               <WhatsAppPedido pedido={pedido} />
             </div>
           )}

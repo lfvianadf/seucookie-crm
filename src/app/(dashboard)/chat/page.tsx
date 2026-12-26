@@ -5,20 +5,20 @@ import { z } from "zod";
 export default async function ChatPage({ searchParams }: {
   searchParams: Promise<{ conversa?: string; cliente?: string }>;
 }) {
-  const params = await searchParams;
-  const db = await createClient();
-  const { data: config, error } = await db.from("chat_agente").select("*").maybeSingle();
-  if (!config) return <p role="alert">{error ? "Não foi possível abrir o chat." : "Acesso restrito à equipe de atendimento."}</p>;
+  const [params, db] = await Promise.all([searchParams, createClient()]);
   const cliente = z.uuid().safeParse(params.cliente).data;
-  let conversa = z.uuid().safeParse(params.conversa).data;
-  if (cliente && !conversa) {
-    const { data } = await db.from("chat_caixa").select("id").eq("cliente_id", cliente)
-      .order("atividade", { ascending: false }).limit(1).maybeSingle();
-    conversa = data?.id;
-  }
-  const [numeros, atalhos] = await Promise.all([
-    db.from("chat_numeros").select("id,nome,estado,telefone").order("nome").throwOnError(),
-    db.from("chat_atalhos").select("*").order("codigo").throwOnError(),
+  const conversa = z.uuid().safeParse(params.conversa).data;
+  const [config, numeros, atalhos, recente] = await Promise.all([
+    db.from("chat_agente").select("*").maybeSingle(),
+    db.from("chat_numeros").select("id,nome,estado,telefone").order("nome"),
+    db.from("chat_atalhos").select("*").order("codigo"),
+    cliente && !conversa ? db.from("chat_caixa").select("id").eq("cliente_id", cliente)
+      .order("atividade", { ascending: false }).limit(1).maybeSingle() : null,
   ]);
-  return <Chat key={conversa ?? cliente ?? "inicio"} config={config} numeros={numeros.data} atalhos={atalhos.data} conversaInicial={conversa} clienteInicial={cliente} />;
+  if (!config.data || !numeros.data || !atalhos.data || recente?.error)
+    return <p role="alert">{[config, numeros, atalhos, recente].some(r => r?.error)
+      ? "Não foi possível abrir o chat." : "Acesso restrito à equipe de atendimento."}</p>;
+  const inicial = conversa ?? recente?.data?.id;
+  return <Chat key={inicial ?? cliente ?? "inicio"} config={config.data} numeros={numeros.data}
+    atalhos={atalhos.data} conversaInicial={inicial} clienteInicial={cliente} />;
 }

@@ -7,7 +7,6 @@ import { createClient } from "@/lib/supabase/client";
 import { erroChat, type Integracoes } from "@/lib/chat";
 import type { BaseConhecimento, Configuracao } from "@/lib/types/chat";
 import { Modal } from "@/components/modal";
-import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
@@ -84,7 +83,7 @@ export function PreferenciasChat({ config, compacto = false }: { config: Configu
         <p className="mt-2 text-xs text-neutro-500">Deixe em branco para enviar sem assinatura.</p>
       </div>
       {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-      <Button loading={salvando}>Salvar preferências</Button>
+      <div className="flex justify-end"><IconButton aria-label="Salvar preferências" tone="primary" size="toque" type="submit" loading={salvando}><Save /></IconButton></div>
     </form>
   );
 }
@@ -195,8 +194,8 @@ export function BasesConhecimento({ bases }: { bases: BaseConhecimento[] }) {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">Bases de conhecimento</h2>
           <p className="mt-1 text-sm text-neutro-500">O agente usa apenas as bases ativas e suas fontes vinculadas.</p>
         </div>
@@ -260,7 +259,7 @@ export function BasesConhecimento({ bases }: { bases: BaseConhecimento[] }) {
           <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-berinjela" checked={edicao.ativa}
             onChange={(e) => setEdicao({ ...edicao, ativa: e.target.checked })} />Usar nas respostas do agente</label>
           {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-          <Button loading={salvando} disabled={!edicao.titulo.trim() || !edicao.conteudo.trim()}>Salvar base</Button>
+          <div className="flex justify-end"><IconButton aria-label="Salvar base" tone="primary" size="toque" type="submit" loading={salvando} disabled={!edicao.titulo.trim() || !edicao.conteudo.trim()}><Save /></IconButton></div>
         </form>}
       </Modal>
     </section>

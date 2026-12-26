@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatarTelefone, linkWhatsApp } from "../src/lib/telefone.ts";
-import { mensagemPedidoWhatsApp } from "../src/lib/formatacao.ts";
+import { instrucaoChat, mensagemPedidoWhatsApp } from "../src/lib/formatacao.ts";
 
 test("mensagem de pedido leva itens, sabores e preços e só pede pagamento na chegada", () => {
   const pedido = {
@@ -19,6 +19,10 @@ test("mensagem de pedido leva itens, sabores e preços e só pede pagamento na c
   assert.ok(texto.includes("• 1x Caixa natalina — R$ 39,90\n   _4x Kinder, 2x Red Galak_"));
   assert.ok(texto.includes("*Total* R$ 61,70"));
   assert.ok(texto.includes("pagamento"));
+  const combinado = { ...pedido, observacoes: "Site\nWhatsApp · Retirada na loja · Pix" };
+  assert.equal(instrucaoChat(combinado), "Retirada na loja · Pix");
+  assert.doesNotMatch(mensagemPedidoWhatsApp(combinado,"Ana Silva"), /combinar o pagamento/);
+  assert.equal(instrucaoChat({ ...combinado, origem: "manual" }), undefined);
   const cancelado = mensagemPedidoWhatsApp({ ...pedido, status: "cancelado" }, "Ana Silva");
   assert.ok(cancelado.includes("Caixa natalina") && !cancelado.includes("pagamento"));
 });

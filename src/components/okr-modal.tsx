@@ -139,10 +139,7 @@ function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Pr
             <Label htmlFor="okr-objetivo">Nome da meta (opcional)</Label>
             <Input id="okr-objetivo" value={objetivo} onChange={e => setObjetivo(e.target.value)} placeholder={sugestao} />
           </div>
-          <Button type="button" variant="secondary" size="sm" disabled={resultados.length >= 100}
-            onClick={() => setResultados([...resultados, { metrica: "manual", alvo: "", descricao: "" }])}>
-            <Plus className="size-4" />Adicionar indicador
-          </Button>
+          <IconButton aria-label="Adicionar indicador" tone="secondary" type="button" disabled={resultados.length >= 100} onClick={() => setResultados([...resultados, { metrica: "manual", alvo: "", descricao: "" }])}><Plus /></IconButton>
         </fieldset>
         {erro && <p role="alert" className="mt-3 text-sm text-erro-text">{erro}</p>}
         <div className="sticky -bottom-4 -mx-1 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-white px-1 pt-3 pb-1 sm:-bottom-6">

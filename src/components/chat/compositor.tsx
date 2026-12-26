@@ -3,7 +3,7 @@
 import { Previa } from "./mensagens";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Paperclip, SendHorizontal, Settings, Sparkles, Square, Stamp, Zap, X } from "lucide-react";
+import { Mic, Paperclip, SendHorizontal, Settings, Sparkles, Square, Stamp, Zap, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { chamarChat, erroChat } from "@/lib/chat";
@@ -229,7 +229,7 @@ export function Compositor({ conversa, config, enviarMensagem, ultimaId, atalhos
       {gravando ? <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 text-sm font-semibold text-erro-text">Gravando áudio…</span>
         <IconButton size="toque" aria-label="Cancelar gravação" onClick={() => { gravador.current?.stop(); gravador.current = null; }}><X className="size-5" /></IconButton>
-        <Button type="button" size="sm" onClick={() => gravador.current?.stop()}><Square className="size-4" />Parar</Button>
+        <IconButton aria-label="Parar gravação" tone="primary" size="toque" type="button" onClick={() => gravador.current?.stop()}><Square /></IconButton>
       </div> : <>
         <div className="flex items-end gap-1.5">
           <input type="file" ref={anexo} hidden accept={Object.values(FORMATOS).flat().join(",")}
@@ -258,24 +258,12 @@ export function Compositor({ conversa, config, enviarMensagem, ultimaId, atalhos
                 (config.enviar_enter && window.matchMedia("(pointer: fine)").matches))) { e.preventDefault(); enviar(); }
             }} />
           {!texto.trim() && !arquivo && <IconButton size="toque" disabled={preparando} aria-label="Gravar áudio" onClick={gravar}><Mic className="size-5" /></IconButton>}
-          <button type="submit" disabled={bloqueado} aria-label="Enviar mensagem"
-            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-rosa text-white transition-colors hover:bg-rosa-hover disabled:cursor-default disabled:bg-neutro-100 disabled:text-neutro-400">
-            <SendHorizontal className="size-5" />
-          </button>
+          <IconButton tone="primary" size="toque" type="submit" disabled={bloqueado} aria-label="Enviar mensagem" className="disabled:bg-neutro-100 disabled:text-neutro-500 disabled:opacity-100"><SendHorizontal /></IconButton>
         </div>
         <div className="flex flex-wrap items-center gap-1 text-xs">
-          <button type="button" aria-expanded={!!comando} aria-haspopup="listbox" title="Digite / para ver os atalhos" disabled={preparando} onClick={alternarAtalhos}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 font-medium text-neutro-700 hover:bg-berinjela-50 sm:min-h-9">
-            <Zap className="size-4" />Atalhos <kbd aria-hidden className="rounded border border-border px-1.5 text-[11px] text-neutro-500">/</kbd>
-          </button>
-          {config.ativo && <button type="button" aria-label="Sugerir resposta" disabled={gerando || preparando || !!comando} onClick={sugerir}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 font-semibold text-rosa hover:bg-rosa/5 disabled:opacity-60 sm:min-h-9">
-            {gerando ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}<span className="sm:hidden">Agente</span><span className="hidden sm:inline">{gerando ? "Gerando…" : "Sugerir resposta"}</span>
-          </button>}
-          {podeUsarCartao && <button type="button" aria-label="Cartão fidelidade" disabled={preparando || !!comando} onClick={prepararCartao} title="Preparar cartão para envio"
-            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 font-medium text-salvia-text hover:bg-salvia-bg disabled:opacity-60 sm:min-h-9">
-            <Stamp className="size-4" /><span>Cartão<span className="hidden sm:inline"> fidelidade</span></span>
-          </button>}
+          <IconButton aria-label="Atalhos (/)" type="button" aria-expanded={!!comando} aria-haspopup="listbox" title="Digite / para ver os atalhos" disabled={preparando} onClick={alternarAtalhos}><Zap /></IconButton>
+          {config.ativo && <IconButton type="button" aria-label="Sugerir resposta" loading={gerando} disabled={preparando || !!comando} onClick={sugerir}><Sparkles /></IconButton>}
+          {podeUsarCartao && <IconButton type="button" aria-label="Cartão fidelidade" disabled={preparando || !!comando} onClick={prepararCartao} title="Preparar cartão para envio"><Stamp /></IconButton>}
           {assinatura && texto.trim() && <span className="max-w-48 truncate text-neutro-500">Assina como {assinatura}</span>}
         </div>
       </>}

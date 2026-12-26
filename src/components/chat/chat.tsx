@@ -237,9 +237,8 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
               </Link>
             </div>
             <IconButton aria-label="Configurações do chat" title="Configurações do chat" onClick={() => setOpcoes("Preferências")}><Settings className="size-[18px]" /></IconButton>
-            <Button aria-label="Nova conversa" title="Nova conversa" className="size-11 px-0! sm:size-9 sm:min-h-9!" onClick={() => setNova({ cliente: null })}>
-              <SquarePen className="size-[18px]" />
-            </Button>
+            {verClientes ? <ClienteModal aoSalvar={atualizar} trigger={<IconButton aria-label="Novo cliente" tone="primary" aria-haspopup="dialog"><UserPlus /></IconButton>} /> :
+              <IconButton tone="primary" aria-haspopup="dialog" aria-label="Nova conversa" onClick={() => setNova({ cliente: null })}><SquarePen /></IconButton>}
           </header>
           <div className="flex border-b border-border px-4">
             {["Conversas","Clientes"].map((titulo,i) => (
@@ -305,7 +304,6 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
             })}
             {lista && lista.length > limite && <Button variant="ghost" className="w-full" onClick={() => setLimite(limite + pagina)}>Ver mais <ChevronDown className="size-4" /></Button>}
           </div>
-          {verClientes && <div className="border-t border-border p-3"><ClienteModal aoSalvar={atualizar} trigger={<Button variant="secondary" className="w-full"><UserPlus className="size-4" />Novo cliente</Button>} /></div>}
         </section>
         {!selecao ? <CaixaVazia conectado={!!conectados.length} /> : !pessoa ? <p role="status" className="m-auto text-sm text-neutro-500">Abrindo…</p> :
           "vinculo" in pessoa ? <section className="flex min-w-0 flex-1 flex-col">

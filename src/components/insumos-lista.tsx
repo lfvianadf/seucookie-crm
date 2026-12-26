@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { useState } from "react";
 import { LinkFicha } from "./link-ficha";
 import { Bean, Boxes, Candy, ChevronDown, Droplets, Milk, Package, Plus, Wallet, Wheat } from "lucide-react";
@@ -76,9 +77,7 @@ export function InsumosLista({ insumos }: { insumos: Insumo[] }) {
                       </span>
                     </LinkFicha>
                     <EntradaInsumoModal insumo={i} trigger={
-                      <Button size="sm" variant="secondary" aria-label={`Registrar entrada de ${i.nome}`}>
-                        <Plus className="size-4" /><span className="max-[420px]:hidden">Entrada</span>
-                      </Button>
+                      <IconButton tone="secondary" aria-haspopup="dialog" aria-label={`Registrar entrada de ${i.nome}`}><Plus /></IconButton>
                     } />
                   </li>
                 ))}

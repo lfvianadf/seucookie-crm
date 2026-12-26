@@ -10,10 +10,8 @@ export function CartaoFidelidade({ nome, fidelidade }: { nome: string; fidelidad
         <h3>Fidelidade</h3>
         <span>{carimbosVisiveis(fidelidade)} de {META_FIDELIDADE}</span>
       </div>
-      <div className="overflow-hidden rounded-xl border border-border" aria-hidden
-        dangerouslySetInnerHTML={{ __html: cartaoFidelidadeSvg(nome, fidelidade).replace(
-          /width="\d+" height="\d+"/, 'width="100%" height="auto"'
-        ) }} />
+      <div className="overflow-hidden rounded-xl border border-border [&>svg]:h-auto [&>svg]:w-full" aria-hidden
+        dangerouslySetInnerHTML={{ __html: cartaoFidelidadeSvg(nome, fidelidade) }} />
       {cortesias ? (
         <p className="mt-3 flex items-center gap-1.5 text-sm font-medium text-salvia-text">
           <Gift className="size-4" />{cortesias} {cortesias === 1 ? "cortesia" : "cortesias"} a entregar

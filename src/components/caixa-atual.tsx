@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -51,9 +52,7 @@ export function CaixaAtual({ caixa, periodo }: { caixa: ResumoCaixa; periodo: Pe
             <dd className="mt-1 text-lg font-bold tracking-tight wrap-anywhere text-erro-text">{reais(caixa.saidas)}</dd>
           </div>
         </dl>
-        <Button variant="secondary" aria-haspopup="dialog" onClick={() => abrir("extrato")}>
-          <History className="size-4" />Extrato
-        </Button>
+        <IconButton aria-label="Extrato do caixa" tone="secondary" size="toque" aria-haspopup="dialog" onClick={() => abrir("extrato")}><History /></IconButton>
       </div>
       {pedidos > 0 && <Link href="/pedidos?etapa=pagamento" prefetch={false}
         className="flex items-center gap-2 border-t border-border bg-atencao-bg/60 px-4 py-3 text-[13px] font-medium text-atencao-text transition-colors hover:bg-atencao-bg sm:px-6">
@@ -97,7 +96,7 @@ function Extrato({ caixa, periodo, conferir }: { caixa: ResumoCaixa; periodo: Pe
         <p className="text-[13px] font-medium text-neutro-700">Caixa atual
           <strong className="block text-2xl font-bold tracking-tight wrap-anywhere text-berinjela">{reais(caixa.saldo)}</strong>
         </p>
-        <Button size="sm" variant="secondary" onClick={conferir}><Scale className="size-4" />Conferir saldo</Button>
+        <IconButton aria-label="Conferir saldo" tone="secondary" onClick={conferir}><Scale /></IconButton>
       </div>
       <p className="my-4 text-[13px] leading-relaxed text-neutro-500">
         O saldo reúne todos os períodos. Entradas e saídas já descontam os estornos da mesma operação no período. Ajustes de saldo ficam à parte.

@@ -147,10 +147,10 @@ export function FichaOperacional({ insumoId, fornadaId, insumos, fichas, fornada
           </dl>
           {!insumo.arquivado && (
             <div className="flex flex-wrap items-center gap-2">
-              <EntradaInsumoModal insumo={insumo} trigger={<Button><Plus className="size-4" />Entrada</Button>} />
+              <EntradaInsumoModal insumo={insumo} trigger={<IconButton aria-label="Registrar entrada" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />
               <AjusteInventarioModal insumo={insumo} />
               <InsumoModal insumoExistente={insumo} trigger={
-                <Button variant="ghost"><Pencil className="size-4" />Editar</Button>
+                <IconButton aria-label="Editar insumo" tone="secondary" size="toque" aria-haspopup="dialog"><Pencil /></IconButton>
               } />
               <div className="ml-auto"><ConfirmDeleteButton itemName={insumo.nome} label="insumo" size="toque"
                 onConfirm={async () => { await excluirInsumo(insumo.id); fechar(); }} /></div>
@@ -212,7 +212,7 @@ export function FichaOperacional({ insumoId, fornadaId, insumos, fichas, fornada
           label="produção" onConfirm={async () => { await excluirProducao(fornada.id); fechar(); }} />
         <ProducaoModal key={`${fornada.id}-${fornada.data}-${fornada.quantidade_produzida}-${fornada.produto_id}-${fornada.receita_id}`}
           receitas={fichas} produtos={produtos} producaoExistente={fornada}
-          trigger={<Button variant="secondary"><Pencil className="size-4" />Editar produção</Button>} />
+          trigger={<IconButton aria-label="Editar produção" tone="secondary" size="toque" aria-haspopup="dialog"><Pencil /></IconButton>} />
       </div>
     </Modal>
   );

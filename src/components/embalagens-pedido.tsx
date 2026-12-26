@@ -1,7 +1,8 @@
 "use client";
 
+import { Save, X, Package } from "lucide-react";
+import { IconButton } from "@/components/ui/icon-button";
 import { useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { salvarEmbalagensPedido } from "@/lib/actions/pedidos";
@@ -64,30 +65,32 @@ export function EmbalagensDoPedido({ pedidoId, consumos, opcoes, cookies, cancel
           <SelecionarEmbalagens opcoes={opcoesEdicao} quantidades={edicao} onChange={setEdicao} />
           {erro && <p role="alert" className="text-sm text-erro">{erro}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" loading={pendente} onClick={() => iniciar(async () => {
+            <IconButton aria-label="Salvar embalagens" tone="primary" loading={pendente} onClick={() => iniciar(async () => {
               try {
                 const resultado = await salvarEmbalagensPedido(pedidoId, listaEmbalagens(edicao));
                 if (resultado.erro) { setErro(resultado.erro); return; }
                 setEdicao(null);
                 toast("Embalagens salvas");
               } catch { setErro("Não foi possível salvar as embalagens."); }
-            })}>Salvar embalagens</Button>
-            <Button variant="ghost" disabled={pendente} onClick={() => setEdicao(null)}>Cancelar</Button>
+            })}><Save /></IconButton>
+            <IconButton aria-label="Cancelar edição" disabled={pendente} onClick={() => setEdicao(null)}><X /></IconButton>
           </div>
         </>
       ) : (
         <>
-          <h3 className="text-sm font-semibold text-berinjela">{cancelado ? "Embalagens devolvidas" : "Embalagens usadas"}</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-berinjela">{cancelado ? "Embalagens devolvidas" : "Embalagens usadas"}</h3>
+            {editavel && <IconButton aria-label={porTipo.size ? "Ajustar embalagens" : "Registrar embalagens"} tone="secondary" onClick={() => {
+              setErro("");
+              setEdicao(Object.fromEntries(Array.from(porTipo, ([id, tipo]) => [id, tipo.quantidade])));
+            }}><Package /></IconButton>}
+          </div>
           {porTipo.size > 0 && <ul className="text-sm text-neutro-700">
             {Array.from(porTipo, ([id, tipo]) => <li key={id}>{tipo.quantidade} × {tipo.nome}</li>)}
           </ul>}
           {!cancelado && porTipo.size > 0 && <p className="text-xs text-neutro-500">
             {formatarMoeda(custo)} em embalagens{cookies > 0 && ` · ${formatarMoeda(custo / cookies)} por cookie`}
           </p>}
-          {editavel && <Button variant="secondary" size="sm" onClick={() => {
-            setErro("");
-            setEdicao(Object.fromEntries(Array.from(porTipo, ([id, tipo]) => [id, tipo.quantidade])));
-          }}>{porTipo.size ? "Ajustar embalagens" : "Registrar embalagens"}</Button>}
         </>
       )}
     </section>

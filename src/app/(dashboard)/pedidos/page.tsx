@@ -1,5 +1,5 @@
+import { IconLink } from "@/components/ui/icon-button";
 import { Workflow } from "lucide-react";
-import Link from "next/link";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { PedidosKanban } from "@/components/pedidos-kanban";
@@ -24,7 +24,7 @@ export default async function PedidosPage({
   const queryPedidos = supabase
     .from("pedidos")
     .select(
-      "id, status, origem, valor_total, valor_liquido_recebido, pagamento_recebido, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
+      "id, status, origem, valor_total, valor_liquido_recebido, pagamento_recebido, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, clientes(id, nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade, produtos(nome)))"
     )
     // encomenda tem tela própria (/encomendas) — este Kanban é só varejo
     .eq("tipo_venda", "varejo")
@@ -84,9 +84,7 @@ export default async function PedidosPage({
         title="Pedidos"
         action={
           <>
-            <Link href="/automacoes" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-strong bg-white px-3 text-sm font-medium transition-colors hover:bg-berinjela-50">
-              <Workflow className="size-4" /> Automações
-            </Link>
+            <IconLink aria-label="Automações" tone="secondary" size="toque" href="/automacoes"><Workflow /></IconLink>
             <NovoPedidoModal key={clienteId} clienteInicial={cliente?.data ?? undefined} embalagens={embalagens} produtos={produtosLista} boxCookies={boxCookies} />
           </>
         }

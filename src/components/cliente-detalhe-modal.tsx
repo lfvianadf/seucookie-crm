@@ -13,7 +13,7 @@ import { Avatar } from "./ui/avatar";
 import { mesDe } from "@/lib/competencia";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
+import { IconLink, IconButton } from "@/components/ui/icon-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buscarPedidosDoCliente, excluirCliente } from "@/lib/actions/clientes";
 import { calcularFidelidade } from "@/lib/fidelidade";
@@ -51,7 +51,7 @@ export function ClienteDetalheModal({ cliente, onClose }: { cliente: Cliente; on
   return (
     <>
       <Modal open={!excluir} onClose={onClose} title={nome} maxWidth="max-w-3xl">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <Avatar nome={nome} className="hidden size-12 text-base min-[420px]:inline-flex" />
           <div className="min-w-0 flex-1 basis-36 space-y-1 text-sm text-neutro-700">
             <a href={`tel:${telefone}`} className="inline-flex items-center gap-2 hover:underline">
@@ -59,22 +59,16 @@ export function ClienteDetalheModal({ cliente, onClose }: { cliente: Cliente; on
             </a>
             {endereco && <p className="flex items-start gap-2 wrap-anywhere"><MapPin className="mt-0.5 size-4 shrink-0" />{endereco}</p>}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <IconLink aria-label="Novo pedido" tone="primary" href={`/pedidos?novo=${id}`} prefetch={false}><Plus /></IconLink>
+            <IconLink aria-label="Abrir no Chat" tone="secondary" href={`/chat?cliente=${id}`} prefetch={false}><MessagesSquare /></IconLink>
             <ClienteModal clienteExistente={cliente} trigger={
-              <Button variant="secondary" size="sm" aria-label="Editar cliente"><Pencil className="size-4" />Editar</Button>
+              <IconButton tone="secondary" aria-haspopup="dialog" aria-label="Editar cliente"><Pencil /></IconButton>
             } />
             {!cliente.pedidos && <IconButton aria-label="Excluir cliente" tone="destructive" onClick={() => setExcluir(true)}>
               <Trash2 className="size-4" />
             </IconButton>}
           </div>
-        </div>
-        <div className="mb-5 grid gap-2 border-b border-border pb-5 min-[370px]:grid-cols-2">
-          <Link href={`/pedidos?novo=${id}`} prefetch={false} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rosa text-sm font-semibold text-white transition-colors hover:bg-rosa-hover">
-            <Plus className="size-4" />Novo pedido
-          </Link>
-          <Link href={`/chat?cliente=${id}`} prefetch={false} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-strong text-sm font-semibold hover:bg-berinjela-50">
-            <MessagesSquare className="size-4" />Abrir no Chat
-          </Link>
         </div>
         <div className="grid items-start gap-6 md:grid-cols-2">
           <section className="min-w-0 space-y-3">

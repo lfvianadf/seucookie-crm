@@ -32,7 +32,13 @@ function linhaWhatsApp(item: ItemPedido) {
   return sabores ? `${linha}\n   _${sabores}_` : linha;
 }
 
+export function instrucaoChat(pedido: { origem: PedidoOrigem; observacoes?: string | null }) {
+  if (pedido.origem !== "whatsapp" && pedido.origem !== "site") return;
+  return pedido.observacoes?.match(/^WhatsApp · (.+)$/m)?.[1];
+}
+
 export type PedidoParaWhatsApp = {
+  observacoes?: string | null;
   id: string;
   origem: PedidoOrigem;
   status: PedidoStatus;
@@ -44,7 +50,7 @@ export function mensagemPedidoWhatsApp(pedido: PedidoParaWhatsApp, nome: string)
   const primeiroNome = nome.trim().split(/\s+/)[0];
   const oi = primeiroNome ? `Oi, ${primeiroNome}!` : "Oi!";
   const codigo = pedido.origem === "site" ? ` #${pedido.id.slice(0, 8)}` : "";
-  const recebido = pedido.origem === "site" && pedido.status === "novo";
+  const recebido = pedido.origem === "site" && pedido.status === "novo" && !instrucaoChat(pedido);
   const assunto = recebido
     ? `Recebemos seu pedido${codigo} pelo site.`
     : `Podemos falar sobre seu pedido${codigo}?`;

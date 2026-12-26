@@ -1,3 +1,4 @@
+import { IconLink } from "@/components/ui/icon-button";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -8,6 +9,7 @@ import {
   Cookie,
   AlertTriangle,
   PackageCheck,
+  Plus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { VendasDiarias } from "@/components/vendas-diarias";
@@ -115,10 +117,7 @@ export default async function DashboardPage({
         <section className="min-w-0 rounded-[1.35rem] bg-berinjela p-5 text-white shadow-sm sm:px-7 sm:py-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-white/85">Vendas no varejo</h2>
-            <Link href={"/financeiro?" + new URLSearchParams(datasDoPeriodo({ inicio, fim }))} prefetch={false}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg text-[13px] font-semibold text-white hover:underline focus-visible:outline-white">
-              Financeiro <ArrowUpRight className="size-4" />
-            </Link>
+            <IconLink aria-label="Abrir Financeiro" tone="inverse" href={"/financeiro?" + new URLSearchParams(datasDoPeriodo({ inicio, fim }))} prefetch={false}><ArrowUpRight /></IconLink>
           </div>
           <p className="text-3xl font-bold tracking-[-0.045em] wrap-anywhere sm:text-[2.35rem] sm:leading-tight">{formatarMoeda(faturamentoMes)}</p>
           <p className="mt-1.5 text-sm text-white/80">
@@ -167,12 +166,7 @@ export default async function DashboardPage({
                 Estoque baixo
               </h2>
             </div>
-            <Link
-              href="/insumos?aba=producoes&nova=1" aria-haspopup="dialog" prefetch={false}
-              className="shrink-0 text-[13px] font-semibold text-rosa hover:underline"
-            >
-              Registrar produção
-            </Link>
+            <IconLink aria-label="Registrar produção" tone="secondary" href="/insumos?aba=producoes&nova=1" aria-haspopup="dialog" prefetch={false}><Plus /></IconLink>
           </div>
           <div className="flex flex-wrap gap-2 px-5 pt-3 pb-5">
             {precisaAssar.map((produto) => (
@@ -200,12 +194,7 @@ export default async function DashboardPage({
             <h2 className="text-lg font-bold tracking-[-0.03em] text-berinjela">
               Pedidos recentes
             </h2>
-            <Link
-              href={`/pedidos?mes=${mes}`}
-              className="text-[13px] font-semibold text-rosa hover:underline"
-            >
-              Ver todos
-            </Link>
+            <IconLink aria-label="Ver todos os pedidos" href={`/pedidos?mes=${mes}`}><ArrowUpRight /></IconLink>
           </div>
           {pedidosRecentes.length ? (
             <div className="divide-y divide-border">
@@ -247,12 +236,7 @@ export default async function DashboardPage({
             <h2 className="text-lg font-bold tracking-[-0.03em] text-berinjela">
               Produção recente
             </h2>
-            <Link
-              href={`/insumos?aba=producoes&mes=${mes}`}
-              className="text-[13px] font-semibold text-rosa hover:underline"
-            >
-              Ver todas
-            </Link>
+            <IconLink aria-label="Ver todas as produções" href={`/insumos?aba=producoes&mes=${mes}`}><ArrowUpRight /></IconLink>
           </div>
           {producaoRecente.length ? (
             <div className="divide-y divide-border">

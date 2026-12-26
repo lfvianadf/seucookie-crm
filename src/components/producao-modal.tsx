@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { useEffect, useState, useTransition } from "react";
 import { Plus, AlertCircle } from "lucide-react";
 import { Modal } from "@/components/modal";
@@ -129,10 +130,7 @@ export function ProducaoModal({
       {trigger ? (
         <span onClick={() => setOpen(true)}>{trigger}</span>
       ) : (
-        <Button onClick={() => setOpen(true)}>
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          Registrar produção
-        </Button>
+        <IconButton aria-label="Registrar produção" tone="primary" size="toque" aria-haspopup="dialog" onClick={() => setOpen(true)}><Plus /></IconButton>
       )}
 
       <Modal

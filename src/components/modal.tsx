@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -53,14 +54,7 @@ export function Modal({
               <p id={`${tituloId}-descricao`} className="mt-1 text-sm text-neutro-500">{description}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="-mr-1.5 -mt-1.5 flex size-11 sm:size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-neutro-50 text-neutro-500 transition-colors duration-150 hover:bg-berinjela-100 hover:text-berinjela"
-          >
-            <X className="h-4 w-4" strokeWidth={1.75} />
-          </button>
+          <IconButton className="-mr-1.5 -mt-1.5" type="button" onClick={onClose} aria-label="Fechar"><X /></IconButton>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-6">
           {children}

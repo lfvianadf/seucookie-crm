@@ -1,11 +1,11 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import type { EmbalagemDisponivel } from "@/lib/embalagens";
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Modal } from "@/components/modal";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { NovoPedidoForm } from "@/components/novo-pedido-form";
 import type { TipoProduto } from "@/lib/types/database";
@@ -38,10 +38,7 @@ export function NovaEncomendaModal({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
-        <Plus className="h-4 w-4" strokeWidth={2} />
-        Nova encomenda
-      </Button>
+      <IconButton aria-label="Nova encomenda" tone="primary" size="toque" aria-haspopup="dialog" onClick={() => setOpen(true)}><Plus /></IconButton>
 
       <Modal
         open={open}

@@ -27,7 +27,7 @@ import {
 import { ORIGEM_LABEL, ORIGEM_TONE } from "@/lib/pedido-origem";
 import { Badge, BadgeDot } from "@/components/ui/badge";
 import type { PedidoStatus, TipoProduto } from "@/lib/types/database";
-import { formatarItemPedido, formatarMoeda, textoParaBusca } from "@/lib/formatacao";
+import { formatarItemPedido, formatarMoeda, textoParaBusca, instrucaoChat } from "@/lib/formatacao";
 
 import { normalizarTelefone } from "@/lib/telefone";
 
@@ -35,11 +35,6 @@ const PedidoDetalheModal = dynamic(() => import("./pedido-detalhe-modal").then(m
 const dataCurta = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Fortaleza", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
 });
-
-function instrucaoChat(pedido: Pedido) {
-  if (pedido.origem !== "whatsapp" && pedido.origem !== "site") return;
-  return pedido.observacoes?.match(/^WhatsApp · (.+)$/m)?.[1];
-}
 
 function SituacaoPagamento({ pedido }: { pedido: Pedido }) {
   if (pedido.status === "cancelado" || pedido.pagamento_recebido == null ||
@@ -293,13 +288,15 @@ export function PedidosKanban({
                           <MapPin className="size-3.5 shrink-0" /><span className="truncate">{p.clientes.endereco}</span>
                         </span>
                       )}
-                      <span className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-3">
-                        <Badge tone={ORIGEM_TONE[p.origem]}>{ORIGEM_LABEL[p.origem]}{(p.origem === "site" || p.origem === "whatsapp") && ` #${p.id.slice(0, 8)}`}</Badge>
-                        <span className={`text-[15px] font-bold ${status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
-                      </span>
                       <SituacaoPagamento pedido={p} />
                     </button>
-                    {status !== "entregue" && status !== "cancelado" && <WhatsAppPedido pedido={p} />}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                        <Badge tone={ORIGEM_TONE[p.origem]}>{ORIGEM_LABEL[p.origem]}{(p.origem === "site" || p.origem === "whatsapp") && ` #${p.id.slice(0, 8)}`}</Badge>
+                        <span className={`text-[15px] font-bold ${status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
+                      </div>
+                      {status !== "entregue" && status !== "cancelado" && <WhatsAppPedido pedido={p} />}
+                    </div>
                   </li>
                 ))}
               </ul>

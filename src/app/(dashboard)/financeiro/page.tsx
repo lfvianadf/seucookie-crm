@@ -10,7 +10,6 @@ import { consultarCaixa } from "@/lib/actions/caixa";
 import { SeletorPeriodo } from "@/components/seletor-periodo";
 import { CustoMensalModal, EncerrarCusto } from "@/components/custo-mensal-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatarMoeda as reais } from "@/lib/formatacao";
@@ -60,10 +59,10 @@ export default async function FinanceiroPage({ searchParams }: {
         action={
           <>
             <PerdaModal produtos={produtos} trigger={
-              <Button variant="secondary" className="w-full sm:w-auto"><TriangleAlert className="size-4" />Registrar perda</Button>
+              <IconButton aria-label="Registrar perda" tone="secondary" size="toque" aria-haspopup="dialog"><TriangleAlert /></IconButton>
             } />
             <CustoMensalModal mes={mes} trigger={
-              <Button className="w-full sm:w-auto"><Plus className="size-4" />Novo custo</Button>
+              <IconButton aria-label="Novo custo" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>
             } />
           </>
         }

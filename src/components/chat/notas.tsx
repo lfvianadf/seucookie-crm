@@ -1,8 +1,8 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { useState } from "react";
 import { LockKeyhole, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { chamarChat, diaChat, erroChat, horarioChat } from "@/lib/chat";
 import type { Mensagem, NotaAgente } from "@/lib/types/chat";
 
@@ -48,13 +48,13 @@ export function NotasInternas({ mensagens, habilitado, atualizar }: {
   }
 
   return <section aria-label="Notas internas" className="space-y-2 border-t border-border pt-4">
-    <h3 className="flex items-center gap-1.5 text-sm font-semibold"><LockKeyhole className="size-3.5" />Notas internas</h3>
-    <p className="text-xs leading-relaxed text-neutro-500">Só a equipe vê. Confira os dados antes de fechar o pedido.</p>
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="flex items-center gap-1.5 text-sm font-semibold"><LockKeyhole className="size-3.5" />Notas internas</h3>
+      {habilitado && ultima && !ultima.nota_agente &&
+        <IconButton aria-label={atual ? "Gerar nova nota" : "Resumir conversa"} tone="secondary" loading={gerando} onClick={gerarNota}><Sparkles /></IconButton>}
+    </div>
+    <p className="text-xs leading-relaxed text-neutro-500">Visível apenas para a equipe.</p>
     {atual?.nota_agente && <Nota nota={atual.nota_agente} data={atual.criada_em} />}
-    {habilitado && ultima && !ultima.nota_agente &&
-      <Button size="sm" variant="secondary" className="w-full" loading={gerando} onClick={gerarNota}>
-        <Sparkles className="size-3.5" />{atual ? "Gerar nova nota" : "Resumir conversa"}
-      </Button>}
     {falha && <p role="alert" className="text-xs leading-relaxed text-erro-text">{falha}</p>}
     {anteriores.length > 0 && <details className="space-y-2">
       <summary className="min-h-10 cursor-pointer py-2.5 text-xs font-semibold">Notas anteriores ({anteriores.length})</summary>

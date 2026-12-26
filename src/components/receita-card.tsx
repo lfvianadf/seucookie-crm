@@ -95,8 +95,8 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
           <>
             <IconButton aria-label={`Excluir ${nome}`} title="Excluir" tone="destructive" size="toque" className="mr-auto"
               disabled={duplicando} onClick={() => setModal("excluir")}><Trash2 className="size-4" /></IconButton>
-            <Button variant="secondary" size="sm" loading={duplicando} onClick={duplicar}><Copy className="size-4" />Duplicar</Button>
-            <Button size="sm" disabled={duplicando} onClick={() => setModal("editar")}><Pencil className="size-4" />Editar</Button>
+            <IconButton aria-label="Duplicar receita" tone="secondary" loading={duplicando} onClick={duplicar}><Copy /></IconButton>
+            <IconButton aria-label="Editar receita" tone="secondary" aria-haspopup="dialog" disabled={duplicando} onClick={() => setModal("editar")}><Pencil /></IconButton>
           </>
         }>
         <span className="flex w-full items-center gap-3">

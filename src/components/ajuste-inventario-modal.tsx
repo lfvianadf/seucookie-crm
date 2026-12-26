@@ -1,5 +1,7 @@
 "use client";
 
+import { ClipboardCheck } from "lucide-react";
+import { IconButton } from "@/components/ui/icon-button";
 import { useState, useTransition } from "react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
@@ -17,7 +19,7 @@ export function AjusteInventarioModal({ insumo }: {
   const toast = useToast();
   return (
     <>
-      <Button variant="secondary" onClick={() => { setErro(""); abrir(true); }}>Ajustar inventário</Button>
+      <IconButton aria-label="Ajustar inventário" tone="secondary" size="toque" aria-haspopup="dialog" onClick={() => { setErro(""); abrir(true); }}><ClipboardCheck /></IconButton>
       <Modal open={aberto} onClose={() => { if (!pendente) abrir(false); }}
         title={`Ajustar inventário de ${insumo.nome}`}
         description={`Saldo atual de ${insumo.estoque_atual.toLocaleString("pt-BR")} ${insumo.unidade_base}. Informe a quantidade total contada.`}>

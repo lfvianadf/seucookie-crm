@@ -1,3 +1,4 @@
+import { IconLink } from "@/components/ui/icon-button";
 import Link from "next/link";
 import { Receipt, ChevronRight, Clock, CheckCircle2, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -25,9 +26,7 @@ export default async function NotasFiscaisPage() {
     <ModalNotas titulo="Notas fiscais" lista>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-neutro-500">{notas.length} {notas.length === 1 ? "nota registrada" : "notas registradas"}</p>
-        <Link href="/insumos/notas/nova" prefetch={false} scroll={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rosa px-4 text-sm font-semibold text-white transition-colors hover:bg-rosa-hover">
-          <Plus className="size-4" />Nova nota
-        </Link>
+        <IconLink aria-label="Nova nota" tone="primary" size="toque" href="/insumos/notas/nova" prefetch={false} scroll={false}><Plus /></IconLink>
       </div>
       {notas.length ? (
         <div className="overflow-hidden rounded-xl border border-border bg-white">

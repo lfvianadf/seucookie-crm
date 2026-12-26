@@ -1,7 +1,7 @@
+import { IconButton } from "@/components/ui/icon-button";
 import Link from "next/link";
 import { ArrowUpRight, Boxes, Calculator, Pencil, Plus, Wallet, Wrench } from "lucide-react";
 import { CustoMensalModal } from "@/components/custo-mensal-modal";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -25,7 +25,7 @@ export default async function MaquinarioPage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Maquinário"
         action={<CustoMensalModal mes={mes} maquinario trigger={
-          <Button><Plus className="size-4" />Cadastrar equipamento</Button>
+          <IconButton aria-label="Cadastrar equipamento" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>
         } />} />
       <div className="mb-6 grid grid-cols-2 gap-3 max-sm:[&>*:first-child]:col-span-2 sm:grid-cols-3 sm:gap-4">
         <StatTile label="Patrimônio total" value={formatarMoeda(total)} icon={Wallet} tone="destaque" hint="Pelo valor das compras" />

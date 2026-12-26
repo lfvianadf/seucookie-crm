@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { X, Save, Bot, Pencil, Plus, Trash2 } from "lucide-react";
 import { Input, Label, Textarea } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { createClient } from "@/lib/supabase/client";
@@ -69,9 +68,9 @@ export function GerenciarAtalhos({ atalhos: iniciais, aoMudar }: { atalhos: Atal
         </span>
       </label>
       {alerta}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" disabled={salvando} onClick={() => editar(null)}>Cancelar</Button>
-        <Button loading={salvando} disabled={!edicao.codigo || !edicao.titulo.trim() || !edicao.mensagem.trim()}>Salvar resposta</Button>
+      <div className="flex items-center justify-end gap-2">
+        <IconButton aria-label="Cancelar edição" type="button" disabled={salvando} onClick={() => editar(null)}><X /></IconButton>
+        <IconButton aria-label="Salvar resposta" tone="primary" size="toque" type="submit" loading={salvando} disabled={!edicao.codigo || !edicao.titulo.trim() || !edicao.mensagem.trim()}><Save /></IconButton>
       </div>
     </form>
   );
@@ -79,7 +78,7 @@ export function GerenciarAtalhos({ atalhos: iniciais, aoMudar }: { atalhos: Atal
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Respostas rápidas</h3>
-      <Button size="sm" onClick={() => editar(vazio)}><Plus className="size-4" />Nova resposta</Button>
+      <IconButton aria-label="Nova resposta" tone="primary" size="toque" onClick={() => editar(vazio)}><Plus /></IconButton>
     </div>
     <p className="text-sm leading-relaxed text-neutro-500">Digite <strong>/</strong> na conversa para inserir uma resposta. Revise o texto antes de enviar.</p>
     {alerta}

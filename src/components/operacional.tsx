@@ -13,8 +13,7 @@ import { ReceitaModal } from "./receita-modal";
 import { ProducoesLista } from "./producoes-lista";
 import { ProducaoModal } from "./producao-modal";
 import { PageHeader } from "./ui/page-header";
-import { Button } from "./ui/button";
-import { IconButton } from "./ui/icon-button";
+import { IconLink, IconButton } from "./ui/icon-button";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 import type { Database } from "@/lib/types/database";
 
@@ -68,17 +67,14 @@ export function Operacional({ insumos, receitas, produtos, producoes, children }
   }, [router, insumos]);
 
   return (
-    <div className="mx-auto max-w-6xl max-sm:[&>header>div:last-child]:w-full max-sm:[&>header>div:last-child>span>button]:w-full">
+    <div className="mx-auto max-w-6xl">
       <PageHeader title="Operacional" action={
         <>
           {aba === "insumos" && (
-            <Link href="/insumos/notas" onNavigate={() => setRetorno("/insumos" + window.location.search)} scroll={false} prefetch={false} aria-haspopup="dialog"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-strong bg-white px-3 text-sm font-semibold transition-colors hover:bg-berinjela-50">
-              <Receipt className="size-4" />Notas fiscais
-            </Link>
+            <IconLink aria-label="Notas fiscais" tone="secondary" size="toque" href="/insumos/notas" onNavigate={() => setRetorno("/insumos" + window.location.search)} scroll={false} prefetch={false} aria-haspopup="dialog"><Receipt /></IconLink>
           )}
-          {aba === "insumos" && <InsumoModal trigger={<Button><Plus className="size-4" />Novo insumo</Button>} />}
-          {aba === "receitas" && <ReceitaModal insumos={insumos} trigger={<Button><Plus className="size-4" />Nova receita</Button>} />}
+          {aba === "insumos" && <InsumoModal trigger={<IconButton aria-label="Novo insumo" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />}
+          {aba === "receitas" && <ReceitaModal insumos={insumos} trigger={<IconButton aria-label="Nova receita" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />}
           {aba === "producoes" && <ProducaoModal receitas={receitas} produtos={produtos} abrirAoEntrar={params.get("nova") === "1" && !fornada && !insumo} />}
         </>
       } />

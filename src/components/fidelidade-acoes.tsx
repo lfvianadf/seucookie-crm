@@ -1,9 +1,9 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { useState, useTransition } from "react";
 import { Send, Gift, Copy, Check } from "lucide-react";
 import { Confirmacao } from "./confirmacao";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { registrarResgate } from "@/lib/actions/fidelidade";
 import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
@@ -120,22 +120,11 @@ export function FidelidadeAcoes({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          onClick={enviarCartao}
-          loading={enviando}
-          className="flex-1 whitespace-nowrap"
-        >
-          <Send className="h-4 w-4" strokeWidth={1.75} />
-          Enviar cartão
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <IconButton aria-label="Enviar cartão de fidelidade" tone="secondary" onClick={enviarCartao} loading={enviando}><Send /></IconButton>
 
         {temCortesia && (
-          <Button aria-haspopup="dialog" onClick={() => setConfirmar(true)} loading={isPending} className="flex-1 whitespace-nowrap">
-            <Gift className="h-4 w-4" strokeWidth={1.75} />
-            Entreguei
-          </Button>
+          <IconButton aria-label="Registrar entrega de cortesia" tone="primary" aria-haspopup="dialog" onClick={() => setConfirmar(true)} loading={isPending}><Gift /></IconButton>
         )}
       </div>
 

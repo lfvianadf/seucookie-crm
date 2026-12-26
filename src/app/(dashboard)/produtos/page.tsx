@@ -1,8 +1,8 @@
+import { IconButton } from "@/components/ui/icon-button";
 import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { ProdutoModal } from "@/components/produto-modal";
 import { Cardapio } from "@/components/cardapio";
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 
@@ -30,7 +30,7 @@ export default async function ProdutosPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Cardápio" action={
         <ProdutoModal receitas={receitas} cookiesDisponiveis={cookies}
-          trigger={<Button><Plus className="size-4" />Novo produto</Button>} />
+          trigger={<IconButton aria-label="Novo produto" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />
       } />
       <Cardapio produtos={catalogo} receitas={receitas} cookies={cookies} />
     </div>

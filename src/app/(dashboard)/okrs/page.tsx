@@ -8,7 +8,6 @@ import { PeriodoMeta } from "@/components/periodo-meta";
 import { OkrModal } from "@/components/okr-modal";
 import { ProgressoManual } from "@/components/progresso-manual";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +36,7 @@ export default async function OkrsPage({ searchParams }: {
       <PageHeader title="Metas"
         action={
           <OkrModal referencia={referencia} trigger={
-            <Button className="w-full sm:w-auto"><Plus className="size-4" />Nova meta</Button>
+            <IconButton aria-label="Nova meta" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>
           } />
         }
       />

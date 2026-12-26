@@ -18,6 +18,7 @@ import type { useEnvios } from "./use-envios";
 import { juntarMensagens } from "@/lib/fila-chat";
 
 const tamanho = 50;
+const telaLarga = "(min-width: 80rem)";
 const motivos = {
   humano: "O cliente pediu atendimento humano.",
   pedido: "A equipe precisa verificar o pedido ou o pagamento.",
@@ -39,7 +40,7 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
   const [passando, setPassando] = useState(false);
   const [falhaPassagem, setFalhaPassagem] = useState("");
   const [erro, setErro] = useState("");
-  const [painel, setPainel] = useState(true);
+  const [painel, setPainel] = useState(() => typeof window !== "undefined" && window.matchMedia(telaLarga).matches);
   const [modal, setModal] = useState(false);
   const rolagem = useRef<HTMLDivElement>(null);
   const altura = useRef(0);
@@ -184,8 +185,18 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
     saida.enviar(conversa, texto, anexo, substituir);
   }
 
+  useEffect(() => {
+    const tela = window.matchMedia(telaLarga);
+    function ajustar() {
+      setPainel(tela.matches);
+      setModal(false);
+    }
+    tela.addEventListener("change", ajustar);
+    return () => tela.removeEventListener("change", ajustar);
+  }, []);
+
   function mostrarFicha() {
-    if (window.matchMedia("(min-width: 1280px)").matches) setPainel(!painel);
+    if (window.matchMedia(telaLarga).matches) setPainel(!painel);
     else setModal(true);
   }
 

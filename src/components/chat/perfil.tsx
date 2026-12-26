@@ -1,8 +1,9 @@
 "use client";
 
+import { IconButton, IconLink } from "@/components/ui/icon-button";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Check, Link2, Pencil, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
+import { Save, MessagesSquare, ArrowUpRight, Check, Link2, Pencil, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { type buscarPedidosDoCliente, criarCliente } from "@/lib/actions/clientes";
 import { mesDe } from "@/lib/competencia";
@@ -98,7 +99,7 @@ function EditarContato({ pessoa, fechar, atualizar }: { pessoa: Pessoa; fechar: 
               onChange={(e) => setApelido(e.target.value)} onKeyDown={(e) => {
                 if (e.key === "Enter") { e.preventDefault(); adicionar(); }
               }} />
-            <Button type="button" variant="secondary" aria-label="Adicionar apelido" onClick={adicionar} disabled={!apelido.trim()}><Plus className="size-4" /></Button>
+            <IconButton tone="secondary" size="toque" type="button" aria-label="Adicionar apelido" onClick={adicionar} disabled={!apelido.trim()}><Plus /></IconButton>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {apelidos.map((a) => <button key={a} type="button" aria-label={`Remover apelido ${a}`}
@@ -107,7 +108,7 @@ function EditarContato({ pessoa, fechar, atualizar }: { pessoa: Pessoa; fechar: 
           </div>
         </div>
         {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-        <Button loading={ocupado}>Salvar contato</Button>
+        <IconButton aria-label="Salvar contato" tone="primary" size="toque" type="submit" loading={ocupado}><Save /></IconButton>
       </form>
     </Modal>
   );
@@ -154,12 +155,10 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
   return (
     <>
       {pessoa.cliente_id ?
-        <button type="button" disabled={ocupado} className="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-neutro-500 hover:text-erro-text" onClick={() => vincular(null)}>
-          <Unlink className="size-3.5" /> Desvincular cliente
-        </button> :
-        <div className="space-y-2">
-          <Button className="w-full" onClick={() => setModo("buscar")}><Link2 className="size-4" /> Vincular cliente</Button>
-          {nacional && <Button variant="secondary" className="w-full" onClick={() => setModo("criar")}><UserPlus className="size-4" /> Cadastrar cliente</Button>}
+        <IconButton aria-label="Desvincular cliente" tone="destructive" type="button" disabled={ocupado} onClick={() => { if (confirm("Desvincular este cliente da conversa? O histórico será mantido.")) void vincular(null); }}><Unlink /></IconButton> :
+        <div className="flex items-center gap-2">
+          <IconButton aria-label="Vincular cliente" tone="primary" aria-haspopup="dialog" onClick={() => setModo("buscar")}><Link2 /></IconButton>
+          {nacional && <IconButton aria-label="Cadastrar cliente" tone="secondary" aria-haspopup="dialog" onClick={() => setModo("criar")}><UserPlus /></IconButton>}
         </div>}
       {erro && !modo && <p role="alert" className="text-xs text-erro-text">{erro}</p>}
       <Modal open={!!modo} onClose={() => setModo(null)} title={modo === "criar" ? "Cadastrar cliente" : "Vincular cliente"}>
@@ -190,7 +189,7 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
     const db = createClient();
     Promise.all([
       db.from("pedidos").select("id,status,valor_total,data_pedido,pedido_itens(quantidade,produtos(nome))")
-        .eq("cliente_id", cliente).eq("tipo_venda", "varejo").order("data_pedido",{ ascending: false }).limit(3).throwOnError(),
+        .eq("cliente_id", cliente).eq("tipo_venda", "varejo").order("data_pedido",{ ascending: false }).order("id",{ ascending: false }).limit(5).throwOnError(),
       db.from("fidelidade_clientes").select("cookies_no_cartao").eq("cliente_id", cliente).maybeSingle().throwOnError(),
     ]).then(([vendas, saldo]) => {
       if (ativo) setHistorico({ id: cliente, pedidos: vendas.data, saldo: saldo.data?.cookies_no_cartao ?? 0 });
@@ -210,8 +209,10 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
         {pessoa.apelidos.length > 0 && <div className="my-1 flex flex-wrap justify-center gap-1">
           {pessoa.apelidos.map((a) => <span className="rounded-md bg-berinjela-50 px-2 py-1 text-xs [overflow-wrap:anywhere]" key={a}>{a}</span>)}
         </div>}
-        <Button variant="ghost" size="sm" onClick={() => setEditar(true)}><Pencil className="size-3.5" />Editar nome e apelidos</Button>
-        {iniciar && <Button onClick={iniciar} className="mt-2 w-full">Iniciar conversa</Button>}
+        <div className="mt-1 flex items-center gap-2">
+          <IconButton aria-label="Editar nome e apelidos" tone="secondary" aria-haspopup="dialog" onClick={() => setEditar(true)}><Pencil /></IconButton>
+          {iniciar && <IconButton aria-label="Iniciar conversa" tone="primary" onClick={iniciar}><MessagesSquare /></IconButton>}
+        </div>
       </div>
       {notas}
       <div className="space-y-2 border-t border-border pt-4">
@@ -221,8 +222,10 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
           {"cliente_confirmado" in pessoa && !pessoa.cliente_confirmado &&
             <p className="text-xs text-atencao-text">Não foi possível confirmar uma única ficha pelo telefone. O agente não consulta estes pedidos.</p>}
         </>}
-        {!("vinculo" in pessoa) && <Vinculo pessoa={pessoa} atualizar={atualizar} />}
-        {cliente && <Link href={`/pedidos?novo=${cliente}`} className="flex min-h-10 items-center gap-1.5 text-sm font-medium hover:underline"><Plus className="size-4" /> Novo pedido</Link>}
+        <div className="flex flex-wrap items-center gap-2">
+          {cliente && <IconLink aria-label="Novo pedido" tone="primary" href={`/pedidos?novo=${cliente}`}><Plus /></IconLink>}
+          {!("vinculo" in pessoa) && <Vinculo pessoa={pessoa} atualizar={atualizar} />}
+        </div>
       </div>
       {cliente && !dados && <p role="status" className="text-sm text-neutro-500">{falha === cliente ? "Não foi possível carregar o histórico." : "Carregando pedidos…"}</p>}
       {dados && <>
@@ -230,7 +233,7 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
           <h3 className="text-xs font-semibold tracking-wide text-neutro-500 uppercase">Últimos pedidos</h3>
           {!dados.pedidos.length && <p className="text-sm text-neutro-500">Sem pedidos de varejo.</p>}
           {dados.pedidos.map((p) => (
-            <Link key={p.id} href={`/pedidos?mes=${mesDe(p.data_pedido)}&q=%23${p.id.slice(0,8)}`}
+            <Link key={p.id} prefetch={false} href={`/pedidos?mes=${mesDe(p.data_pedido)}&pedido=${p.id}`}
               className="group block rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-berinjela-50">
               <div className="flex items-center justify-between gap-2 text-xs"><span>#{p.id.slice(0,8)}</span><span className="font-semibold">{formatarMoeda(p.valor_total)}</span></div>
               <p className="my-1.5 line-clamp-2 text-xs leading-relaxed">{p.pedido_itens.map((i) => `${i.quantidade}× ${i.produtos?.nome}`).join(" · ")}</p>

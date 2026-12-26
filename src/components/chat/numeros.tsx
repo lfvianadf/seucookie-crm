@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleHelp, Download, KeyRound, Loader2, Pencil, Plus, Power, QrCode, RefreshCw, Search, Smartphone, Unplug } from "lucide-react";
+import { Save, MessagesSquare, Check, CircleHelp, Download, KeyRound, Loader2, Pencil, Plus, Power, QrCode, RefreshCw, Search, Smartphone, Unplug } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Badge, BadgeDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -221,12 +221,12 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">Números de WhatsApp</h2>
-          <p className="mt-1 text-sm text-neutro-500">{gerencia ? "Conecte a UAZAPI por aqui. Cada número mantém seu próprio histórico no Chat." : "A administração da loja gerencia as conexões com a UAZAPI."}</p>
+          <p className="mt-1 text-sm text-neutro-500">{gerencia ? "Cada número da UAZAPI tem seu próprio histórico no Chat." : "A administração da loja gerencia as conexões com a UAZAPI."}</p>
         </div>
-        {gerencia && iniciais.length > 0 && <Button onClick={() => { setErro(""); setNomeInicial(""); setOrigem("instancia"); setAdicionar(true); }}><Plus className="size-4" /> Adicionar número</Button>}
+        {gerencia && iniciais.length > 0 && <IconButton aria-label="Adicionar número" tone="primary" size="toque" aria-haspopup="dialog" onClick={() => { setErro(""); setNomeInicial(""); setOrigem("instancia"); setAdicionar(true); }}><Plus /></IconButton>}
       </div>
       {!iniciais.length && !gerencia ? <p className="text-sm text-neutro-500">Nenhum número disponível.</p> : !iniciais.length ? (
         <div className="grid gap-6 rounded-xl border border-border bg-white p-5 sm:p-6 lg:grid-cols-[1.2fr_1fr] lg:gap-10">
@@ -271,22 +271,19 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
                 </div>
               </div>
               {gerencia && (n.credencial_removida ?
-                <Button variant="secondary" onClick={() => { setNomeInicial(n.nome); setOrigem("instancia"); setErro(""); setAdicionar(true); }}><KeyRound className="size-4" /> Informar novo token</Button> :
-                <div className="flex flex-wrap items-center gap-2">
+                <IconButton aria-label="Informar novo token" tone="secondary" size="toque" aria-haspopup="dialog" onClick={() => { setNomeInicial(n.nome); setOrigem("instancia"); setErro(""); setAdicionar(true); }}><KeyRound /></IconButton> :
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end max-sm:border-t max-sm:border-border max-sm:pt-2">
                 <IconButton size="toque" title="Verificar conexão" aria-label={`Verificar conexão de ${n.nome}`} disabled={!!ocupado} onClick={() => operar("status", n.id)}>
                   <RefreshCw className={`size-4 ${ocupado === n.id ? "animate-spin" : ""}`} />
                 </IconButton>
                 {n.estado === "conectado" ? <>
-                  <Button variant="secondary" disabled={!!ocupado} onClick={() => operar("sincronizar", n.id)}><Download className="size-4" /> Importar recentes</Button>
+                  <IconButton aria-label="Importar mensagens recentes" size="toque" disabled={!!ocupado} onClick={() => operar("sincronizar", n.id)}><Download /></IconButton>
                   <IconButton size="toque" tone="destructive" title="Desconectar" aria-label={`Desconectar ${n.nome}`} disabled={!!ocupado}
                     onClick={() => { if (confirm(`Desconectar ${n.nome} do WhatsApp? Isso encerra a sessão da instância também em outros sistemas. O CRM mantém o histórico e o token para reconexão.`)) void operar("desconectar", n.id); }}>
                     <Power className="size-4" />
                   </IconButton>
-                </> : <Button disabled={!!ocupado} onClick={() => operar("conectar", n.id)}><QrCode className="size-4" /> Conectar</Button>}
-                <Button variant="ghost" disabled={!!ocupado}
-                  onClick={() => { if (confirm(`Remover o acesso do CRM a ${n.nome}? Isso apaga o token do cofre e pausa as automações da linha. O histórico e a conexão do WhatsApp em outros sistemas serão preservados.`)) void operar("removerAcesso",n.id); }}>
-                  <Unplug className="size-4" /> Remover acesso
-                </Button>
+                </> : <IconButton aria-label="Conectar" tone="primary" size="toque" disabled={!!ocupado} onClick={() => operar("conectar", n.id)}><QrCode /></IconButton>}
+                <IconButton aria-label="Remover acesso" tone="destructive" size="toque" disabled={!!ocupado} onClick={() => { if (confirm(`Remover o acesso do CRM a ${n.nome}? Isso apaga o token do cofre e pausa as automações da linha. O histórico e a conexão do WhatsApp em outros sistemas serão preservados.`)) void operar("removerAcesso",n.id); }}><Unplug /></IconButton>
               </div>)}
             </div>
           ))}
@@ -300,7 +297,7 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
           <Label htmlFor="editar-linha">Nome da linha</Label>
           <Input id="editar-linha" name="nome" defaultValue={editando?.nome} maxLength={60} required />
           {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-          <Button loading={!!ocupado}>Salvar nome</Button>
+          <IconButton aria-label="Salvar nome" tone="primary" size="toque" type="submit" loading={!!ocupado}><Save /></IconButton>
         </form>
       </Modal>
       <Modal open={!!pareamento} onClose={fechar} title={estado === "conectado" ? "WhatsApp conectado" : "Parear WhatsApp"} maxWidth="max-w-sm">
@@ -308,14 +305,14 @@ export function NumerosWhatsApp({ iniciais, criacaoDireta, gerencia }: { iniciai
           {estado === "conectado" ? <>
             <Check className="size-10 rounded-full bg-salvia-bg p-2 text-salvia-text" />
             {pareamento?.telefone && exibirTelefone(pareamento.telefone)}
-            <Button onClick={() => router.push("/chat")}>Abrir chat</Button>
+            <IconButton aria-label="Abrir chat" tone="primary" size="toque" onClick={() => router.push("/chat")}><MessagesSquare /></IconButton>
           </> : estado === "conectando" ? <>
             {pareamento?.qrcode ? <Image unoptimized src={pareamento.qrcode} alt="QR Code de pareamento do WhatsApp" width={260} height={260} /> : <Loader2 className="size-8 animate-spin" />}
             <p>Abra <strong>Dispositivos conectados</strong> no WhatsApp e leia o QR Code com o celular.</p>
             <p className="text-xs text-neutro-500">Aguardando confirmação…</p>
           </> : <>
             <p>O pareamento expirou. Gere um novo código para continuar.</p>
-            <Button loading={!!ocupado} onClick={() => operar("conectar", id)}>Gerar novo QR Code</Button>
+            <IconButton aria-label="Gerar novo QR Code" tone="primary" size="toque" loading={!!ocupado} onClick={() => operar("conectar", id)}><QrCode /></IconButton>
           </>}
           {erro && <p role="alert" className="text-erro-text">{erro}</p>}
         </div>
