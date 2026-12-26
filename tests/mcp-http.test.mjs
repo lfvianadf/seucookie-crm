@@ -13,7 +13,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const insumoId = randomUUID(), pedidoId = randomUUID(), itemId = randomUUID(), clienteId = randomUUID(), notaId = randomUUID(), notaItemId = randomUUID(), okrId = randomUUID(), resultadoId = randomUUID(), loteId = randomUUID();
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
-  let incluirAcerto = false;
+  let incluirAcerto = false, anoCheio = false;
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -42,7 +42,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       receitas: [{ id: receitaId, nome: 'Massa', rendimento_cookies: 10 }],
       receita_insumos: [{ receita_id: receitaId, insumo_id: insumoId, quantidade: 1000 }],
       producoes: [{ id: randomUUID(), quantidade_produzida: 20, data: '2026-11-01T12:00:00Z' }],
-      pedidos: [{ id: pedidoId, status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
+      pedidos: [{ id: pedidoId, data_pedido: '2026-11-01T12:00:00Z', status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
         pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
         pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
         pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9, produtos: { tipo_produto: 'cookie' } }] }],
@@ -50,7 +50,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       clientes: [{ id: clienteId, nome: 'Pedro', telefone: '85999999999', endereco: 'Rua teste' }],
       insumo_lotes: [{ id: loteId, insumo_id: insumoId, quantidade: 1000, preco_unitario: 0.04, data: '2026-10-10T12:00:00Z' }],
       perdas: [], encomenda_acertos: incluirAcerto ? [{
-        pedido_id: pedidoId, valor_recebido: 30,
+        pedido_id: pedidoId, data: '2026-11-12T12:00:00Z', valor_recebido: 30,
         pedidos: { status: 'entregue', pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
           pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.75 }] },
         encomenda_acerto_itens: [{ produto_id: produtoId, qtd_entregue: 4, qtd_sobra: 1 }],
@@ -63,6 +63,10 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       fidelidade_clientes: [{ cliente_id: clienteId, nome: 'Pedro', telefone: '85999999999', cookies_no_cartao: 12 }],
     };
     let rows = fixtures[table] ?? [];
+    if (anoCheio && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
+      const offset = Number(url.searchParams.get('offset'));
+      rows = Array.from({ length: Math.min(1001 - offset, Number(url.searchParams.get('limit'))) }, () => ({ ...rows[0], valor_liquido_recebido: 7 }));
+    }
     if (url.searchParams.get('tipo_venda') === 'eq.encomenda') rows = [];
     if (url.searchParams.get('validado') === 'eq.true') rows = rows.filter((r) => r.validado);
     if (url.searchParams.has('telefone') || url.searchParams.has('or')) rows = [];
@@ -163,6 +167,21 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal(comAcerto.encomenda.lucroBruto, 19.5);
     assert.equal(comAcerto.encomenda.margemBruta, 65);
     incluirAcerto = false;
+    const anual = await call('consultar_okrs', { ano: '2026' });
+    assert.equal(anual.meses.length, 12);
+    assert.equal(anual.meses[10].vendas, 10.9);
+    assert.equal(anual.meses[10].pedidos, 1);
+    assert.equal(anual.meses[10].cookiesProduzidos, 20);
+    assert.equal(anual.meses[11].lucro, -80);
+    assert.ok(requests.some(r => r.url.includes('anual=eq.true') && r.url.includes('competencia=eq.2026-01-01')));
+    anoCheio = true;
+    const paginado = await call('consultar_okrs', { ano: '2026' });
+    assert.equal(paginado.meses[10].pedidos, 1001);
+    assert.equal(paginado.objetivos[0].okr_resultados[0].atual, 7007);
+    anoCheio = false;
+    await reject('consultar_okrs', { mes: '2026-11', ano: '2026' });
+    await call('cadastrar_okr', { objetivo: 'Crescer', ano: '2027', resultados: [{ descricao: 'Vendas', metrica: 'vendas', alvo: 5000 }] });
+    assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_anual && r.body.p_competencia === '2027-01-01'));
     assert.equal((await call('consultar_okrs', { mes: '2026-11' })).objetivos[0].okr_resultados[0].atual, 10.9);
     assert.equal((await call('consultar_custo_receita', { receitaId })).custoPorCookie, 4);
     assert.equal((await call('consultar_dashboard', { mes: '2026-11' })).cookiesProduzidos, 20);

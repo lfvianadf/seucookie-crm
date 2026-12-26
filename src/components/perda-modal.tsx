@@ -6,6 +6,7 @@ import { Modal } from "@/components/modal";
 import { Label, Input, Select, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { dataLocal, periodoDasDatas } from "@/lib/competencia";
 import { registrarPerda } from "@/lib/actions/perdas";
 
 type Produto = { id: string; nome: string; qtd_estoque: number };
@@ -21,7 +22,7 @@ export function PerdaModal({
   const [produtoId, setProdutoId] = useState("");
   const [quantidade, setQuantidade] = useState("");
   const [motivo, setMotivo] = useState("");
-  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+  const [data, setData] = useState(dataLocal(new Date()));
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
@@ -36,18 +37,23 @@ export function PerdaModal({
       setErro("Selecione o produto perdido.");
       return;
     }
-    if (Number.isNaN(qtd) || qtd <= 0) {
+    if (!Number.isInteger(qtd) || qtd <= 0) {
       setErro("Quantidade inválida.");
       return;
     }
 
+    const dia = periodoDasDatas(data, data);
+    if (!dia) {
+      setErro("Escolha uma data válida.");
+      return;
+    }
     startTransition(async () => {
       try {
         await registrarPerda({
           produtoId,
           quantidade: qtd,
           motivo,
-          data: data ? new Date(data).toISOString() : undefined,
+          data: dia.inicio.toISOString(),
         });
         setOpen(false);
         setProdutoId("");

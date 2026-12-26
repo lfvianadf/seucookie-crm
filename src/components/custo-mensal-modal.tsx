@@ -2,12 +2,13 @@
 
 import { useRef, useState, useTransition } from "react";
 import { AlertCircle } from "lucide-react";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Modal } from "@/components/modal";
-import { Label, Input, FieldGroup } from "@/components/ui/field";
+import { Label, Input, Select, FieldGroup } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { criarCustoMensal, atualizarCustoMensal } from "@/lib/actions/financeiro";
-import { rotuloMes } from "@/lib/competencia";
+import { criarCustoMensal, atualizarCustoMensal, encerrarCustoMensal } from "@/lib/actions/financeiro";
+import { mesAtual, rotuloMes } from "@/lib/competencia";
 import type { TipoCusto } from "@/lib/types/database";
 
 const TIPO_LABEL: Record<TipoCusto, string> = {
@@ -84,12 +85,12 @@ export function CustoMensalModal({
           : (custoExistente ? "Editar custo" : "Novo custo")}
         description={
           maquinario ? "O valor desta compra também aparece nos custos do Financeiro."
-            : custoExistente ? undefined : `Lançamento em ${rotuloMes(mes)}.`
+            : custoExistente ? "A edição vale para todas as parcelas deste lançamento." : "Escolha o mês em que o custo começa."
         }
         maxWidth="max-w-md"
       >
         <form ref={formRef} onSubmit={handleSubmit}>
-          {(!maquinario || custoExistente) && <input type="hidden" name="mes" value={mes} />}
+          {custoExistente && <input type="hidden" name="mes" value={mes} />}
           <FieldGroup className="mb-6">
             <div>
               <Label htmlFor="custo-descricao">{maquinario ? "Equipamento" : "Descrição"}</Label>
@@ -103,9 +104,9 @@ export function CustoMensalModal({
               />
             </div>
 
-            {maquinario && !custoExistente && (
+            {!custoExistente && (
               <div>
-                <Label htmlFor="custo-mes">Mês da compra</Label>
+                <Label htmlFor="custo-mes">{maquinario ? "Mês da compra" : "Mês inicial"}</Label>
                 <Input id="custo-mes" name="mes" type="month" defaultValue={mes} required />
               </div>
             )}
@@ -209,6 +210,37 @@ export function CustoMensalModal({
             <Button type="submit" loading={isPending}>
               Salvar
             </Button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+}
+
+export function EncerrarCusto({ id, descricao, meses }: { id: string; descricao: string; meses: string[] }) {
+  const [open, setOpen] = useState(false);
+  const toast = useToast();
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Encerrar</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title={"Encerrar " + descricao + "?"}
+        description="Os meses anteriores serão preservados. A cobrança para no mês seguinte ao escolhido.">
+        <form action={async dados => {
+          try {
+            await encerrarCustoMensal(id, String(dados.get("mes")));
+            setOpen(false);
+            toast("Recorrência encerrada");
+          } catch {
+            toast("Não foi possível encerrar o custo.", "error");
+          }
+        }}>
+          <Label htmlFor="ultimo-mes">Último mês de cobrança</Label>
+          <Select id="ultimo-mes" name="mes" defaultValue={meses.includes(mesAtual()) ? mesAtual() : meses[meses.length - 1]}>
+            {meses.map(m => <option key={m} value={m}>{rotuloMes(m)}</option>)}
+          </Select>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
+            <SubmitButton>Confirmar encerramento</SubmitButton>
           </div>
         </form>
       </Modal>

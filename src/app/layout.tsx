@@ -10,6 +10,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "Seu Cookie — CRM",
+  icons: { icon: "/logo-mascote.png" },
   description: "Gestão de pedidos, cardápio e insumos da Seu Cookie",
 };
 

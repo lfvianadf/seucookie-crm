@@ -1,0 +1,41 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(process.env.PGLITE_MODULE).href : "@electric-sql/pglite");
+
+test("janeiro e ano independentes, edição atômica e progresso preservado", async () => {
+  const db = new PGlite();
+  const migration = async name => db.exec(await readFile("supabase/migrations/" + name, "utf8"));
+  const scalar = async (sql, params = []) => Object.values((await db.query(sql, params)).rows[0])[0];
+  try {
+    await db.exec(`create role authenticated; create role anon; create schema auth;
+      create function auth.role() returns text language sql as $$select 'authenticated'::text$$;`);
+    await migration("2026-08-05_financeiro_okrs.sql");
+    await db.exec("insert into okrs(objetivo, competencia) values('Legada', '2026-01-01')");
+    await migration("20261226010638_metas_anuais.sql");
+    assert.equal(await scalar("select anual from okrs"), false);
+    assert.equal(await scalar("select has_function_privilege('anon', 'salvar_meta_crm(uuid,text,date,boolean,jsonb)', 'execute')"), false);
+    await db.exec("grant select, insert, update, delete on okrs, okr_resultados to authenticated; set role authenticated");
+    const save = (id, data, anual, results) => scalar("select salvar_meta_crm($1,'Meta',$2,$3,$4)", [id, data, anual, JSON.stringify(results)]);
+    const venda = { metrica: "vendas", alvo: 5000, descricao: "Vendas" };
+    const manual = { metrica: "manual", alvo: 10, descricao: "Feiras" };
+    const meta = await save(null, "2026-01-01", true, [venda, manual]);
+    assert.equal(await scalar("select count(*)::int from okrs where anual"), 1);
+    const id = await scalar("update okr_resultados set progresso_manual=2 where metrica='manual' returning id");
+    await assert.rejects(save(null, "2026-02-01", true, [venda]));
+    await assert.rejects(save(null, "2026-05-01", false, [{ ...manual, id }]));
+    await assert.rejects(save(meta, "2026-05-01", false, [venda, { ...manual, alvo: -1 }]));
+    assert.equal(await scalar("select count(*)::int from okrs"), 2);
+    assert.equal(await scalar("select count(*)::int from okr_resultados"), 2);
+    assert.equal(await scalar("select anual from okrs where id=$1", [meta]), true);
+    await save(meta, "2027-02-01", false, [{ ...manual, id }]);
+    await save(meta, null, null, [{ ...manual, id }]);
+    assert.equal(await scalar("select competencia::text from okrs where id=$1 and not anual", [meta]), "2027-02-01");
+    assert.equal(Number(await scalar("select progresso_manual from okr_resultados where id=$1", [id])), 2);
+    assert.equal(await scalar("select count(*)::int from okr_resultados"), 1);
+  } finally {
+    await db.close();
+  }
+});

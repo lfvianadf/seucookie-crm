@@ -10,7 +10,7 @@ const TONE_CLASSES: Record<Tone, string> = {
 // "toque" = alvo de 44px, mínimo confortável no celular. Usado nas listas
 // mobile, onde não existe hover pra revelar a ação.
 const SIZE_CLASSES = {
-  sm: "h-8 w-8",
+  sm: "size-11 sm:size-9",
   toque: "h-11 w-11",
 } as const;
 

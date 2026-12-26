@@ -1,234 +1,161 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { X, AlertCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, X } from "lucide-react";
 import { Modal } from "@/components/modal";
-import { Label, Input, Select, FieldGroup } from "@/components/ui/field";
+import { lerMoeda } from "@/lib/formatacao";
+import { PeriodoMeta } from "@/components/periodo-meta";
+import { Label, Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
-import { criarOkr, atualizarOkr } from "@/lib/actions/okrs";
-import { METRICA_LABEL } from "@/lib/okr-metrica";
-import { rotuloMes } from "@/lib/competencia";
+import { criarOkr, atualizarOkr, type ResultadoChave } from "@/lib/actions/okrs";
+import { emReais, FONTE, formatarValor, METRICA_LABEL, urlMetas } from "@/lib/okr-metrica";
+import { anoValido, rotuloMes } from "@/lib/competencia";
 import type { OkrMetrica } from "@/lib/types/database";
 
-type ResultadoEdicao = {
-  id?: string;
-  descricao: string;
-  metrica: OkrMetrica;
-  alvo: string;
+type Props = {
+  referencia: string;
+  inicial?: OkrMetrica;
+  okrExistente?: {
+    id: string;
+    objetivo: string;
+    resultados: (ResultadoChave & { id: string })[];
+  };
 };
 
-type OkrExistente = {
-  id: string;
-  objetivo: string;
-  resultados: { id: string; descricao: string; metrica: OkrMetrica; alvo: number }[];
-};
+function valorAlvo({ metrica, alvo }: { metrica: OkrMetrica; alvo: string }) {
+  return emReais(metrica) ? lerMoeda(alvo) : Number(alvo);
+}
 
-const METRICAS = Object.keys(METRICA_LABEL) as OkrMetrica[];
-
-export function OkrModal({
-  mes,
-  okrExistente,
-  trigger,
-}: {
-  mes: string;
-  okrExistente?: OkrExistente;
-  trigger: React.ReactNode;
-}) {
+export function OkrModal({ trigger, ...props }: Props & { trigger: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [objetivo, setObjetivo] = useState(okrExistente?.objetivo ?? "");
-  const [resultados, setResultados] = useState<ResultadoEdicao[]>(
-    okrExistente?.resultados.map((r) => ({
-      id: r.id,
-      descricao: r.descricao,
-      metrica: r.metrica,
-      alvo: String(r.alvo),
-    })) ?? [{ descricao: "", metrica: "vendas", alvo: "" }]
+  return (
+    <>
+      <span onClick={() => setOpen(true)}>{trigger}</span>
+      {open && <Formulario {...props} fechar={() => setOpen(false)} />}
+    </>
   );
-  const [erro, setErro] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+}
+
+function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Props & { fechar: () => void }) {
+  const [periodo, setPeriodo] = useState(referencia);
+  const nomeAutomatico = okrExistente?.resultados.map(r => r.descricao).join(" + ");
+  const [objetivo, setObjetivo] = useState(
+    okrExistente?.objetivo === nomeAutomatico ? "" : okrExistente?.objetivo ?? ""
+  );
+  const [resultados, setResultados] = useState<{
+    id?: string; descricao: string; metrica: OkrMetrica; alvo: string;
+  }[]>(() => okrExistente?.resultados.map(({ id, descricao, metrica, alvo }) => ({
+    id, descricao: descricao === METRICA_LABEL[metrica] ? "" : descricao, metrica, alvo: String(alvo),
+  })) ?? [{ descricao: "", metrica: inicial, alvo: "" }]);
+  const [erro, setErro] = useState("");
+  const [pendente, iniciar] = useTransition();
   const toast = useToast();
+  const router = useRouter();
+  const anual = anoValido(periodo);
+  const rotulo = anual ? periodo : rotuloMes(periodo);
+  const valor = resultados.length === 1 ? valorAlvo(resultados[0]) : 0;
+  const sugestao = resultados.map(r => r.descricao.trim() || METRICA_LABEL[r.metrica]).join(" + ");
 
-  function alterar(indice: number, campo: keyof ResultadoEdicao, valor: string) {
-    setResultados((prev) =>
-      prev.map((r, i) => (i === indice ? { ...r, [campo]: valor } : r))
-    );
+  function alterar(indice: number, campo: "descricao" | "metrica" | "alvo", valor: string) {
+    setResultados(resultados.map((r, i) => i === indice ? { ...r, [campo]: valor } : r));
   }
 
-  function adicionar() {
-    setResultados((prev) => [
-      ...prev,
-      { descricao: "", metrica: "manual", alvo: "" },
-    ]);
-  }
-
-  function remover(indice: number) {
-    setResultados((prev) => prev.filter((_, i) => i !== indice));
-  }
-
-  function handleSubmit() {
-    setErro(null);
-
-    if (!objetivo.trim()) {
-      setErro("Escreva o objetivo.");
+  function salvar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErro("");
+    if (resultados.some(r => !(valorAlvo(r) > 0 && valorAlvo(r) <= 9999999999.99))) {
+      setErro("Informe um valor positivo de até R$ 9.999.999.999,99. Use o formato 5.000,00 para reais.");
       return;
     }
-
-    const validos = resultados.filter((r) => r.descricao.trim() && r.alvo);
-    if (validos.length === 0) {
-      setErro("Adicione ao menos um resultado-chave com descrição e alvo.");
+    if (resultados.some(r => r.metrica === "manual" && !r.descricao.trim() && (!objetivo.trim() || resultados.length > 1))) {
+      setErro("Dê um nome ao indicador manual.");
       return;
     }
-    if (validos.some((r) => Number(r.alvo) <= 0 || Number.isNaN(Number(r.alvo)))) {
-      setErro("O alvo precisa ser um número maior que zero.");
-      return;
-    }
-
-    startTransition(async () => {
+    const dados = {
+      objetivo: objetivo.trim() || sugestao,
+      ...(anual ? { ano: periodo } : { mes: periodo }),
+      resultados: resultados.map(r => ({
+        id: r.id, metrica: r.metrica, alvo: valorAlvo(r),
+        descricao: r.descricao.trim() || (r.metrica === "manual" ? objetivo.trim() : METRICA_LABEL[r.metrica]),
+      })),
+    };
+    iniciar(async () => {
       try {
-        const payload = validos.map((r) => ({
-          id: r.id,
-          descricao: r.descricao,
-          metrica: r.metrica,
-          alvo: Number(r.alvo),
-        }));
-
-        if (okrExistente) {
-          await atualizarOkr({
-            id: okrExistente.id,
-            objetivo,
-            resultados: payload,
-          });
-        } else {
-          await criarOkr({ objetivo, mes, resultados: payload });
-          setObjetivo("");
-          setResultados([{ descricao: "", metrica: "vendas", alvo: "" }]);
-        }
-        setOpen(false);
-        toast(okrExistente ? "Meta salva" : "Meta criada");
-      } catch (e) {
-        setErro(
-          e instanceof Error && e.message ? e.message : "Não foi possível salvar."
-        );
+        if (okrExistente) await atualizarOkr({ ...dados, id: okrExistente.id });
+        else await criarOkr(dados);
+        if (periodo !== referencia) router.push(urlMetas(periodo));
+        fechar();
+        toast((okrExistente ? "Meta salva para " : "Meta criada para ") + rotulo);
+      } catch {
+        setErro("Não foi possível salvar. Confira os indicadores e tente novamente.");
       }
     });
   }
 
   return (
-    <>
-      <span onClick={() => setOpen(true)}>{trigger}</span>
-
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={okrExistente ? "Editar meta" : "Nova meta"}
-        description={
-          okrExistente ? undefined : `Objetivo para ${rotuloMes(mes)}.`
-        }
-        maxWidth="max-w-2xl"
-      >
-        <FieldGroup className="mb-6">
-          <div>
-            <Label htmlFor="okr-objetivo">Objetivo</Label>
-            <Input
-              id="okr-objetivo"
-              value={objetivo}
-              onChange={(e) => setObjetivo(e.target.value)}
-              placeholder="ex: Firmar a marca no bairro"
-              autoFocus
-            />
-          </div>
-
-          <div>
-            <Label>Resultados-chave</Label>
-            <p className="mb-2 text-xs text-neutro-500">
-              Escolha uma métrica do sistema pro progresso ser calculado
-              sozinho, ou &ldquo;atualizo na mão&rdquo; pro que ele não mede.
-            </p>
-
-            <div className="space-y-2">
-              {resultados.map((resultado, i) => (
-                <div
-                  key={resultado.id ?? i}
-                  className="rounded-lg border border-border p-2.5"
-                >
-                  <div className="mb-2 flex items-center gap-2">
-                    <Input
-                      value={resultado.descricao}
-                      onChange={(e) => alterar(i, "descricao", e.target.value)}
-                      placeholder="ex: Vender R$ 5.000"
-                      className="min-w-0 flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => remover(i)}
-                      aria-label="Remover resultado"
-                      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
-                    >
-                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
+    <Modal open onClose={() => !pendente && fechar()} title={okrExistente ? "Editar meta" : "Nova meta"} maxWidth="max-w-xl">
+      <form onSubmit={salvar}>
+        <fieldset disabled={pendente} className="min-w-0 space-y-5">
+          <PeriodoMeta referencia={periodo} onChange={setPeriodo} />
+          {resultados.map((r, i) => {
+            const inteiro = r.metrica === "pedidos" || r.metrica === "cookies";
+            return (
+              <div key={r.id ?? i} className="space-y-3 border-t border-border pt-4">
+                <div className="grid items-end gap-3 sm:grid-cols-[1.5fr_1fr_auto]">
+                  <div className="min-w-0">
+                    <Label htmlFor={"metrica-" + i}>Vincular a</Label>
+                    <Select id={"metrica-" + i} value={r.metrica} onChange={e => alterar(i, "metrica", e.target.value)}>
+                      {Object.entries(METRICA_LABEL).map(([m, nome]) => <option key={m} value={m}>{nome}</option>)}
+                    </Select>
                   </div>
-                  <div className="flex gap-2">
-                    <div className="min-w-0 flex-1">
-                      <Select
-                        value={resultado.metrica}
-                        onChange={(e) => alterar(i, "metrica", e.target.value)}
-                      >
-                        {METRICAS.map((m) => (
-                          <option key={m} value={m}>
-                            {METRICA_LABEL[m]}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      inputMode="decimal"
-                      value={resultado.alvo}
-                      onChange={(e) => alterar(i, "alvo", e.target.value)}
-                      placeholder="Alvo"
-                      className="w-28 shrink-0"
-                    />
+                  <div>
+                    <Label htmlFor={"alvo-" + i}>{emReais(r.metrica) ? "Valor da meta (R$)" : "Quantidade"}</Label>
+                    <Input id={"alvo-" + i} type={emReais(r.metrica) ? "text" : "number"} required step={inteiro ? 1 : 0.01}
+                      min={inteiro ? 1 : 0.01} max={9999999999.99} inputMode={inteiro ? "numeric" : "decimal"}
+                      value={r.alvo} onChange={e => alterar(i, "alvo", e.target.value)}
+                      placeholder={emReais(r.metrica) ? "5.000,00" : "100"} />
                   </div>
+                  {resultados.length > 1 && (
+                    <IconButton tone="destructive" size="toque" aria-label={"Remover indicador " + (i + 1)}
+                      onClick={() => setResultados(resultados.filter((_, indice) => indice !== i))}>
+                      <X className="size-4" />
+                    </IconButton>
+                  )}
                 </div>
-              ))}
-            </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={adicionar}
-              className="mt-2"
-            >
-              Adicionar resultado
-            </Button>
+                <p className="rounded-lg bg-berinjela-50 px-3 py-2.5 text-sm leading-relaxed text-neutro-700">{FONTE[r.metrica]}</p>
+                {(r.metrica === "manual" || resultados.length > 1 || okrExistente?.resultados.some(item => item.id === r.id && item.descricao !== METRICA_LABEL[item.metrica])) && (
+                  <div>
+                    <Label htmlFor={"descricao-" + i}>Nome do indicador</Label>
+                    <Input id={"descricao-" + i} value={r.descricao} onChange={e => alterar(i, "descricao", e.target.value)}
+                      placeholder={r.metrica === "manual" ? "Ex. Feiras realizadas" : METRICA_LABEL[r.metrica]} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div>
+            <Label htmlFor="okr-objetivo">Nome da meta (opcional)</Label>
+            <Input id="okr-objetivo" value={objetivo} onChange={e => setObjetivo(e.target.value)} placeholder={sugestao} />
           </div>
-        </FieldGroup>
-
-        {erro && (
-          <div className="mb-4 flex items-center gap-2 rounded-lg bg-erro-bg px-3 py-2.5 text-sm text-erro-text">
-            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-            {erro}
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2 border-t border-border pt-5">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setOpen(false)}
-            disabled={isPending}
-          >
-            Cancelar
+          <Button type="button" variant="secondary" size="sm" disabled={resultados.length >= 100}
+            onClick={() => setResultados([...resultados, { metrica: "manual", alvo: "", descricao: "" }])}>
+            <Plus className="size-4" />Adicionar indicador
           </Button>
-          <Button type="button" onClick={handleSubmit} loading={isPending}>
-            Salvar
-          </Button>
+        </fieldset>
+        {erro && <p role="alert" className="mt-3 text-sm text-erro-text">{erro}</p>}
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+          <p aria-live="polite" className="mr-auto text-sm font-medium">
+            {valor > 0 && Number.isFinite(valor)
+              ? formatarValor(valor, resultados[0].metrica) + " em " + rotulo
+              : rotulo}
+          </p>
+          <Button type="button" variant="ghost" onClick={fechar} disabled={pendente}>Cancelar</Button>
+          <Button type="submit" loading={pendente}>Salvar meta</Button>
         </div>
-      </Modal>
-    </>
+      </form>
+    </Modal>
   );
 }

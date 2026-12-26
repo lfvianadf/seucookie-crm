@@ -16,17 +16,17 @@ export function PageHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    <div className={`mb-5 flex gap-3 lg:mb-7 lg:flex-row lg:items-center lg:justify-between ${description ? "flex-col" : "flex-wrap items-center justify-between"}`}>
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold text-berinjela sm:text-2xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-berinjela sm:text-[1.75rem] sm:leading-tight">
           {title}
         </h1>
         {description && (
-          <p className="mt-0.5 text-sm text-neutro-500">{description}</p>
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-neutro-500">{description}</p>
         )}
       </div>
       {action && (
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
+        <div className={`flex flex-wrap gap-2 max-sm:[&>span]:grow lg:w-auto lg:justify-end ${description ? "w-full" : "max-sm:justify-end"}`}>
           {action}
         </div>
       )}

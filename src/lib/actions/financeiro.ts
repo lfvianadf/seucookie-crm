@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { competenciaDe } from "@/lib/competencia";
+import { competenciaDe, mesValido } from "@/lib/competencia";
 import type { TipoCusto } from "@/lib/types/database";
 
 // o banco exige parcelas em 'parcelado' e null nos outros dois
@@ -54,6 +54,7 @@ export async function criarCustoMensal(formData: FormData) {
 
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
+  revalidatePath("/okrs");
   revalidatePath("/maquinario");
   return data;
 }
@@ -78,15 +79,15 @@ export async function atualizarCustoMensal(id: string, formData: FormData) {
       parcelas,
       unidades_maquinario: lerUnidadesMaquinario(formData, tipo, valor),
       recorrente: tipo === "recorrente",
-      // voltar a ser recorrente limpa o encerramento, senão o custo
-      // continuaria sumindo dos meses seguintes sem explicação na tela
-      encerrado_em: tipo === "recorrente" ? null : undefined,
+      // Editar uma cobrança encerrada não deve reativá-la.
+      encerrado_em: tipo === "recorrente" ? undefined : null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
 
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
+  revalidatePath("/okrs");
   revalidatePath("/maquinario");
 }
 
@@ -95,14 +96,15 @@ export async function atualizarCustoMensal(id: string, formData: FormData) {
  * o histórico — ele continua aparecendo nos meses em que de fato existiu.
  */
 export async function encerrarCustoMensal(id: string, mes: string) {
+  if (!mesValido(mes)) throw new Error("Mês inválido.");
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("custos_mensais")
+  await supabase.from("custos_mensais")
     .update({ encerrado_em: competenciaDe(mes) })
-    .eq("id", id);
-
-  if (error) throw new Error(error.message);
+    .eq("id", id).eq("tipo", "recorrente")
+    .lte("competencia", competenciaDe(mes))
+    .select("id").single().throwOnError();
   revalidatePath("/financeiro");
+  revalidatePath("/okrs");
 }
 
 export async function excluirCustoMensal(id: string) {
@@ -110,5 +112,6 @@ export async function excluirCustoMensal(id: string) {
   const { error } = await supabase.from("custos_mensais").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/financeiro");
+  revalidatePath("/okrs");
   revalidatePath("/maquinario");
 }

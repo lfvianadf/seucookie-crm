@@ -476,12 +476,14 @@ export interface Database {
           id: string;
           objetivo: string;
           competencia: string;
+          anual: boolean;
           created_at: string;
         };
         Insert: {
           id?: string;
           objetivo: string;
           competencia: string;
+          anual?: boolean;
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["okrs"]["Insert"]>;
@@ -807,6 +809,16 @@ export interface Database {
       };
     };
     Functions: {
+      salvar_meta_crm: {
+        Args: {
+          p_id: string | null;
+          p_objetivo: string;
+          p_competencia: string | null;
+          p_anual: boolean | null;
+          p_resultados: { id?: string; descricao: string; metrica: OkrMetrica; alvo: number }[];
+        };
+        Returns: string;
+      };
       salvar_receita_crm: {
         Args: { p_id: string | null; p_nome: string; p_rendimento: number; p_itens: { insumo_id: string; quantidade: number }[] };
         Returns: string;

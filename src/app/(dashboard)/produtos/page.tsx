@@ -39,6 +39,7 @@ export default async function ProdutosPage() {
   const receitaInsumosLista = receitaInsumos ?? [];
   const insumosLista = insumos ?? [];
   const produtosLista = produtos ?? [];
+  const grupos = agruparPorCanal(produtosLista);
   const boxItensLista = boxItens ?? [];
   const cookiesLista = produtosLista
     .filter((p) => p.tipo_produto === "cookie" && !p.codigo_natal)
@@ -65,9 +66,9 @@ export default async function ProdutosPage() {
 
       {produtosLista.length ? (
         <div className="space-y-6">
-        {agruparPorCanal(produtosLista).map((grupo) => (
+        {grupos.map((grupo) => (
         <section key={grupo.canal}>
-          {agruparPorCanal(produtosLista).length > 1 && (
+          {grupos.length > 1 && (
             <div className="mb-2 flex items-baseline gap-2">
               <h2 className="text-sm font-semibold text-berinjela">
                 {grupo.label}
@@ -75,7 +76,7 @@ export default async function ProdutosPage() {
               <span className="text-xs text-neutro-500">{grupo.itens.length}</span>
             </div>
           )}
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid gap-3 min-[370px]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] sm:gap-4">
           {grupo.itens.map((produto) => {
             const ehBox = produto.tipo_produto === "box";
 
@@ -109,18 +110,18 @@ export default async function ProdutosPage() {
                 produtoExistente={produto}
                 boxCookieIdsExistentes={cookieIdsDaBox}
                 trigger={
-                  <div className="cursor-pointer overflow-hidden rounded-xl border border-border bg-white transition-shadow duration-150 hover:shadow-md">
-                    <div className="relative aspect-square w-full bg-berinjela-50">
+                  <div className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-sm transition duration-200 motion-safe:hover:-translate-y-0.5 hover:border-rosa/40 hover:shadow-md">
+                    <div className="relative aspect-[5/4] w-full overflow-hidden bg-berinjela-50">
                       {produto.foto_url ? (
                         <Image
                           src={produto.foto_url}
                           alt={produto.nome}
                           fill
-                          sizes="(max-width: 640px) 50vw, 220px"
-                          className="object-cover"
+                          sizes="(max-width: 369px) 100vw, (max-width: 768px) 50vw, 280px"
+                          className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.025]"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-neutro-300">
+                        <div className="flex h-full w-full items-center justify-center text-neutro-400">
                           {ehBox ? (
                             <Package className="h-8 w-8" strokeWidth={1.5} />
                           ) : (
@@ -134,8 +135,8 @@ export default async function ProdutosPage() {
                         </span>
                       )}
                     </div>
-                    <div className="p-3">
-                      <p className="truncate text-sm font-medium text-berinjela">
+                    <div className="flex flex-1 flex-col p-3.5">
+                      <p className="mb-1 text-sm font-semibold wrap-anywhere text-berinjela">
                         {produto.nome}
                       </p>
                       <p className="mb-2.5 text-xs text-neutro-500">
@@ -159,7 +160,7 @@ export default async function ProdutosPage() {
                           {estoqueExibido} em estoque
                         </span>}
                       </p>
-                      <div className="mb-2 flex items-center justify-between">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
                         <span className="text-sm font-semibold text-berinjela">
                           {formatarMoeda(produto.preco)}
                         </span>
@@ -186,12 +187,19 @@ export default async function ProdutosPage() {
                           {margemPercent !== null && ` (${margemPercent.toFixed(0)}%)`}
                         </p>
                       )}
-                      <PararPropagacao className="-mx-1 flex items-center justify-end gap-0.5 border-t border-border pt-2">
-                        <ConfirmDeleteButton
-                          itemName={produto.nome}
-                          onConfirm={excluirProduto.bind(null, produto.id)}
-                        />
-                      </PararPropagacao>
+                      <div className="mt-auto flex items-center justify-between gap-1 border-t border-border pt-2">
+                        <button type="button" aria-label={"Editar " + produto.nome}
+                          className="cursor-pointer rounded-md px-1 py-2 text-xs font-medium text-rosa hover:underline"
+                        >
+                          Editar
+                        </button>
+                        <PararPropagacao>
+                          <ConfirmDeleteButton
+                            itemName={produto.nome}
+                            onConfirm={excluirProduto.bind(null, produto.id)}
+                          />
+                        </PararPropagacao>
+                      </div>
                     </div>
                   </div>
                 }

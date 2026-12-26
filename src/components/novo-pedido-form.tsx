@@ -478,7 +478,7 @@ export function NovoPedidoForm({
                         }`}
                       >
                         {ehBox && "📦 "}
-                        {produto.nome} · R$ {produto.preco.toFixed(2)}
+                        {produto.nome} · {formatarMoeda(produto.preco)}
                         {qtd > 0 && ` · ${qtd}x`}
                       </button>
                     );
@@ -522,7 +522,7 @@ export function NovoPedidoForm({
                       {cookie.nome}
                       {cookie.acrescimo_box > 0 && (
                         <span className="ml-1 text-xs text-neutro-500">
-                          +R$ {Number(cookie.acrescimo_box).toFixed(2)}
+                          +{formatarMoeda(cookie.acrescimo_box)}
                         </span>
                       )}
                     </span>
@@ -557,12 +557,12 @@ export function NovoPedidoForm({
               <div className="mt-3 flex items-center justify-between gap-2 border-t border-rosa/20 pt-3">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-berinjela">
-                    R$ {precoDaMontagem.total.toFixed(2)}
+                    {formatarMoeda(precoDaMontagem.total)}
                   </p>
                   {precoDaMontagem.acrescimos > 0 && (
                     <p className="text-xs text-neutro-500">
-                      R$ {precoDaMontagem.precoBase.toFixed(2)} base + R${" "}
-                      {precoDaMontagem.acrescimos.toFixed(2)}
+                      {formatarMoeda(precoDaMontagem.precoBase)} base +{" "}
+                      {formatarMoeda(precoDaMontagem.acrescimos)}
                     </p>
                   )}
                 </div>
@@ -680,7 +680,7 @@ export function NovoPedidoForm({
           <div className="mb-4 flex items-center justify-between border-t border-border pt-4">
             <span className="text-sm font-medium text-berinjela">Total</span>
             <span className="text-base font-semibold text-berinjela">
-              R$ {total.toFixed(2)}
+              {formatarMoeda(total)}
             </span>
           </div>
 

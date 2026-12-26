@@ -16,7 +16,8 @@ import { SeletorMes } from "@/components/seletor-mes";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/pedido-status";
 import { ESTOQUE_BAIXO } from "@/lib/estoque";
 import { temAcertoRegistrado } from "@/lib/encomenda";
-import { mesAtual, intervaloDoMes } from "@/lib/competencia";
+import { formatarMoeda } from "@/lib/formatacao";
+import { mesAtual, intervaloDoMes, datasDoPeriodo, mesValido } from "@/lib/competencia";
 
 export default async function DashboardPage({
   searchParams,
@@ -24,7 +25,7 @@ export default async function DashboardPage({
   searchParams: Promise<{ mes?: string }>;
 }) {
   const { mes: mesParam } = await searchParams;
-  const mes = mesParam ?? mesAtual();
+  const mes = mesValido(mesParam) ? mesParam : mesAtual();
   const { inicio, fim } = intervaloDoMes(mes);
 
   const supabase = await createClient();
@@ -40,7 +41,7 @@ export default async function DashboardPage({
   ] = await Promise.all([
     supabase
       .from("pedidos")
-      .select("id, status, tipo_venda, valor_total, data_pedido, clientes(nome)")
+      .select("id, status, tipo_venda, valor_total, valor_liquido_recebido, data_pedido, clientes(nome)")
       .eq("tipo_venda", "varejo")
       .neq("status", "cancelado")
       .gte("data_pedido", inicio.toISOString())
@@ -76,7 +77,7 @@ export default async function DashboardPage({
   ).length;
 
   const faturamentoMes = varejoDoMes.reduce(
-    (soma, p) => soma + Number(p.valor_total),
+    (soma, p) => soma + Number(p.valor_liquido_recebido ?? p.valor_total),
     0
   );
 
@@ -133,10 +134,11 @@ export default async function DashboardPage({
           href="/pedidos"
         />
         <StatTile
-          label="Faturamento"
-          value={`R$ ${faturamentoMes.toFixed(2)}`}
+          label="Vendas no varejo"
+          value={formatarMoeda(faturamentoMes)}
+          href={"/financeiro?" + new URLSearchParams(datasDoPeriodo({ inicio, fim }))}
           icon={Wallet}
-          hint="varejo, exclui cancelados"
+          hint="líquido quando informado"
         />
         <StatTile
           label="Cookies produzidos"
@@ -231,7 +233,7 @@ export default async function DashboardPage({
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <span className="text-sm font-medium text-berinjela">
-                      R$ {Number(pedido.valor_total).toFixed(2)}
+                      {formatarMoeda(pedido.valor_total)}
                     </span>
                     <Badge tone={STATUS_TONE[pedido.status]}>
                       {STATUS_LABEL[pedido.status]}

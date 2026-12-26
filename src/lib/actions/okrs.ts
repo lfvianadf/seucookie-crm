@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { competenciaDe } from "@/lib/competencia";
+import { anoValido, competenciaDe, mesValido } from "@/lib/competencia";
 import type { OkrMetrica } from "@/lib/types/database";
 
 export type ResultadoChave = {
@@ -11,114 +11,53 @@ export type ResultadoChave = {
   alvo: number;
 };
 
-export async function criarOkr(params: {
+type Meta = {
   objetivo: string;
-  mes: string;
-  resultados: ResultadoChave[];
-}) {
-  const { objetivo, mes, resultados } = params;
-
-  if (!objetivo.trim()) throw new Error("O objetivo é obrigatório.");
-  if (resultados.length === 0) {
-    throw new Error("Adicione ao menos um resultado-chave.");
-  }
-
-  const supabase = await createClient();
-  const { data: okr, error } = await supabase
-    .from("okrs")
-    .insert({ objetivo: objetivo.trim(), competencia: competenciaDe(mes) })
-    .select("id")
-    .single();
-
-  if (error) throw new Error(error.message);
-
-  const { error: krError } = await supabase.from("okr_resultados").insert(
-    resultados.map((r) => ({
-      okr_id: okr.id,
-      descricao: r.descricao.trim(),
-      metrica: r.metrica,
-      alvo: r.alvo,
-    }))
-  );
-
-  if (krError) throw new Error(krError.message);
-  revalidatePath("/okrs");
-  return { id: okr.id };
-}
-
-export async function atualizarOkr(params: {
-  id: string;
-  objetivo: string;
+  mes?: string;
+  ano?: string;
   resultados: (ResultadoChave & { id?: string })[];
-}) {
-  const { id, objetivo, resultados } = params;
+};
 
-  if (!objetivo.trim()) throw new Error("O objetivo é obrigatório.");
-  if (resultados.length === 0) {
-    throw new Error("Adicione ao menos um resultado-chave.");
+async function salvar({ objetivo, mes, ano, resultados }: Meta, id: string | null) {
+  if ((mes !== undefined && !mesValido(mes)) || (ano !== undefined && !anoValido(ano)) ||
+      (mes && ano) || (!id && !mes && !ano)) {
+    throw new Error("Escolha um mês ou um ano.");
   }
-
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("okrs")
-    .update({ objetivo: objetivo.trim() })
-    .eq("id", id);
-
+  const { data, error } = await supabase.rpc("salvar_meta_crm", {
+    p_id: id,
+    p_objetivo: objetivo,
+    p_competencia: ano ? ano + "-01-01" : mes ? competenciaDe(mes) : null,
+    p_anual: ano ? true : mes ? false : null,
+    p_resultados: resultados,
+  });
   if (error) throw new Error(error.message);
-
-  const { data: atuais } = await supabase
-    .from("okr_resultados")
-    .select("id")
-    .eq("okr_id", id).throwOnError();
-
-  const idsMantidos = new Set(resultados.filter((r) => r.id).map((r) => r.id));
-  const remover = (atuais ?? []).filter((a) => !idsMantidos.has(a.id));
-
-  if (remover.length > 0) {
-    await supabase
-      .from("okr_resultados")
-      .delete()
-      .in("id", remover.map((r) => r.id)).throwOnError();
-  }
-
-  for (const resultado of resultados) {
-    if (resultado.id) {
-      await supabase
-        .from("okr_resultados")
-        .update({
-          descricao: resultado.descricao.trim(),
-          metrica: resultado.metrica,
-          alvo: resultado.alvo,
-        })
-        .eq("id", resultado.id).throwOnError();
-    } else {
-      await supabase.from("okr_resultados").insert({
-        okr_id: id,
-        descricao: resultado.descricao.trim(),
-        metrica: resultado.metrica,
-        alvo: resultado.alvo,
-      }).throwOnError();
-    }
-  }
-
   revalidatePath("/okrs");
+  return { id: data };
 }
 
-/** Só faz sentido para KR de métrica 'manual'. */
-export async function atualizarProgressoManual(id: string, progresso: number) {
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("okr_resultados")
-    .update({ progresso_manual: Math.max(progresso, 0) })
-    .eq("id", id);
+export async function criarOkr(params: Meta) {
+  return salvar(params, null);
+}
 
-  if (error) throw new Error(error.message);
+export async function atualizarOkr(params: Meta & { id: string }) {
+  if (!params.id) throw new Error("Selecione a meta.");
+  return salvar(params, params.id);
+}
+
+export async function atualizarProgressoManual(id: string, progresso: number) {
+  if (!Number.isFinite(progresso) || progresso < 0 || progresso > 9999999999.99) {
+    throw new Error("Informe um progresso válido.");
+  }
+  const supabase = await createClient();
+  await supabase.from("okr_resultados")
+    .update({ progresso_manual: progresso })
+    .eq("id", id).eq("metrica", "manual").select("id").single().throwOnError();
   revalidatePath("/okrs");
 }
 
 export async function excluirOkr(id: string) {
   const supabase = await createClient();
-  const { error } = await supabase.from("okrs").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  await supabase.from("okrs").delete().eq("id", id).select("id").single().throwOnError();
   revalidatePath("/okrs");
 }

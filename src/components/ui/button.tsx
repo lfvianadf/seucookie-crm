@@ -15,7 +15,7 @@ const VARIANT_CLASSES: Record<Variant, string> = {
 };
 
 const SIZE_CLASSES: Record<Size, string> = {
-  sm: "min-h-9 px-3 text-xs gap-1.5",
+  sm: "min-h-11 sm:min-h-9 px-3 text-xs gap-1.5",
   md: "min-h-11 px-4 text-sm gap-2",
 };
 
@@ -37,8 +37,9 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      aria-busy={loading || undefined}
       disabled={disabled || loading}
-      className={`inline-flex cursor-pointer items-center justify-center rounded-lg font-medium transition-all duration-150 ease-out hover:-translate-y-px active:translate-y-0 disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex cursor-pointer items-center justify-center rounded-lg font-medium transition duration-150 ease-out motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0 motion-safe:active:scale-[.98] disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}

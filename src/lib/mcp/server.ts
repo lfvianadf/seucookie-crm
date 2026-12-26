@@ -18,7 +18,7 @@ import { registrarResgate, desfazerResgate } from "@/lib/actions/fidelidade";
 import { registrarNotaFiscal, reprocessarNota, validarItemNota, excluirItemNota } from "@/lib/actions/notas";
 import { carregarFinanceiro } from "@/lib/financeiro";
 import { competenciaDe, periodoDoMes } from "@/lib/competencia";
-import { progressoDoResultado } from "@/lib/okr-metrica";
+import { carregarMetas } from "@/lib/metas";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
 import { cartaoFidelidadeSvg } from "@/lib/cartao-svg";
@@ -37,6 +37,7 @@ const ingrediente = z.object({ insumo_id: id, quantidade: z.number().positive().
 const receita = z.object({ nome, rendimento_cookies: quantidade, itens: z.array(ingrediente).min(1).max(100) }).strict();
 const arquivo = z.object({ nome: nome, tipo: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]), base64: z.string().min(4).max(2_666_668).describe("Base64 puro da imagem, até 2 MB; sem prefixo data: e sem URL externa.") }).strict();
 const telefone = z.string().max(30).transform(normalizarTelefone).refine((s) => s.length > 0 && telefoneValido(s), "Telefone precisa de DDD e número válido.");
+const ano = z.string().regex(/^[1-9]\d{3}$/, "Use YYYY.");
 const mes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use YYYY-MM.");
 const dia = z.iso.date();
 const tipoCusto = z.enum(["unica", "recorrente", "parcelado"]);
@@ -134,6 +135,7 @@ export function createMcpServer() {
       : client.from(args.entidade).select(config.select, { count: "exact" });
     if (args.id) query = query.filter(args.entidade === "fidelidade_clientes" ? "cliente_id" : "id", "eq", args.id);
     if (args.tipoVenda) query = query.filter("tipo_venda", "eq", args.tipoVenda);
+    if (args.mes && args.entidade === "okrs") query = query.filter("anual", "eq", false);
     if (args.mes) query = query.filter("competencia", "eq", competenciaDe(args.mes));
     if (args.filtro) query = query.filter(args.filtro.campo, "eq", args.filtro.id);
     if (args.busca && config.busca) query = query.ilike(config.busca, `%${args.busca.replace(/[\\%_]/g, "\\$&")}%`);
@@ -248,10 +250,10 @@ export function createMcpServer() {
     const { data: atual } = await client.from("custos_mensais").select().eq("id", custoId).single().throwOnError();
     return atualizarCustoMensal(custoId, form({ ...atual, ...campos }));
   });
-  tool("encerrar_custo_mensal", "Encerra uma despesa recorrente a partir do mês informado, preservando o histórico anterior.", z.object({ id, mes }).strict(), false, async (args) => encerrarCustoMensal(args.id, args.mes));
+  tool("encerrar_custo_mensal", "Define o último mês de cobrança de uma despesa recorrente. Preserva o histórico anterior.", z.object({ id, mes }).strict(), false, async (args) => encerrarCustoMensal(args.id, args.mes));
 
-  tool("cadastrar_okr", "Cria objetivo e resultados-chave de um mês. Métricas vendas, cookies produzidos, pedidos e lucro são automáticas; manual é preenchida pelo usuário.", z.object({ objetivo: nome, mes, resultados: z.array(resultadoChave).min(1).max(100) }).strict(), false, criarOkr);
-  tool("atualizar_okr", "Edita objetivo e lista completa de resultados-chave, preservando os IDs dos resultados existentes. Resultados omitidos são excluídos; consulte antes de editar.", z.object({ id, objetivo: nome, resultados: z.array(resultadoChave.extend({ id: id.optional() }).strict()).min(1).max(100) }).strict(), false, async (args) => {
+  tool("cadastrar_okr", "Cria meta para um mês (mes YYYY-MM) ou ano inteiro (ano YYYY). Informe só um dos dois. Métricas vendas, cookies produzidos, pedidos e lucro são automáticas; manual é preenchida pelo usuário.", z.object({ objetivo: nome, mes: mes.optional(), ano: ano.optional(), resultados: z.array(resultadoChave).min(1).max(100) }).strict(), false, criarOkr);
+  tool("atualizar_okr", "Edita objetivo e lista completa de resultados-chave, preservando os IDs dos resultados existentes. Resultados omitidos são excluídos; consulte antes de editar.", z.object({ id, objetivo: nome, mes: mes.optional(), ano: ano.optional(), resultados: z.array(resultadoChave.extend({ id: id.optional() }).strict()).min(1).max(100) }).strict(), false, async (args) => {
     const client = await createClient();
     const { data: atuais } = await client.from("okr_resultados").select("id").eq("okr_id", args.id).throwOnError();
     const ids = args.resultados.flatMap((r) => r.id ? [r.id] : []);
@@ -327,22 +329,13 @@ export function createMcpServer() {
     if ((args.de && !args.ate) || (!args.de && args.ate)) throw new Error("Informe início e fim do intervalo.");
     const periodo = args.de && args.ate ? { inicio: new Date(args.de), fim: new Date(args.ate) } : periodoDoMes(args.mes ?? mesCorrente());
     if (periodo.inicio >= periodo.fim) throw new Error("O início deve ser anterior ao fim.");
-    return { periodo: { inicio: periodo.inicio.toISOString(), fim: periodo.fim.toISOString() }, ...await carregarFinanceiro(periodo) };
+    return { periodo: { inicio: periodo.inicio.toISOString(), fim: periodo.fim.toISOString() }, ...(await carregarFinanceiro(periodo)).resumo };
   });
-  tool("consultar_okrs", "Consulta objetivos, resultados-chave, progresso e percentual do mês. Vendas, produção, pedidos e lucro são calculados pelos mesmos indicadores do CRM; resultados manuais mantêm o progresso informado.", z.object({ mes: mes.optional() }).strict(), true, async (args) => {
-    const referencia = args.mes ?? mesCorrente();
-    const client = await createClient();
-    const [objetivos, financeiro] = await Promise.all([
-      client.from("okrs").select("*, okr_resultados(*)").eq("competencia", competenciaDe(referencia)).order("created_at").throwOnError(),
-      carregarFinanceiro(periodoDoMes(referencia)),
-    ]);
-    return { mes: referencia, objetivos: objetivos.data.map((okr) => {
-      const resultados = okr.okr_resultados.map((r) => {
-        const atual = progressoDoResultado(r, financeiro);
-        return { ...r, atual, percentual: r.alvo > 0 ? Math.min(atual / r.alvo * 100, 100) : 0 };
-      });
-      return { ...okr, okr_resultados: resultados, percentual: resultados.length ? resultados.reduce((s, r) => s + r.percentual, 0) / resultados.length : 0 };
-    }) };
+  tool("consultar_okrs", "Consulta metas e progresso. Use mes YYYY-MM ou ano YYYY para metas anuais. Sem período, usa o mês atual.", z.object({ mes: mes.optional(), ano: ano.optional() }).strict(), true, async (args) => {
+    if (args.mes && args.ano) throw new Error("Escolha mês ou ano.");
+    const referencia = args.ano ?? args.mes ?? mesCorrente();
+    const { objetivos, meses } = await carregarMetas(referencia);
+    return args.ano ? { ano: referencia, objetivos, meses } : { mes: referencia, objetivos };
   });
   tool("consultar_dashboard", "Consulta os mesmos indicadores do Dashboard: pedidos recebidos/em produção agora, faturamento varejo e cookies produzidos no mês, encomendas a acertar, estoque baixo e registros recentes.", z.object({ mes: mes.optional() }).strict(), true, async (args) => carregarDashboard(args.mes ?? mesCorrente()));
   return server;
@@ -369,7 +362,7 @@ async function carregarDashboard(mes: string) {
   const client = await createClient();
   const { inicio, fim } = periodoDoMes(mes);
   const [pedidos, pendencias, producoes, produtos] = await Promise.all([
-    client.from("pedidos").select("id, status, tipo_venda, valor_total, data_pedido, clientes(nome)").eq("tipo_venda", "varejo").neq("status", "cancelado").gte("data_pedido", inicio.toISOString()).lt("data_pedido", fim.toISOString()).order("data_pedido", { ascending: false }).throwOnError(),
+    client.from("pedidos").select("id, status, tipo_venda, valor_total, valor_liquido_recebido, data_pedido, clientes(nome)").eq("tipo_venda", "varejo").neq("status", "cancelado").gte("data_pedido", inicio.toISOString()).lt("data_pedido", fim.toISOString()).order("data_pedido", { ascending: false }).throwOnError(),
     client.from("pedidos").select("id, status, tipo_venda, encomenda_acertos(id)").neq("status", "cancelado").throwOnError(),
     client.from("producoes").select("id, quantidade_produzida, data, receitas(nome), produtos(nome)").gte("data", inicio.toISOString()).lt("data", fim.toISOString()).order("data", { ascending: false }).throwOnError(),
     client.from("produtos").select("id, nome, qtd_estoque").eq("tipo_produto", "cookie").is("codigo_natal", null).order("qtd_estoque").throwOnError(),
@@ -378,7 +371,7 @@ async function carregarDashboard(mes: string) {
     mes,
     pedidosNovos: pendencias.data.filter((p) => p.tipo_venda === "varejo" && p.status === "novo").length,
     pedidosEmProducao: pendencias.data.filter((p) => p.tipo_venda === "varejo" && p.status === "em_producao").length,
-    faturamentoMes: pedidos.data.reduce((s, p) => s + Number(p.valor_total), 0),
+    faturamentoMes: pedidos.data.reduce((s, p) => s + Number(p.valor_liquido_recebido ?? p.valor_total), 0),
     cookiesProduzidos: producoes.data.reduce((s, p) => s + p.quantidade_produzida, 0),
     encomendasPendentes: pendencias.data.filter((p) => p.tipo_venda === "encomenda" && p.status === "entregue" && !temAcertoRegistrado(p.encomenda_acertos)).length,
     precisaAssar: produtos.data.filter((p) => p.qtd_estoque <= ESTOQUE_BAIXO),

@@ -1,69 +1,71 @@
-/**
- * Competência = o mês de referência, sempre representado pelo dia 1º.
- *
- * Tudo aqui usa data local, não UTC. `new Date("2026-08-01")` seria
- * interpretado como meia-noite UTC e viraria 31/07 no Brasil — o que jogaria
- * lançamentos pro mês errado na virada.
- */
+// O CRM segue o calendário de Fortaleza (UTC−3), inclusive em servidores UTC.
+const dia = 86_400_000;
+const inicioLocal = 3 * 60 * 60 * 1000;
 
-/** "2026-08" a partir de uma data. */
+export function dataLocal(data: Date) {
+  return new Date(data.getTime() - inicioLocal).toISOString().slice(0, 10);
+}
+
 export function mesDe(data: Date | string) {
-  const d = typeof data === "string" ? new Date(data) : data;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  if (typeof data === "string" && data.length === 10) return data.slice(0, 7);
+  return dataLocal(new Date(data)).slice(0, 7);
 }
 
 export function mesAtual() {
   return mesDe(new Date());
 }
 
-/** "2026-08" → "2026-08-01", que é como a competência é gravada. */
-export function competenciaDe(mes: string) {
-  return `${mes}-01`;
+export function mesValido(mes: unknown): mes is string {
+  return typeof mes === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(mes);
 }
 
-/** Primeiro instante do mês e o do mês seguinte — para filtrar períodos. */
-export function intervaloDoMes(mes: string) {
+export function anoValido(ano: unknown): ano is `${number}` {
+  return typeof ano === "string" && /^[1-9]\d{3}$/.test(ano);
+}
+
+export function competenciaDe(mes: string) {
+  return mes + "-01";
+}
+
+export type Periodo = { inicio: Date; fim: Date };
+
+export function intervaloDoMes(mes: string): Periodo {
   const [ano, m] = mes.split("-").map(Number);
   return {
-    inicio: new Date(ano, m - 1, 1),
-    fim: new Date(ano, m, 1),
+    inicio: new Date(Date.UTC(ano, m - 1, 1) + inicioLocal),
+    fim: new Date(Date.UTC(ano, m, 1) + inicioLocal),
   };
 }
 
-/** Início (inclusivo) e fim (exclusivo) de um intervalo de tempo qualquer. */
-export type Periodo = { inicio: Date; fim: Date };
+export const periodoDoMes = intervaloDoMes;
 
-/** Alias de intervaloDoMes — mesma coisa, nome que combina com Periodo. */
-export function periodoDoMes(mes: string): Periodo {
-  return intervaloDoMes(mes);
+export function periodoDaMeta(referencia: string): Periodo {
+  if (anoValido(referencia)) {
+    return { inicio: periodoDoMes(referencia + "-01").inicio, fim: periodoDoMes(referencia + "-12").fim };
+  }
+  if (!mesValido(referencia)) throw new Error("Escolha um mês ou ano válido.");
+  return periodoDoMes(referencia);
+}
+
+export function datasDoPeriodo({ inicio, fim }: Periodo) {
+  return { inicio: dataLocal(inicio), fim: dataLocal(new Date(fim.getTime() - 1)) };
+}
+
+export function periodoDasDatas(inicio: string, fim: string): Periodo | null {
+  if (typeof inicio !== "string" || typeof fim !== "string" || inicio > fim) return null;
+  function converter(valor: string) {
+    if (!mesValido(valor.slice(0, 7)) || valor.length !== 10) return null;
+    const data = new Date(valor + "T00:00:00-03:00");
+    return Number.isFinite(+data) && dataLocal(data) === valor ? data : null;
+  }
+  const primeiro = converter(inicio);
+  const ultimo = converter(fim);
+  if (!primeiro || !ultimo) return null;
+  return { inicio: primeiro, fim: new Date(ultimo.getTime() + dia) };
 }
 
 export function diasNoMes(ano: number, mes1a12: number) {
   return new Date(ano, mes1a12, 0).getDate();
-}
-
-/** "1 a 15 de set" (mesmo mês) ou "15 set – 3 out" (cruza meses), pt-BR. */
-export function rotuloPeriodo(periodo: Periodo) {
-  // fim é exclusivo — o último dia do período é o dia anterior
-  const ultimoDia = new Date(periodo.fim.getTime() - 1);
-  const mesmoMes =
-    periodo.inicio.getFullYear() === ultimoDia.getFullYear() &&
-    periodo.inicio.getMonth() === ultimoDia.getMonth();
-
-  if (mesmoMes) {
-    const mesRotulo = ultimoDia.toLocaleDateString("pt-BR", { month: "short" });
-    return `${periodo.inicio.getDate()} a ${ultimoDia.getDate()} de ${mesRotulo}`;
-  }
-
-  const inicioRotulo = periodo.inicio.toLocaleDateString("pt-BR", {
-    day: "numeric",
-    month: "short",
-  });
-  const fimRotulo = ultimoDia.toLocaleDateString("pt-BR", {
-    day: "numeric",
-    month: "short",
-  });
-  return `${inicioRotulo} – ${fimRotulo}`;
 }
 
 /**
@@ -72,41 +74,26 @@ export function rotuloPeriodo(periodo: Periodo) {
  */
 export function mesesInterceptados(periodo: Periodo) {
   const resultado: { mes: string; dias: number; diasNoMes: number }[] = [];
-  // cursor no 1º dia do mês do início, avança mês a mês até passar do fim
-  let cursor = new Date(periodo.inicio.getFullYear(), periodo.inicio.getMonth(), 1);
-
-  while (cursor < periodo.fim) {
-    const inicioMes = cursor;
-    const fimMes = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
-
-    const inicioIntersecao = periodo.inicio > inicioMes ? periodo.inicio : inicioMes;
-    const fimIntersecao = periodo.fim < fimMes ? periodo.fim : fimMes;
-
-    const umDiaMs = 24 * 60 * 60 * 1000;
-    const dias = Math.round((fimIntersecao.getTime() - inicioIntersecao.getTime()) / umDiaMs);
-
-    if (dias > 0) {
-      resultado.push({
-        mes: mesDe(inicioMes),
-        dias,
-        diasNoMes: diasNoMes(inicioMes.getFullYear(), inicioMes.getMonth() + 1),
-      });
-    }
-
-    cursor = fimMes;
+  let mes = mesDe(periodo.inicio);
+  while (true) {
+    const { inicio, fim } = intervaloDoMes(mes);
+    const ms = Math.min(+fim, +periodo.fim) - Math.max(+inicio, +periodo.inicio);
+    const dias = Math.round(ms / dia);
+    if (dias > 0) resultado.push({ mes, dias, diasNoMes: (+fim - +inicio) / dia });
+    if (fim >= periodo.fim || !Number.isFinite(+fim)) break;
+    mes = mesDe(fim);
   }
-
   return resultado;
 }
 
 export function mesAnterior(mes: string) {
   const [ano, m] = mes.split("-").map(Number);
-  return mesDe(new Date(ano, m - 2, 1));
+  return mesDe(new Date(Date.UTC(ano, m - 2, 15)));
 }
 
 export function mesSeguinte(mes: string) {
   const [ano, m] = mes.split("-").map(Number);
-  return mesDe(new Date(ano, m, 1));
+  return mesDe(new Date(Date.UTC(ano, m, 15)));
 }
 
 export function rotuloMes(mes: string) {
@@ -119,9 +106,9 @@ export function rotuloMes(mes: string) {
 
 /** Últimos N meses, do mais recente pro mais antigo. */
 export function ultimosMeses(quantidade: number) {
-  const hoje = new Date();
+  const hoje = periodoDoMes(mesAtual()).inicio;
   return Array.from({ length: quantidade }, (_, i) =>
-    mesDe(new Date(hoje.getFullYear(), hoje.getMonth() - i, 1))
+    mesDe(new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() - i, 15)))
   );
 }
 

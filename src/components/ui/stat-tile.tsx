@@ -34,27 +34,27 @@ export function StatTile({
 }) {
   const conteudo = (
     <>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-neutro-500">{label}</p>
         <div
-          className={`flex h-7 w-7 items-center justify-center rounded-md ${ICON_CLASSES[tone]}`}
+          className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${ICON_CLASSES[tone]}`}
         >
-          <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <Icon className="size-4" strokeWidth={1.75} />
         </div>
       </div>
-      <p className={`text-2xl font-semibold ${VALUE_CLASSES[tone]}`}>{value}</p>
+      <p className={`text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl ${VALUE_CLASSES[tone]}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-neutro-500">{hint}</p>}
     </>
   );
 
-  const classes = "rounded-xl border border-border bg-white p-4";
+  const classes = "min-w-0 rounded-2xl border border-border bg-white p-3.5 shadow-sm sm:p-5";
 
   if (!href) return <div className={classes}>{conteudo}</div>;
 
   return (
     <Link
       href={href}
-      className={`${classes} block transition-shadow duration-150 hover:shadow-md`}
+      className={`${classes} block transition duration-150 motion-safe:hover:-translate-y-0.5 hover:border-rosa/40 hover:shadow-md`}
     >
       {conteudo}
     </Link>

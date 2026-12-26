@@ -58,3 +58,12 @@ export function mensagemPedidoWhatsApp(pedido: PedidoParaWhatsApp, nome: string)
     ...(recebido ? ["", "Vamos combinar o pagamento e a entrega ou retirada?"] : []),
   ].join("\n");
 }
+
+/** Aceita o formato brasileiro colado e o ponto decimal de teclados numéricos. */
+export function lerMoeda(texto: string) {
+  const valor = texto.trim().replace(/^R\$\s*/i, "");
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(valor)) {
+    return Number(valor.replaceAll(".", "").replace(",", "."));
+  }
+  return /^\d+([.,]\d{1,2})?$/.test(valor) ? Number(valor.replace(",", ".")) : NaN;
+}

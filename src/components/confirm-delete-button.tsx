@@ -35,9 +35,14 @@ export function ConfirmDeleteButton({
 
   function handleConfirm() {
     startTransition(async () => {
-      await onConfirm();
-      setOpen(false);
-      toast(`${label ?? itemName} excluído`);
+      try {
+        await onConfirm();
+        setOpen(false);
+        toast("Exclusão concluída");
+      } catch {
+        setOpen(false);
+        toast("Não foi possível excluir. Confira o registro e tente novamente.", "error");
+      }
     });
   }
 
@@ -62,6 +67,7 @@ export function ConfirmDeleteButton({
         maxWidth="max-w-sm"
       >
         <p className="mb-6 text-sm text-neutro-500">
+          {label && <strong className="mb-2 block wrap-anywhere text-berinjela">{itemName}</strong>}
           Essa ação não pode ser desfeita.
         </p>
         <div className="flex justify-end gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -19,67 +19,36 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<Element | null>(null);
-  const onCloseRef = useRef(onClose);
+  const tituloId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  // Depende só de `open` — não de `onClose`, que costuma ser uma arrow
-  // function nova a cada render do chamador. Se entrasse nas deps, esse
-  // efeito re-rodava a cada tecla digitada em qualquer campo do modal,
-  // e o cleanup abaixo devolvia o foco pro botão que abriu o modal.
   useEffect(() => {
     if (!open) return;
-
-    triggerRef.current = document.activeElement;
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onCloseRef.current();
-    }
-    document.addEventListener("keydown", handleKeyDown);
+    const dialog = dialogRef.current!;
+    const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
-    const frame = requestAnimationFrame(() => {
-      const focusable = containerRef.current?.querySelector<HTMLElement>(
-        "input, select, textarea, button"
-      );
-      focusable?.focus();
-    });
-
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)")?.focus({ preventScroll: true });
     return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
-      cancelAnimationFrame(frame);
-      if (triggerRef.current instanceof HTMLElement) {
-        triggerRef.current.focus();
-      }
+      dialog.close();
+      document.body.style.overflow = overflow;
     };
   }, [open]);
 
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-2 py-4 sm:items-center sm:p-4 sm:py-8">
-      <button
-        type="button"
-        aria-label="Fechar"
-        onClick={onClose}
-        className="animate-overlay-in fixed inset-0 cursor-default bg-berinjela/40 backdrop-blur-[2px]"
-        tabIndex={-1}
-      />
-      <div
-        ref={containerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title"
-        className={`animate-modal-in relative w-full ${maxWidth} rounded-xl bg-white shadow-modal`}
-      >
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={tituloId}
+      onCancel={e => { e.preventDefault(); onClose(); }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      className={`animate-modal-in fixed inset-0 m-auto w-[calc(100%-1.5rem)] ${maxWidth} max-h-[94dvh] rounded-2xl bg-white text-berinjela shadow-modal backdrop:bg-berinjela/45 backdrop:backdrop-blur-[2px]`}
+    >
+      <div className="flex max-h-[94dvh] flex-col">
         <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-4 sm:px-6 sm:py-5">
           <div>
-            <h2 id="modal-title" className="text-base font-semibold text-berinjela">
+            <h2 id={tituloId} className="text-lg font-semibold tracking-tight wrap-anywhere text-berinjela">
               {title}
             </h2>
             {description && (
@@ -90,16 +59,16 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="-mr-1.5 -mt-1.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-500 transition-colors duration-150 hover:bg-berinjela-50 hover:text-berinjela"
+            className="-mr-1.5 -mt-1.5 flex size-11 sm:size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-500 transition-colors duration-150 hover:bg-berinjela-50 hover:text-berinjela"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
-        <div className="max-h-[75vh] overflow-y-auto px-4 py-4 sm:max-h-[70vh] sm:px-6 sm:py-5">
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           {children}
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body
   );
 }
