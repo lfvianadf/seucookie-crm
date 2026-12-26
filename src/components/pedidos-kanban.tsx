@@ -103,8 +103,7 @@ export function PedidosKanban({
   const params = useSearchParams();
   const [busca, setBusca] = useState(params.get("q") ?? "");
   const [filtro, setFiltro] = useState("");
-  const [modo, setModo] = useState<"quadro" | "lista">(() =>
-    !fila && pedidosIniciais.some(p => p.status !== "entregue" && p.status !== "cancelado") ? "quadro" : "lista");
+  const [modo, setModo] = useState<"quadro" | "lista">(fila ? "lista" : "quadro");
   const selecionado = pedidos.find(p => p.id === params.get("pedido"));
 
   function abrir(id?: string) {
