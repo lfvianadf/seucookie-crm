@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Bot, Cookie, ClipboardList, KeyRound, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { chamarChat, erroChat, type Integracoes } from "@/lib/chat";
-import type { BaseConhecimento, Configuracao } from "@/lib/types/chat";
+import type { BaseConhecimento, Configuracao, NotaAgente } from "@/lib/types/chat";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { Credencial, lerCredencial } from "./credencial";
+import { Nota } from "./notas";
 
 const painel = "space-y-5 rounded-xl border border-border bg-white p-4 sm:p-6";
 const niveisGPT = [
@@ -93,10 +94,13 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
   const { salvar, salvando, erro, setErro } = useSalvar();
   const [pergunta, setPergunta] = useState("");
   const [resposta, setResposta] = useState("");
+  const [simularContinuo, setSimularContinuo] = useState(false);
+  const [destino, setDestino] = useState("");
+  const [nota, setNota] = useState<NotaAgente>();
   const [testando, setTestando] = useState(false);
   const [falha, setFalha] = useState("");
   const [temChave, setTemChave] = useState(!!integracoes?.openai);
-  const [modo, setModo] = useState(!config.ativo ? "pausado" : config.automatico ? "automatico" : "sugestoes");
+  const [modo, setModo] = useState(!config.ativo ? "pausado" : !config.automatico ? "sugestoes" : config.continuo ? "continuo" : "automatico");
   const [modelo, setModelo] = useState(config.modelo);
   const nivel = niveisGPT.find(n => Object.hasOwn(n.modelos, modelo));
 
@@ -105,8 +109,11 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
     setFalha("");
     setResposta("");
     try {
-      const r = await chamarChat<{ sugestao: string }>({ acao: "sugerir", teste: pergunta });
+      const r = await chamarChat<{ sugestao: string; decisao?: string; nota?: NotaAgente }>({ acao: "sugerir", teste: pergunta, simularContinuo });
       setResposta(r.sugestao);
+      setNota(r.nota);
+      setDestino(r.decisao === "continuar" ? "O agente continuaria atendendo" :
+        r.decisao || simularContinuo || (config.ativo && config.automatico) ? "A conversa iria para a equipe" : "Sugestão para a equipe revisar");
     } catch (e) { setFalha(erroChat(e)); }
     finally { setTestando(false); }
   }
@@ -121,7 +128,8 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
         void salvar(async () => {
           await atualizar({
             nome: String(form.get("nome")).trim(), modelo,
-            ativo: modo !== "pausado", automatico: modo === "automatico",
+            ativo: modo !== "pausado", automatico: modo === "automatico" || modo === "continuo", continuo: modo === "continuo",
+            notas_internas: form.has("notas_internas"),
             repasse: String(form.get("repasse")).trim() || config.repasse, atendimento: String(form.get("atendimento")).trim(),
           });
           if (chave) {
@@ -135,19 +143,24 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
           <Label htmlFor="modo">Modo de atendimento</Label>
           <Select id="modo" value={modo} onChange={(e) => setModo(e.target.value)}>
             <option value="automatico">Responder e repassar</option>
+            <option value="continuo">Atender até precisar da equipe</option>
             <option value="sugestoes">Apenas sugerir respostas</option>
             <option value="pausado">Agente pausado</option>
           </Select>
           <p className="mt-2 text-xs leading-relaxed text-neutro-500">
-            {modo === "automatico" ? "O agente envia uma resposta pelo WhatsApp e coloca a conversa na fila da equipe. Só volta a responder depois que você encerrar e o cliente escrever de novo." :
-              modo === "sugestoes" ? "A equipe pede sugestões no Chat, revisa e envia cada mensagem." : "A equipe recebe as conversas sem respostas ou sugestões do agente."}
+            {modo === "automatico" ? "O agente responde uma vez e chama a equipe. Você pode devolver a conversa ao agente a qualquer momento." :
+              modo === "continuo" ? "O agente mantém o diálogo. Chama a equipe quando o cliente pede, precisa fechar um pedido ou falta informação para responder." :
+              modo === "sugestoes" ? "A equipe começa cada conversa. O agente só envia mensagens se você passar uma conversa para ele no Chat." :
+              "Os atendimentos voltam para a equipe. O agente fica sem enviar respostas ou dar sugestões."}
           </p>
         </div>
-        <div hidden={modo !== "automatico"}>
+        <div hidden={modo === "pausado"}>
           <Label htmlFor="repasse">Aviso de repasse ao cliente</Label>
-          <Textarea id="repasse" name="repasse" rows={2} required={modo === "automatico"} maxLength={300} defaultValue={config.repasse} />
-          <p className="mt-1 text-xs leading-relaxed text-neutro-500">Aparece no fim da resposta. Se o cliente pedir um atendente ou enviar só um anexo, recebe apenas este aviso.</p>
+          <Textarea id="repasse" name="repasse" rows={2} required={modo !== "pausado"} maxLength={300} defaultValue={config.repasse} />
+          <p className="mt-1 text-xs leading-relaxed text-neutro-500">Enviado quando o atendimento passa à equipe. Se o cliente pedir um atendente ou enviar só um anexo, recebe apenas este aviso.</p>
         </div>
+        <Opcao nome="notas_internas" titulo="Notas internas do agente" marcada={config.notas_internas}
+          detalhe="Registra interesse, pedido, valor mencionado e pendências na ficha da conversa. Só a equipe vê essas notas." />
         <div className="grid gap-3 sm:grid-cols-2">
           <div><Label htmlFor="agente-nome">Nome do agente</Label><Input id="agente-nome" name="nome" defaultValue={config.nome} maxLength={60} required /></div>
           <div><Label htmlFor="modelo">Modelo GPT</Label>
@@ -198,9 +211,21 @@ export function ConfigurarAgente({ config, integracoes }: { config: Configuracao
           <Textarea id="pergunta" value={pergunta} onChange={(e) => setPergunta(e.target.value)} maxLength={1200} rows={3}
             placeholder="Quais sabores posso escolher para a caixa?" />
         </div>
+        {!config.continuo && <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
+          <input type="checkbox" className="size-4 shrink-0 accent-berinjela" checked={simularContinuo} disabled={testando}
+            onChange={e => { setSimularContinuo(e.target.checked); setResposta(""); }} />
+          Simular conversa passada ao agente
+        </label>}
         <Button variant="secondary" loading={testando} onClick={testar} disabled={!pergunta.trim() || !temChave || salvando}>Gerar resposta</Button>
         {falha && <p role="alert" className="text-sm text-erro-text">{falha}</p>}
-        {resposta && <p role="status" className="rounded-xl bg-salvia-bg p-4 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{resposta}</p>}
+        {resposta && <div role="status" className="rounded-xl bg-salvia-bg p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
+          <p className="whitespace-pre-wrap">{resposta}</p>
+          <p className="mt-3 border-t border-salvia-text/20 pt-2 text-xs font-semibold text-salvia-text">{destino}</p>
+        </div>}
+        {resposta && nota && <div className="space-y-2">
+          <p className="text-xs font-semibold">Prévia da nota interna · Só para a equipe</p>
+          <Nota nota={nota} />
+        </div>}
         <Link href="/configuracoes?aba=bases" className="flex min-h-11 items-center justify-between gap-2 border-t border-border pt-3 text-sm font-medium hover:underline">
           Editar bases de conhecimento <ArrowRight className="size-4" />
         </Link>

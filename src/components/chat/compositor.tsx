@@ -1,49 +1,31 @@
 "use client";
 
-import Image from "next/image";
+import { Previa } from "./mensagens";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { FileText, Loader2, Mic, Paperclip, SendHorizontal, Settings, Sparkles, Square, Stamp, Zap, X } from "lucide-react";
+import { Loader2, Mic, Paperclip, SendHorizontal, Settings, Sparkles, Square, Stamp, Zap, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { chamarChat, erroChat } from "@/lib/chat";
 import { comandoChat, filtrarAtalhos, personalizarAtalho, type OpcaoChat } from "@/lib/atalhos-chat";
 import { createClient } from "@/lib/supabase/client";
 import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
-import type { Atalho, Configuracao, Conversa, Mensagem } from "@/lib/types/chat";
+import type { Atalho, Configuracao, Conversa } from "@/lib/types/chat";
 import { FORMATOS, MAX_ANEXO, tipoArquivo } from "../../../supabase/functions/chat-whatsapp/whatsapp";
 
-function Previa({ arquivo }: { arquivo: File }) {
-  const [src, setSrc] = useState("");
-  useEffect(() => {
-    const url = URL.createObjectURL(arquivo);
-    const quadro = requestAnimationFrame(() => setSrc(url));
-    return () => { cancelAnimationFrame(quadro); URL.revokeObjectURL(url); };
-  }, [arquivo]);
-  const tipo = tipoArquivo(arquivo.type);
-  if (tipo === "audio" && src) return <audio controls className="h-11 min-w-0 flex-1" aria-label="Prévia do áudio" src={src} />;
-  return <>
-    {tipo === "imagem" && src ? <Image unoptimized src={src} alt="Prévia da imagem" height={60} width={60} className="size-14 rounded-lg object-contain" /> :
-      tipo === "video" && src ? <video controls src={src} aria-label="Prévia do vídeo" className="h-20 max-w-36 rounded-lg" /> : <FileText className="size-6 shrink-0" />}
-    <p className="min-w-0 flex-1 truncate text-sm">{arquivo.name}</p>
-  </>;
-}
-
-export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, gerenciar, assumir }: {
-  atalhos: Atalho[]; gerenciar: () => void; assumir: () => Promise<void>;
-  conversa: Conversa; config: Configuracao; atualizar: () => void; ultimaId?: string;
+export function Compositor({ conversa, config, enviarMensagem, ultimaId, atalhos, gerenciar, assumir, passar }: {
+  atalhos: Atalho[]; gerenciar: () => void; assumir: () => Promise<void>; passar: () => void;
+  conversa: Conversa; config: Configuracao; enviarMensagem: (texto: string, anexo?: File) => void; ultimaId?: string;
 }) {
   const [texto, setTexto] = useState("");
   const [indice, setIndice] = useState(0);
   const [arquivo, setArquivo] = useState<File>();
   const [erro, setErro] = useState("");
-  const [enviando, setEnviando] = useState(false);
   const [preparando, setPreparando] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [sugestao, setSugestao] = useState<{ mensagem: string; ultimaId?: string }>();
   const [gravando, setGravando] = useState(false);
   const [arrastando, setArrastando] = useState(false);
-  const tentativa = useRef("");
   const anexo = useRef<HTMLInputElement>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   const gravador = useRef<MediaRecorder | null>(null);
@@ -52,15 +34,15 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
   const assinatura = config.assinatura.trim();
   const mensagem = texto.trim() && assinatura ? `${texto.trim()}\n\n${assinatura}` : texto.trim();
   const max = arquivo ? 1024 : 4096;
-  const ocupado = enviando || preparando;
   const comando = comandoChat(texto);
-  const bloqueado = ocupado || gravando || !!comando || (!texto.trim() && !arquivo) || mensagem.length > max;
+  const bloqueado = preparando || gravando || !!comando || (!texto.trim() && !arquivo) || mensagem.length > max;
   const podeUsarCartao = conversa.cliente_id && conversa.cliente_confirmado && !arquivo;
   const opcoes: OpcaoChat[] = [];
   if (/^55[1-9]\d{9,10}$/.test(conversa.telefone) && (!conversa.cliente_id || conversa.cliente_confirmado))
     opcoes.push({ codigo: "cadastro", titulo: "Link de cadastro" });
   if (podeUsarCartao) opcoes.push({ codigo: "cartao", titulo: "Cartão fidelidade" });
   if (conversa.atendimento === "aguardando") opcoes.push({ codigo: "assumir", titulo: "Assumir atendimento" });
+  if (!conversa.arquivada) opcoes.push({ codigo: "agente", titulo: "Passar para o agente" });
   if (config.ativo) opcoes.push({ codigo: "sugerir", titulo: "Sugerir resposta com o agente" });
   const itens = comando ? filtrarAtalhos([...opcoes, ...atalhos, { codigo: "atalhos", titulo: "Gerenciar respostas rápidas" }], comando.busca) : [];
   const atual = Math.min(indice, itens.length - 1);
@@ -71,18 +53,17 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
 
   function alternarAtalhos() {
     setIndice(0);
-    tentativa.current = "";
     setTexto(comando ? comando.antes : texto + (texto && !/\s$/.test(texto) ? " /" : "/"));
     campo.current?.focus();
   }
 
   async function aplicar(opcao: OpcaoChat) {
-    if (!comando || ocupado) return;
+    if (!comando || preparando) return;
     setErro("");
-    tentativa.current = "";
     setIndice(0);
     setTexto(comando.antes);
     if (opcao.codigo === "atalhos") return gerenciar();
+    if (opcao.codigo === "agente") return passar();
     if (opcao.codigo === "assumir") await assumir();
     else if (opcao.codigo === "cartao") await prepararCartao();
     else if (opcao.codigo === "sugerir") await sugerir();
@@ -120,11 +101,10 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
     if (!tipoArquivo(file.type)) return setErro("Formato incompatível. Use uma imagem, MP4, áudio, PDF ou documento do Office.");
     setErro("");
     setArquivo(file);
-    tentativa.current = "";
   }
 
   async function gravar() {
-    if (ocupado) return;
+    if (preparando) return;
     let stream: MediaStream | undefined;
     setErro("");
     setPreparando(true);
@@ -160,7 +140,7 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
   }
 
   async function prepararCartao() {
-    if (!podeUsarCartao || !conversa.cliente_id || ocupado) return;
+    if (!podeUsarCartao || !conversa.cliente_id || preparando) return;
     setPreparando(true);
     setErro("");
     try {
@@ -189,44 +169,22 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
     finally { setGerando(false); }
   }
 
-  async function enviar() {
+  function enviar() {
     if (bloqueado) return;
-    setEnviando(true);
+    enviarMensagem(mensagem, arquivo);
     setErro("");
-    const form = new FormData();
-    tentativa.current ||= crypto.randomUUID();
-    form.set("acao","enviar");
-    form.set("id", tentativa.current);
-    form.set("numeroId", conversa.numero_id);
-    form.set("conversaId", conversa.id);
-    form.set("texto", mensagem);
-    if (arquivo) form.set("arquivo", arquivo);
-    try {
-      const { estado, erro } = await chamarChat<{ estado: Mensagem["estado"]; erro?: string }>(form);
-      if (estado === "falhou") {
-        tentativa.current = "";
-        return setErro(erro || "Envio recusado. Confira o número e tente novamente.");
-      }
-      if (!["enviada","entregue","lida"].includes(estado)) return setErro("Envio sem confirmação. Confira no WhatsApp antes de repetir.");
-      setTexto("");
-      setArquivo(undefined);
-      setSugestao(undefined);
-      tentativa.current = "";
-      requestAnimationFrame(() => campo.current?.focus());
-    } catch (e) {
-      setErro(erroChat(e));
-    } finally {
-      setEnviando(false);
-      atualizar();
-    }
+    setTexto("");
+    setArquivo(undefined);
+    setSugestao(undefined);
+    campo.current?.focus();
   }
 
   return (
     <form className={`relative shrink-0 space-y-1.5 border-t border-border px-2 pt-3 pb-1.5 sm:px-4 ${arrastando ? "bg-salvia-bg" : "bg-white"}`}
-      onSubmit={(e) => { e.preventDefault(); void enviar(); }}
-      onDragOver={(e) => { e.preventDefault(); if (!ocupado) setArrastando(true); }}
+      onSubmit={(e) => { e.preventDefault(); enviar(); }}
+      onDragOver={(e) => { e.preventDefault(); if (!preparando) setArrastando(true); }}
       onDragLeave={() => setArrastando(false)}
-      onDrop={(e) => { e.preventDefault(); setArrastando(false); if (!ocupado && !gravando) escolher(e.dataTransfer.files[0]); }}>
+      onDrop={(e) => { e.preventDefault(); setArrastando(false); if (!preparando && !gravando) escolher(e.dataTransfer.files[0]); }}>
       {comando && !gravando && <div className="absolute right-2 bottom-full left-2 z-10 mb-2 overflow-hidden rounded-xl border border-border-strong bg-white shadow-md sm:right-4 sm:left-4">
         <div className="flex min-h-11 items-center justify-between border-b border-border pr-1 pl-4">
           <h3 className="text-sm font-semibold">Atalhos da conversa</h3>
@@ -256,15 +214,14 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
         </div>
         <p className="max-h-28 overflow-y-auto text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{sugestao.mensagem}</p>
         {sugestao.ultimaId !== ultimaId && <p className="text-xs text-atencao-text">Chegou uma mensagem depois desta sugestão.</p>}
-        <Button size="sm" variant="secondary" type="button" disabled={enviando} onClick={() => {
+        <Button size="sm" variant="secondary" type="button" onClick={() => {
           setTexto((atual) => atual ? atual + "\n" + sugestao.mensagem : sugestao.mensagem);
-          tentativa.current = "";
           setSugestao(undefined);
           campo.current?.focus();
         }}>Inserir no texto</Button>
       </div>}
       {arquivo && <div className="flex items-center gap-2 rounded-lg bg-neutro-50 px-3 py-2">
-        <Previa arquivo={arquivo} /><IconButton aria-label="Remover anexo" disabled={enviando} onClick={() => { setArquivo(undefined); tentativa.current = ""; }}><X className="size-4" /></IconButton>
+        <Previa arquivo={arquivo} /><IconButton aria-label="Remover anexo" onClick={() => setArquivo(undefined)}><X className="size-4" /></IconButton>
       </div>}
       {erro && <p role="alert" className="text-xs leading-relaxed text-erro-text">{erro}{" "}
         {erro.includes("OpenAI") && <Link className="underline" href="/configuracoes?aba=agente">Configurar agente</Link>}</p>}
@@ -277,15 +234,15 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
         <div className="flex items-end gap-1.5">
           <input type="file" ref={anexo} hidden accept={Object.values(FORMATOS).flat().join(",")}
             onChange={(e) => { escolher(e.target.files?.[0]); e.target.value = ""; }} />
-          <IconButton disabled={ocupado} size="toque" onClick={() => anexo.current?.click()} title="Imagem, áudio, vídeo ou documento até 10 MB" aria-label="Anexar arquivo">
+          <IconButton disabled={preparando} size="toque" onClick={() => anexo.current?.click()} title="Imagem, áudio, vídeo ou documento até 10 MB" aria-label="Anexar arquivo">
             <Paperclip className="size-5" />
           </IconButton>
-          <textarea ref={campo} aria-label="Mensagem" rows={1} value={texto} disabled={ocupado}
+          <textarea ref={campo} aria-label="Mensagem" rows={1} value={texto} disabled={preparando}
             aria-autocomplete="list" aria-controls={comando ? "opcoes-chat" : undefined}
             aria-activedescendant={atual >= 0 ? `atalho-${atual}` : undefined}
             className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-border-strong bg-white px-3 py-2.5 text-base leading-[22px] focus:border-rosa sm:text-sm"
             placeholder={preparando ? "Preparando…" : arquivo ? "Legenda…" : "Mensagem…"}
-            onChange={(e) => { setTexto(e.target.value); setIndice(0); tentativa.current = ""; }}
+            onChange={(e) => { setTexto(e.target.value); setIndice(0); }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); escolher(e.clipboardData.files[0]); } }}
             onKeyDown={(e) => {
               if (comando && !e.nativeEvent.isComposing) {
@@ -298,24 +255,24 @@ export function Compositor({ conversa, config, atualizar, ultimaId, atalhos, ger
                 return;
               }
               if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.shiftKey && !e.repeat && (e.ctrlKey || e.metaKey ||
-                (config.enviar_enter && window.matchMedia("(pointer: fine)").matches))) { e.preventDefault(); void enviar(); }
+                (config.enviar_enter && window.matchMedia("(pointer: fine)").matches))) { e.preventDefault(); enviar(); }
             }} />
-          {!texto.trim() && !arquivo && <IconButton size="toque" disabled={ocupado} aria-label="Gravar áudio" onClick={gravar}><Mic className="size-5" /></IconButton>}
+          {!texto.trim() && !arquivo && <IconButton size="toque" disabled={preparando} aria-label="Gravar áudio" onClick={gravar}><Mic className="size-5" /></IconButton>}
           <button type="submit" disabled={bloqueado} aria-label="Enviar mensagem"
             className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-rosa text-white transition-colors hover:bg-rosa-hover disabled:cursor-default disabled:bg-neutro-100 disabled:text-neutro-400">
-            {enviando ? <Loader2 className="size-5 animate-spin" /> : <SendHorizontal className="size-5" />}
+            <SendHorizontal className="size-5" />
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1 text-xs">
-          <button type="button" aria-expanded={!!comando} aria-haspopup="listbox" title="Digite / para ver os atalhos" disabled={ocupado} onClick={alternarAtalhos}
+          <button type="button" aria-expanded={!!comando} aria-haspopup="listbox" title="Digite / para ver os atalhos" disabled={preparando} onClick={alternarAtalhos}
             className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 font-medium text-neutro-700 hover:bg-berinjela-50 sm:min-h-9">
             <Zap className="size-4" />Atalhos <kbd aria-hidden className="rounded border border-border px-1.5 text-[11px] text-neutro-500">/</kbd>
           </button>
-          {config.ativo && <button type="button" aria-label="Sugerir resposta" disabled={gerando || ocupado || !!comando} onClick={sugerir}
+          {config.ativo && <button type="button" aria-label="Sugerir resposta" disabled={gerando || preparando || !!comando} onClick={sugerir}
             className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 font-semibold text-rosa hover:bg-rosa/5 disabled:opacity-60 sm:min-h-9">
             {gerando ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}<span className="sm:hidden">Agente</span><span className="hidden sm:inline">{gerando ? "Gerando…" : "Sugerir resposta"}</span>
           </button>}
-          {podeUsarCartao && <button type="button" aria-label="Cartão fidelidade" disabled={ocupado || !!comando} onClick={prepararCartao} title="Preparar cartão para envio"
+          {podeUsarCartao && <button type="button" aria-label="Cartão fidelidade" disabled={preparando || !!comando} onClick={prepararCartao} title="Preparar cartão para envio"
             className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 font-medium text-salvia-text hover:bg-salvia-bg disabled:opacity-60 sm:min-h-9">
             <Stamp className="size-4" /><span>Cartão<span className="hidden sm:inline"> fidelidade</span></span>
           </button>}

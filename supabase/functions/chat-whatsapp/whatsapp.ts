@@ -68,9 +68,10 @@ export function idExterno(m: Dados) {
 
 export function estadoEnvio(valor: unknown) {
   switch (texto(valor).toLowerCase()) {
+    case "queued": case "pending": case "processing": return "enviando";
     case "read": case "played": return "lida";
     case "delivered": case "delivery": return "entregue";
-    case "failed": case "canceled": return "falhou";
+    case "failed": case "canceled": case "cancelled": return "falhou";
     default: return "enviada";
   }
 }
@@ -116,7 +117,7 @@ export function mensagemWhatsApp(dados: Dados) {
 export function envio(numero: string, id: string, mensagem: string, arquivo?: {
   tipo: Midia; url: string; mime: string; nome: string;
 }) {
-  const base = { number: numero, text: mensagem, track_source: "seucookie", track_id: id, async: false };
+  const base = { number: numero, text: mensagem, track_source: "seucookie", track_id: id, delay: 0, async: false };
   if (!arquivo) return { rota: "/send/text", corpo: { ...base, linkPreview: /https?:\/\//i.test(mensagem) } };
   const tipos = { imagem: "image", documento: "document", audio: "audio", video: "video" };
   return { rota: "/send/media", corpo: {

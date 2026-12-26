@@ -1,3 +1,4 @@
+import { FunctionRegion } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { formatarTelefone } from "@/lib/telefone";
 import type { ClienteChat, Conversa } from "@/lib/types/chat";
@@ -11,7 +12,9 @@ export async function chamarChat<T = { ok: boolean }>(body: FormData | Record<st
     if (!window.isSecureContext || (destino.protocol !== "https:" && !["localhost","127.0.0.1"].includes(destino.hostname)))
       throw new Error("Abra o CRM por uma conexão HTTPS para cadastrar credenciais.");
   }
-  const { data, error } = await createClient().functions.invoke<T & { erro?: string; estado?: string }>("chat-whatsapp", { body });
+  const { data, error } = await createClient().functions.invoke<T & { erro?: string; estado?: string }>("chat-whatsapp", {
+    body, region: FunctionRegion.SaEast1,
+  });
   if (error || !data) throw new Error("Falha ao acessar o atendimento. Confira a conexão.");
   if (data.erro && !data.estado) throw new Error(data.erro);
   return data;

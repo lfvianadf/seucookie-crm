@@ -19,26 +19,38 @@ Em [Chat](https://admin.sigaseucookie.com.br/chat), a aba **Clientes** funciona 
 
 Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone brasileiro com DDD. A conversa abre sem enviar nada. Abra a ficha pelo nome para vincular, cadastrar ou desvincular um cliente e iniciar um pedido preenchido. No celular, a ficha abre sobre a conversa.
 
+- O balão aparece ao enviar e o campo fica livre para a próxima mensagem. **Na fila** indica que uma mensagem anterior da conversa ainda está sendo processada. **Enviando** acompanha a transmissão até o recibo. Um tique indica envio, dois indicam entrega e dois azuis indicam leitura. É possível alternar entre as conversas do Chat durante o envio. Mantenha a aba aberta enquanto a fila local é transmitida.
+- Se o WhatsApp recusar o envio, use **Tentar novamente** na mensagem afetada. **Sem confirmação** exige conferir o WhatsApp antes de repetir. A fila continua com as mensagens seguintes e preserva o rascunho.
 - Os atendentes podem anexar um arquivo por mensagem, de até 10 MB. O chat aceita imagens, vídeos MP4, áudios, PDF, documentos do Office, texto, CSV e ZIP. É possível colar imagens, arrastar arquivos sobre o editor e gravar áudio com permissão do navegador.
 - **Cartão fidelidade** prepara o PNG atualizado e sugere o agradecimento se o campo estiver vazio. A equipe revisa antes de enviar.
 - A caixa recebe novas mensagens individuais. Em WhatsApp, **Importar recentes** consulta as últimas 100 mensagens da instância e ignora grupos e duplicatas. A importação preserva as contagens de não lidas. Desconectar mantém o histórico.
 
 ## Atendimento e repasse
 
-- Se a tentativa falhar antes do envio, corrija a causa indicada e clique em **Responder com o agente** na conversa. A ação usa a última mensagem recebida e mantém o repasse para a equipe. A simples troca de chave nunca dispara respostas retroativas.
+- **Passar para o agente** ou **Voltar para o agente** inicia o atendimento contínuo só naquela conversa. Se o cliente escreveu por último, a confirmação **Passar e responder** envia uma resposta agora. Se a loja respondeu por último, **Passar e aguardar** espera uma mensagem nova. A transferência é cancelada se mudar a última mensagem ou o responsável.
+- Se uma tentativa falhar antes do envio, corrija a causa indicada e abra a transferência. Também é possível escolher **Enviar só uma resposta e devolver à equipe**. Salvar uma chave nunca dispara respostas retroativas.
+- Em **Atender até precisar da equipe**, o agente continua a conversa até a pessoa pedir atendimento, precisar fechar uma venda, tratar de pagamento ou surgir algo que a loja precise conferir. O motivo aparece na fila humana. O filtro **Com o agente** distingue conversas em andamento das que aguardam a equipe.
 - Em **Responder e repassar**, o agente agrupa as mensagens recebidas em sequência curta, envia uma única resposta com o aviso de repasse e deixa a conversa em **Aguardando equipe**. Para um pedido de atendimento humano ou anexo sem texto, envia apenas o aviso. Conversas importadas e disparos do Kanban não iniciam o agente.
 - Clique em **Assumir** para atender. Se a equipe assumir antes da reserva de envio, o agente interrompe a resposta. Uma resposta manual também assume o atendimento. Abrir e ler a conversa mantém a posição na fila. **Encerrar** arquiva a conversa e libera o agente para o próximo contato do cliente. Reabrir manualmente mantém o atendimento com a equipe.
-- Se a chave estiver ausente ou a geração falhar, a conversa permanece na fila. Confira o alerta e o histórico antes de responder. Em **Apenas sugerir respostas**, a equipe pode clicar em **Sugerir resposta** e revisar o texto antes de enviar. **Agente pausado** desativa os dois recursos nas conversas. O agente não registra pedidos nem altera saldos.
+- Se a chave estiver ausente ou a geração falhar, a conversa permanece na fila. Confira o alerta e o histórico antes de responder. Em **Apenas sugerir respostas**, a equipe começa o atendimento, revisa as sugestões e pode passar uma conversa específica ao agente. **Agente pausado** desativa os dois recursos nas conversas. O agente não registra pedidos nem altera saldos.
 - A engrenagem do Chat reúne os filtros por situação e linha, as respostas rápidas e as preferências de leitura e envio.
 - A OpenAI recebe as instruções, as bases ativas, os dados habilitados e até 14 mensagens recentes. No primeiro atendimento, o histórico inclui apenas mensagens novas do cliente. Telefones, e-mails e links individuais de cadastro reconhecidos são mascarados. Outros dados pessoais podem aparecer no texto. As solicitações usam `store: false` e excluem os arquivos.
 - A consulta aos três últimos pedidos de varejo exige um cliente vinculado e o telefone correspondente ou confirmado pelo provedor. Na resposta automática, o modelo recebe apenas o código e o estado do pedido que corresponder ao código de oito caracteres enviado pelo cliente. A sugestão manual também pode consultar os itens e valores. Um telefone divergente desabilita o cartão e o convite de cadastro.
+
+## Notas internas
+
+Na ficha à direita da conversa ou no nome do cliente no celular, **Notas internas** mostra interesses, itens solicitados, valores citados na conversa e pendências. São resumos para revisão da equipe. Criar uma nota não cria um pedido nem envia uma mensagem.
+
+- Em **Configurações → Agente**, habilite ou desabilite **Notas internas do agente**. As respostas automáticas podem gerar notas junto com o atendimento. **Testar resposta** mostra a prévia sem gravar na ficha. Marque **Simular conversa passada ao agente** para testar o atendimento contínuo sem mudar o modo da loja.
+- **Resumir conversa** e **Gerar nova nota** usam até 14 mensagens recentes da conversa, sem anexar os arquivos ou consultar pedidos do cadastro. A nota fica vinculada à mensagem correspondente. O histórico da ficha acompanha as mensagens carregadas. Abra **Carregar anteriores** para ver notas mais antigas.
+- Só membros da equipe têm leitura das notas pela política de `chat_mensagens`. A gravação é feita pelo servidor. O conteúdo da nota fica separado do campo de texto, dos webhooks de saída, das prévias de mensagem e do histórico usado para novas respostas.
 
 ## Atalhos
 
 Digite `/` no campo de mensagem ou clique em **Atalhos**. Filtre pelo nome, use as setas e confirme com Enter ou toque em uma opção. A mensagem entra no rascunho para revisão. A equipe decide quando enviar.
 
 - `/cadastro` prepara um convite individual. A página pública pede nome e WhatsApp com DDD. O convite exige o número da conversa, vale por 24 horas e funciona uma vez. A confirmação vincula o cliente sem sobrescrever um cadastro existente. O código no fragmento da URL fica fora dos registros de navegação do servidor web.
-- `/cartao` prepara o cartão fidelidade e `/sugerir` consulta o agente. `/assumir` assume uma conversa na fila.
+- `/cartao` prepara o cartão fidelidade e `/sugerir` consulta o agente. `/assumir` assume uma conversa na fila e `/agente` abre a confirmação para entregar o atendimento ao agente.
 - `/atalhos` abre o editor de respostas rápidas, também disponível em [Configurações → Chat](https://admin.sigaseucookie.com.br/configuracoes?aba=chat). Comece com `/oi`, `/cardapio`, `/entrega`, `/sabores` e `/obrigado`. Use `{{nome}}` para inserir o primeiro nome da pessoa. As novas respostas ficam restritas à equipe até que você permita o uso pelo agente.
 
 ## Automações do Kanban
@@ -55,7 +67,9 @@ Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente
 
 O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Os membros compartilham o histórico e as configurações de atendimento. Apenas quem tem `chat_equipe.gerencia_integracoes` pode cadastrar ou remover credenciais, parear aparelhos e importar históricos. O administrador original tem essa autorização. Novos membros ficam sem ela por padrão. Os próprios membros não podem alterar esse acesso.
 
-Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat` e `vinculo_nono_digito_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
+Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat`, `vinculo_nono_digito_chat` e `alternancia_agente_equipe_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
+
+A fila de envios manuais usa um identificador único por mensagem. O servidor confere a conta da loja, reserva esse ID e envia com rastreamento à UAZAPI. A confirmação da fila ainda mantém o status **Enviando**. O webhook atualiza a entrega. Se faltar o recibo, o serviço consulta o rastreamento sem reenviar. Envios do agente e das regras do Kanban continuam aguardando a confirmação do provedor.
 
 ## Credenciais e segurança
 

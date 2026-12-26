@@ -6,6 +6,24 @@ import { Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, Workflow } 
 import { createClient } from "@/lib/supabase/client";
 import { chamarChat, diaChat, erroChat, horarioChat } from "@/lib/chat";
 import type { Mensagem } from "@/lib/types/chat";
+import type { EnvioLocal } from "@/lib/fila-chat";
+import { tipoArquivo } from "../../../supabase/functions/chat-whatsapp/whatsapp";
+
+export function Previa({ arquivo }: { arquivo: File }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(arquivo);
+    const quadro = requestAnimationFrame(() => setSrc(url));
+    return () => { cancelAnimationFrame(quadro); URL.revokeObjectURL(url); };
+  }, [arquivo]);
+  const tipo = tipoArquivo(arquivo.type);
+  if (tipo === "audio" && src) return <audio controls className="h-11 min-w-0 flex-1" aria-label="Prévia do áudio" src={src} />;
+  return <>
+    {tipo === "imagem" && src ? <Image unoptimized src={src} alt="Prévia da imagem" height={60} width={60} className="size-14 rounded-lg object-contain" /> :
+      tipo === "video" && src ? <video controls src={src} aria-label="Prévia do vídeo" className="h-20 max-w-36 rounded-lg" /> : <FileText className="size-6 shrink-0" />}
+    <p className="min-w-0 flex-1 truncate text-sm">{arquivo.name}</p>
+  </>;
+}
 
 function Texto({ texto }: { texto: string }) {
   return <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -68,7 +86,7 @@ function Anexo({ m }: { m: Mensagem }) {
   </a>;
 }
 
-export function Bolha({ m, mostrarDia }: { m: Mensagem; mostrarDia: boolean }) {
+export function Bolha({ m, mostrarDia, repetir }: { m: EnvioLocal; mostrarDia: boolean; repetir?: () => void }) {
   const dia = diaChat(m.criada_em);
   const alerta = m.estado === "falhou" || m.estado === "incerta";
   return (
@@ -82,10 +100,11 @@ export function Bolha({ m, mostrarDia }: { m: Mensagem; mostrarDia: boolean }) {
         <div className={`min-w-0 max-w-[88%] space-y-1.5 rounded-2xl border border-border px-3.5 pt-2.5 pb-2 text-sm leading-relaxed shadow-sm sm:max-w-[80%] ${m.saida ? "rounded-br-sm bg-[#e3eddf]" : "rounded-bl-sm bg-white"}`}>
           {m.resposta_agente_a && <span className="flex items-center gap-1 text-xs font-semibold text-salvia-text"><Bot className="size-4" /> Agente virtual</span>}
           {m.via_kanban && <span className="flex items-center gap-1 text-xs font-semibold text-salvia-text"><Workflow className="size-3.5" /> Automação do Kanban</span>}
-          {m.tipo !== "texto" && <Anexo m={m} />}
+          {m.anexo ? <div className="flex items-center gap-2"><Previa arquivo={m.anexo} /></div> : m.tipo !== "texto" && <Anexo m={m} />}
           {m.texto && <Texto texto={m.texto} />}
           <div className={`flex flex-wrap items-center justify-end gap-1 text-[11px] leading-none ${alerta ? "text-erro-text" : "text-neutro-500"}`}>
             <span className="sr-only">{m.saida ? "Loja" : "Cliente"}</span>
+            {m.estado === "enviando" && <span>{m.emFila ? "Na fila" : "Enviando…"}</span>}
             {alerta && <span>{m.estado === "falhou" ? "Falha no envio" : "Sem confirmação"}</span>}
             <time dateTime={m.criada_em}>{horarioChat(m.criada_em)}</time>
             {m.saida && !alerta && <span title={m.estado} aria-label={m.estado} role="img">
@@ -93,6 +112,12 @@ export function Bolha({ m, mostrarDia }: { m: Mensagem; mostrarDia: boolean }) {
                 <Check className="size-3.5" /> : <CheckCheck className={`size-4 ${m.estado === "lida" ? "text-sky-700" : ""}`} />}
             </span>}
           </div>
+          {alerta && <div role="alert" className="border-t border-erro/15 pt-1.5 text-xs leading-relaxed text-erro-text">
+            {m.estado === "incerta" ? <>{m.erro && !m.erro.includes("antes de repetir") && m.erro + " "}Confira no WhatsApp antes de repetir.</>
+              : m.erro || "O WhatsApp não recebeu esta mensagem."}
+            {repetir && m.estado === "falhou" &&
+              <button type="button" className="block min-h-10 cursor-pointer font-semibold underline underline-offset-2" onClick={repetir}>Tentar novamente</button>}
+          </div>}
         </div>
       </div>
     </>

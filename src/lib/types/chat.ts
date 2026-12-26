@@ -30,6 +30,7 @@ type Atendimento = {
 
 export type Conversa = Omit<Atendimento, "atendimento"> & Omit<Contato, "id"> & {
   atendimento: Atendimento["atendimento"] | "agente";
+  agente_respondendo: boolean;
   atividade: string;
   cliente_nome: string | null;
   cliente_telefone: string | null;
@@ -46,12 +47,17 @@ export type ClienteChat = Omit<Contato, "id" | "cliente_id"> & {
   busca: string;
 };
 
+export type NotaAgente = { interesse: string; pedido: string; valor: string; pendencia: string };
+
 export type Mensagem = {
   id: string;
   conversa_id: string;
   numero_id: string;
   saida: boolean;
   resposta_agente_a: string | null;
+  decisao_agente: "continuar" | "humano" | "pedido" | "conferir" | "anexo" | null;
+  nota_agente: NotaAgente | null;
+  importada: boolean;
   via_kanban: boolean;
   estado: "recebida" | "enviando" | "enviada" | "entregue" | "lida" | "falhou" | "incerta";
   texto: string;
@@ -64,7 +70,7 @@ export type Mensagem = {
 
 export type Configuracao = {
   nome: string; modelo: string; ativo: boolean; atendimento: string;
-  automatico: boolean; repasse: string;
+  automatico: boolean; continuo: boolean; notas_internas: boolean; repasse: string;
   enviar_enter: boolean; marcar_lida: boolean; previa_links: boolean; assinatura: string;
 };
 export type BaseConhecimento = {

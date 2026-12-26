@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.110.2";
 import { timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { sugerir } from "./agente.ts";
+import { gerarNota, sugerir } from "./agente.ts";
 import {
   conexao, type Dados, envio, estadoEnvio, idExterno, MAX_ANEXO, mensagemWhatsApp,
   mesmoDestino, nomeArquivo, objeto, servidorValido, telefoneJid, texto, tipoArquivo,
@@ -218,24 +218,45 @@ async function responderERepassar(db: SupabaseClient, n: Numero, m: Pick<Recebid
   try {
     // A última mensagem de uma sequência curta inclui as anteriores na mesma resposta.
     if (!retomarDe) await new Promise(resolve => setTimeout(resolve, 2000));
-    const { data: pendente } = await db.from("chat_conversas").select("agente_inicio")
+    const { data: pendente } = await db.from("chat_conversas").select("agente_inicio,agente_desde")
       .eq("id", m.conversa_id).eq("agente_entrada", m.id).eq("numero_id", n.id)
       .eq("atendimento", "aguardando").eq("arquivada", false).maybeSingle().throwOnError();
     if (!pendente?.agente_inicio) return { erro: "A conversa mudou. Confira a última mensagem." };
     const chave = chaveAmbiente || await segredo(db, "openai");
     if (!chave) throw new Falha("O agente está sem a chave da OpenAI.");
-    const r = await sugerir(db, chave, m.conversa_id, "", retomarDe ?? pendente.agente_inicio);
-    if (r.erro) throw new Falha(r.erro);
-    return await enviar(db, n, m.conversa_id, crypto.randomUUID(), r.sugestao, undefined, { resposta_agente_a: m.id });
+    const r = await sugerir(db, chave, m.conversa_id, "", { inicio: retomarDe ?? pendente.agente_inicio, desde: pendente.agente_desde });
+    if ("erro" in r) throw new Falha(r.erro || "Confira a resposta do agente.");
+    return await enviar(db, n, m.conversa_id, crypto.randomUUID(), r.sugestao, undefined, {
+      resposta_agente_a: m.id, decisao_agente: r.decisao, nota_agente: r.nota,
+    });
   } catch (e) {
     if (e instanceof Falha) aviso = e.message;
   }
   // Não sobrescreva uma nova entrada, um envio já reservado ou a tomada pela equipe.
   const { error } = await db.from("chat_conversas").update({
-    agente_entrada: null, agente_inicio: null, aviso_repasse: aviso,
+    agente_entrada: null, agente_inicio: null, agente_desde: null, aviso_repasse: aviso,
   }).eq("id", m.conversa_id).eq("agente_entrada", m.id);
   if (error) console.error("Falha ao registrar o repasse do agente.");
   return { erro: aviso };
+}
+
+async function passarAgente(db: SupabaseClient, n: Numero, entrada: Dados, config: Config) {
+  const conversa = validarId(entrada.conversaId);
+  const mensagem = entrada.mensagemId === null ? null : validarId(entrada.mensagemId);
+  if (n.estado !== "conectado") throw new Falha("Reconecte o número de WhatsApp.");
+  const { data: agente } = await db.from("chat_agente").select("ativo").single().throwOnError();
+  if (!agente?.ativo) throw new Falha("O agente está pausado. Ative-o nas configurações antes de passar a conversa.");
+  if (!config.openai && !(await db.rpc("chat_openai_configurada").throwOnError()).data)
+    throw new Falha("Configure a chave da OpenAI antes de passar a conversa.");
+  const { data: id, error } = await db.rpc("chat_passar_agente", {
+    p_numero: n.id, p_conversa: conversa, p_mensagem: mensagem, p_atendimento: texto(entrada.atendimento),
+  });
+  if (error) throw new Falha("A conversa mudou. Confira a última mensagem e quem está atendendo.");
+  if (id) {
+    const r = await responderERepassar(db, n, { id, conversa_id: conversa }, config.openai);
+    if (r.erro) throw new Falha(r.erro);
+  }
+  return { respondeu: Boolean(id) };
 }
 
 async function retomarAgente(db: SupabaseClient, n: Numero, entrada: Dados, chaveAmbiente: string) {
@@ -277,10 +298,11 @@ async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: 
     const recibo = objeto(evento.event);
     const ids = recibo.MessageIDs;
     const estado = estadoEnvio(evento.state || recibo.Type);
-    if (!recibo.IsGroup && Array.isArray(ids) && (estado === "lida" || estado === "entregue" || estado === "falhou")) {
+    if (!recibo.IsGroup && Array.isArray(ids) && (estado === "lida" || estado === "entregue" || estado === "falhou" ||
+        texto(evento.state || recibo.Type).toLowerCase() === "sent")) {
       await db.from("chat_mensagens").update({ estado }).eq("numero_id", n.id).eq("saida", true)
         .in("externo_id", ids.filter((v) => typeof v === "string").slice(0, 500))
-        .in("estado", estado === "lida" ? ["enviada","entregue","incerta"] : ["enviada","incerta"]).throwOnError();
+        .in("estado", estado === "lida" ? ["enviando","enviada","entregue","incerta"] : ["enviando","enviada","incerta"]).throwOnError();
     }
   } else if (evento.EventType === "messages") {
     const m = objeto(evento.message);
@@ -317,14 +339,46 @@ async function abrir(db: SupabaseClient, n: Numero, telefone: string) {
   return { id, telefone: destino };
 }
 
+// O webhook costuma chegar primeiro. Se faltar o recibo, consulte o rastreamento
+// sem repetir o POST de envio nem transformar aceite da fila em entrega.
+async function acompanharEnvio(db: SupabaseClient, n: Numero, id: string, telefone: string) {
+  for (const espera of [12000, 35000]) {
+    await new Promise(resolve => setTimeout(resolve, espera));
+    const { data, error } = await db.from("chat_mensagens").select("estado").eq("numero_id",n.id).eq("id",id).maybeSingle();
+    if (error) continue;
+    if (data?.estado !== "enviando") return;
+    try {
+      const r = await uazapi(n, "/message/find", { track_source: "seucookie", track_id: id, limit: 2 });
+      const m = Array.isArray(r.messages) && r.messages.length === 1 && r.messages[0];
+      const destino = telefoneJid(m?.chatid ?? m?.chatId);
+      if (!destino || !mesmoDestino(destino,telefone) || m.track_id !== id || m.track_source !== "seucookie"
+          || !m.fromMe || !/^(sent|delivered|delivery|read|played|failed|cancelled|canceled)$/i.test(texto(m.status))) continue;
+      const externo_id = idExterno(m);
+      const estado = estadoEnvio(m.status);
+      if (!externo_id && estado !== "falhou") continue;
+      await db.from("chat_mensagens").update({ estado, ...(externo_id && { externo_id }) })
+        .eq("numero_id",n.id).eq("id",id).eq("estado","enviando").throwOnError();
+      return;
+    } catch { /* O recibo ainda pode chegar pelo webhook. */ }
+  }
+  await db.from("chat_mensagens").update({ estado: "incerta" }).eq("numero_id",n.id).eq("id",id).eq("estado","enviando");
+}
+
 async function enviar(db: SupabaseClient, n: Numero, conversaId: string, id: string, mensagem: string, file?: File,
-  origem?: { resposta_agente_a: string } | { via_kanban: true }) {
+  origem?: { resposta_agente_a: string; decisao_agente?: string; nota_agente?: object } | { via_kanban: true },
+  fila?: (tarefa: Promise<unknown>) => void) {
   const tipo = file && tipoArquivo(file.type);
   if (file && (!tipo || file.size < 1 || file.size > MAX_ANEXO)) throw new Falha("Confira o formato e o tamanho do anexo (até 10 MB).");
   if ((!file && !mensagem) || mensagem.length > (file ? 1024 : 4096)) throw new Falha("Confira o tamanho da mensagem.");
-  const { data: conversa } = await db.from("chat_caixa").select("telefone")
-    .eq("id", conversaId).eq("numero_id", n.id).single().throwOnError();
-  if ((await status(db, n)).estado !== "conectado") throw new Falha("Reconecte o número de WhatsApp antes de enviar.");
+  const comLink = !file && /https?:\/\//i.test(mensagem) && !mensagem.includes("/cadastro#");
+  // A titularidade da linha continua sendo validada a cada envio. As leituras independentes
+  // acontecem enquanto a UAZAPI confirma o número, antes de reservar a mensagem.
+  const [atual, { data: conversa }, preferencias] = await Promise.all([
+    status(db, n),
+    db.from("chat_caixa").select("telefone").eq("id", conversaId).eq("numero_id", n.id).single().throwOnError(),
+    comLink ? db.from("chat_agente").select("previa_links").single().throwOnError() : null,
+  ]);
+  if (atual.estado !== "conectado") throw new Falha("Reconecte o número de WhatsApp antes de enviar.");
 
   // A reserva vem antes do efeito externo. Repetir o mesmo POST não reenvia o WhatsApp.
   const registro = {
@@ -352,17 +406,19 @@ async function enviar(db: SupabaseClient, n: Numero, conversaId: string, id: str
       anexo = { tipo, url: data.signedUrl, mime: file.type, nome: nomeArquivo(file.name) };
     }
     const { rota, corpo } = envio(conversa.telefone, id, mensagem, anexo);
-    if ("linkPreview" in corpo && mensagem.includes("/cadastro#")) corpo.linkPreview = false;
-    if ("linkPreview" in corpo && corpo.linkPreview) {
-      const { data } = await db.from("chat_agente").select("previa_links").single().throwOnError();
-      corpo.linkPreview = data.previa_links;
-    }
+    if ("linkPreview" in corpo) corpo.linkPreview = preferencias?.data.previa_links === true;
+    corpo.async = !!fila;
     tentou = true;
     const retorno = await uazapi(n, rota, corpo);
     const externo_id = idExterno(retorno);
     const estado = estadoEnvio(retorno.status);
     if (estado === "falhou") throw new Falha("O WhatsApp recusou a mensagem.");
-    if (!externo_id) throw new Error("Sem confirmação");
+    if (fila && (!externo_id || !/^(sent|delivered|delivery|read|played)$/i.test(texto(retorno.status)))) {
+      if (externo_id) await db.from("chat_mensagens").update({ externo_id }).eq("id",id).eq("estado","enviando").throwOnError();
+      fila(acompanharEnvio(db, n, id, conversa.telefone));
+      return { id, estado: "enviando" };
+    }
+    if (!externo_id || estado === "enviando") throw new Error("Sem confirmação");
     await db.from("chat_mensagens").update({ externo_id, estado }).eq("id", id)
       .eq("estado", "enviando").throwOnError();
     return { id, estado };
@@ -451,7 +507,7 @@ async function avisarKanban(db: SupabaseClient, id: string) {
   }).eq("id", id).eq("estado", "pendente").throwOnError();
 }
 
-async function executar(db: SupabaseClient, config: Config, entrada: Dados, gerencia: boolean) {
+async function executar(db: SupabaseClient, config: Config, entrada: Dados, gerencia: boolean, aguardar: (t: Promise<unknown>) => void) {
   const acao = entrada.acao;
   if (acao === "preparar" || acao === "disparar") return automacao(db, entrada, true);
   if (acao === "convite") {
@@ -469,22 +525,27 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
     ambiente: Boolean(config.openai), gerencia,
     criacaoDireta: gerencia && Boolean(config.admin && config.servidor),
   };
-  if (acao === "sugerir") {
+  if (acao === "sugerir" || acao === "gerarNota") {
     const chave = config.openai || await segredo(db, "openai");
     if (!chave) throw new Falha("Configure a chave da OpenAI em Agente.");
+    if (acao === "gerarNota") return gerarNota(db, chave, validarId(entrada.conversaId), validarId(entrada.mensagemId));
     const conversa = entrada.conversaId ? validarId(entrada.conversaId) : "";
     if (!conversa && !texto(entrada.teste)) throw new Falha("Escreva uma pergunta de teste.");
-    return sugerir(db, chave, conversa, texto(entrada.teste));
+    return sugerir(db, chave, conversa, texto(entrada.teste), { simularContinuo: !conversa && entrada.simularContinuo === true });
   }
   if (acao === "chave") {
     const chave = texto(entrada.chave);
     if (config.openai || (!/^sk-[\w-]{15,500}$/.test(chave) && !(entrada.remover === true && !chave)))
       throw new Falha("Confira a chave da OpenAI.");
     await segredo(db, "openai", chave);
+    if (!chave) await db.from("chat_conversas").update({
+      agente_desde: null, agente_entrada: null, agente_inicio: null, aviso_repasse: "O agente está sem a chave da OpenAI.",
+    }).eq("atendimento", "aguardando").or("agente_desde.not.is.null,agente_entrada.not.is.null").throwOnError();
     return { ok: true };
   }
   const n = await numero(db, entrada.numeroId);
   switch (acao) {
+    case "passarAgente": return passarAgente(db, n, entrada, config);
     case "retomarAgente": return retomarAgente(db, n, entrada, config.openai);
     case "status": return status(db, n);
     case "conectar": return conectar(db, n, config.url);
@@ -515,7 +576,8 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
       return { total: novas.length };
     }
     case "enviar": return enviar(db, n, validarId(entrada.conversaId), validarId(entrada.id),
-      texto(entrada.texto), entrada.arquivo instanceof File ? entrada.arquivo : undefined);
+      texto(entrada.texto), entrada.arquivo instanceof File ? entrada.arquivo : undefined,
+      undefined, entrada.fila === "sim" ? aguardar : undefined);
     case "baixar": {
       const { data } = await db.from("chat_mensagens").select("id,externo_id,tipo,conversa_id,arquivo")
         .eq("id", validarId(entrada.id)).eq("numero_id", n.id).single().throwOnError();
@@ -529,7 +591,8 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
 
 const headers = {
   "Access-Control-Allow-Origin": origemCRM,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-region",
+  "Access-Control-Max-Age": "3600",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
@@ -587,7 +650,7 @@ export async function atender(req: Request, db: SupabaseClient, config: Config, 
       return resposta(await automacao(db, entrada, false));
     }
     if (acoesRestritas.has(texto(entrada.acao)) && !gerencia) return resposta({}, 403);
-    return resposta(await executar(db, config, entrada, gerencia));
+    return resposta(await executar(db, config, entrada, gerencia, aguardar));
   } catch (erro) {
     if (hook || job || aviso || cadastro) return resposta({}, erro instanceof Falha ? 403 : 500);
     return resposta({ erro: erro instanceof Falha ? erro.message : "Não foi possível concluir. Confira a conexão e tente novamente." });

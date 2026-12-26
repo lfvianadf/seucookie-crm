@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, ArrowLeft, Bot, CheckCheck, ContactRound, MessagesSquare, Users, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
@@ -12,19 +12,32 @@ import { chamarChat, diaChat, erroChat, exibirTelefone, nomeConversa } from "@/l
 import type { Atalho, Configuracao, Conversa, Mensagem, Numero } from "@/lib/types/chat";
 import { Avatar, Perfil } from "./perfil";
 import { Bolha } from "./mensagens";
+import { NotasInternas } from "./notas";
 import { Compositor } from "./compositor";
+import type { useEnvios } from "./use-envios";
+import { juntarMensagens } from "@/lib/fila-chat";
 
 const tamanho = 50;
+const motivos = {
+  humano: "O cliente pediu atendimento humano.",
+  pedido: "A equipe precisa verificar o pedido ou o pagamento.",
+  conferir: "A equipe precisa confirmar uma informação.",
+  anexo: "Confira o anexo enviado pelo cliente.",
+  continuar: "",
+};
 
-export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, atualizar, revisao, revisaoPedidos }: {
+export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, voltar, atualizar, revisao, revisaoPedidos }: {
+  saida: ReturnType<typeof useEnvios>;
   atalhos: Atalho[]; gerenciar: () => void;
   conversa: Conversa; numero?: Numero; config: Configuracao; voltar: () => void; atualizar: () => void; revisao: number; revisaoPedidos: number;
 }) {
-  const [mensagens, setMensagens] = useState<Mensagem[] | null>(null);
+  const [salvas, setMensagens] = useState<Mensagem[] | null>(null);
   const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [alterando, setAlterando] = useState(false);
-  const [retomando, setRetomando] = useState(false);
+  const [passagem, setPassagem] = useState<{ mensagemId: string | null; atendimento: string }>();
+  const [passando, setPassando] = useState(false);
+  const [falhaPassagem, setFalhaPassagem] = useState("");
   const [erro, setErro] = useState("");
   const [painel, setPainel] = useState(true);
   const [modal, setModal] = useState(false);
@@ -36,7 +49,17 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
   const toast = useToast();
   const nome = nomeConversa(conversa);
   const { id, ultima_em, nao_lidas, arquivada, atendimento } = conversa;
+  const { envios, reconciliar } = saida;
+  const locais = useMemo(() => envios.filter(m => m.conversa_id === id), [envios, id]);
+  const mensagens = useMemo(() => salvas || locais.length ? juntarMensagens(salvas ?? [], locais) : null, [salvas, locais]);
   const ultima = mensagens?.at(-1);
+  const enviando = locais.some(m => m.emFila !== undefined);
+  const responderAgora = ultima && !ultima.saida && !ultima.importada && ultima.estado === "recebida";
+  const acaoAgente = atendimento === "equipe" || mensagens?.some(m => m.resposta_agente_a)
+    ? "Voltar para o agente" : "Passar para o agente";
+  const aviso = conversa.aviso_repasse || (atendimento === "aguardando" && ultima?.decisao_agente && motivos[ultima.decisao_agente]);
+  const mudou = passagem && (passagem.mensagemId !== (ultima?.id ?? null) || passagem.atendimento !== atendimento);
+  const semConfirmacao = ultima && ["enviando", "incerta", "falhou"].includes(ultima.estado);
 
   const marcar = useCallback(async () => {
     if (!nao_lidas || !ultima_em) return;
@@ -55,6 +78,7 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
         if (error) { setErro("Não foi possível carregar as mensagens."); return; }
         setErro("");
         const recentes = data.reverse();
+        reconciliar(recentes);
         setMensagens((antes) => {
           if (!antes?.length || !recentes.length) return recentes;
           const indice = antes.findIndex((m) => m.id === recentes[0].id);
@@ -64,7 +88,7 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
         if (config.marcar_lida && !document.hidden && noFim.current) void marcar();
       });
     return () => { ativo = false; };
-  }, [id, revisao, config.marcar_lida, marcar]);
+  }, [id, revisao, config.marcar_lida, marcar, reconciliar]);
 
   useLayoutEffect(() => {
     const el = rolagem.current;
@@ -90,8 +114,8 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
   }, []);
 
   async function anteriores() {
-    if (carregando || !mensagens?.length) return;
-    const primeira = mensagens[0];
+    if (carregando || !salvas?.length) return;
+    const primeira = salvas[0];
     setCarregando(true);
     const { data, error } = await createClient().from("chat_mensagens").select("*").eq("conversa_id", id)
       .or(`criada_em.lt.${primeira.criada_em},and(criada_em.eq.${primeira.criada_em},id.lt.${primeira.id})`)
@@ -123,31 +147,50 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
   async function assumir() {
     setAlterando(true);
     const { error } = await createClient().from("chat_conversas").update({ atendimento: "equipe" })
-      .eq("id",id).eq("arquivada",false).eq("atendimento","aguardando").select("id").single();
+      .eq("id",id).eq("arquivada",false).eq("atendimento", atendimento === "novo" ? "novo" : "aguardando").select("id").single();
     setAlterando(false);
     atualizar();
     if (error) return toast("A conversa mudou. Confira quem está atendendo.", "error");
-    toast("A equipe assumiu o atendimento.");
+    setFalhaPassagem("");
   }
 
-  async function retomarAgente() {
-    if (!ultima || retomando || !confirm("Enviar uma resposta do agente pelo WhatsApp e repassar a conversa para a equipe?")) return;
-    setRetomando(true);
+  function abrirPassagem() {
+    if (!salvas || passando || enviando) return toast("Aguarde a atualização das mensagens.", "error");
+    setFalhaPassagem("");
+    setPassagem({ mensagemId: ultima?.id ?? null, atendimento });
+  }
+
+  async function passarAgente(umaResposta = false) {
+    if (!passagem || passando || mudou || semConfirmacao || enviando) return;
+    setPassando(true);
+    setPassagem(undefined);
     try {
-      await chamarChat({ acao: "retomarAgente", numeroId: conversa.numero_id, conversaId: id, mensagemId: ultima.id });
-      toast("Resposta do agente enviada. A conversa ficou na fila da equipe.");
+      const r = await chamarChat<{ respondeu?: boolean }>({
+        acao: umaResposta ? "retomarAgente" : "passarAgente", numeroId: conversa.numero_id, conversaId: id, ...passagem,
+      });
+      if (umaResposta || r.respondeu) toast("O agente enviou a resposta.");
     } catch (e) {
-      toast(erroChat(e), "error");
+      setFalhaPassagem(erroChat(e));
     } finally {
-      setRetomando(false);
+      setPassando(false);
       atualizar();
     }
+  }
+
+  function enviarMensagem(texto: string, anexo?: File, substituir?: string) {
+    noFim.current = true;
+    setNova(false);
+    setFalhaPassagem("");
+    saida.enviar(conversa, texto, anexo, substituir);
   }
 
   function mostrarFicha() {
     if (window.matchMedia("(min-width: 1280px)").matches) setPainel(!painel);
     else setModal(true);
   }
+
+  const ficha = <Perfil pessoa={conversa} atualizar={atualizar} revisaoPedidos={revisaoPedidos}
+    notas={<NotasInternas mensagens={salvas ?? []} habilitado={config.ativo && config.notas_internas} atualizar={atualizar} />} />;
 
   return (
     <>
@@ -162,30 +205,36 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
             </span>
           </button>
           {nao_lidas > 0 && !config.marcar_lida && <IconButton size="toque" title="Marcar como lida" aria-label="Marcar como lida" onClick={marcar}><CheckCheck className="size-4" /></IconButton>}
-          {atendimento !== "equipe" && <IconButton size="toque" title={arquivada ? "Reabrir" : "Encerrar e arquivar"} disabled={alterando}
+          {atendimento !== "equipe" && <IconButton size="toque" title={arquivada ? "Reabrir" : "Encerrar e arquivar"} disabled={alterando || enviando}
             aria-label={arquivada ? "Reabrir conversa" : "Arquivar conversa"} onClick={arquivar}>
             {arquivada ? <ArchiveRestore className="size-[18px]" /> : <Archive className="size-[18px]" />}
           </IconButton>}
           <IconButton size="toque" title="Ficha do contato" aria-label="Ficha do contato" onClick={mostrarFicha}><ContactRound className="size-[18px]" /></IconButton>
         </header>
-        {!arquivada && atendimento && atendimento !== "novo" && <div className={`flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 sm:px-4 ${
-          atendimento === "agente" ? "bg-berinjela-50" : atendimento === "aguardando" ? "bg-atencao-bg text-atencao-text" : "bg-salvia-bg text-salvia-text"}`}>
-          <div role="status" className="min-w-0 text-xs leading-relaxed">
+        {!arquivada && <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border px-3 py-1.5 sm:px-4 ${
+          atendimento === "agente" ? "bg-berinjela-50" : atendimento === "aguardando" ? "bg-atencao-bg text-atencao-text" :
+          atendimento === "equipe" ? "bg-salvia-bg text-salvia-text" : "bg-neutro-50"}`}>
+          <div role="status" className="min-w-0 grow text-xs leading-relaxed">
             <span className="flex items-center gap-1.5 font-semibold">
               {atendimento === "agente" ? <Bot className="size-4 shrink-0" /> : <Users className="size-4 shrink-0" />}
-              {atendimento === "agente" ? "Agente preparando a resposta" : atendimento === "aguardando" ? "Aguardando equipe" : "Com a equipe"}
+              {atendimento === "agente" ? (conversa.agente_respondendo ? "Agente preparando a resposta" : "Com o agente") :
+                atendimento === "aguardando" ? "Aguardando equipe" : atendimento === "equipe" ? "Com a equipe" : "Nova conversa"}
             </span>
-            {conversa.aviso_repasse && <span className="mt-0.5 block">{conversa.aviso_repasse}</span>}
-            {conversa.aviso_repasse && atendimento === "aguardando" && ultima && !ultima.saida &&
-              numero?.estado === "conectado" && config.ativo && config.automatico &&
-              <button type="button" disabled={retomando || alterando} onClick={retomarAgente}
-                className="flex min-h-10 cursor-pointer items-center gap-1.5 font-semibold underline underline-offset-2 disabled:opacity-60">
-                <Bot className="size-4 shrink-0" />{retomando ? "Preparando resposta…" : "Responder com o agente"}
-              </button>}
+            {aviso && <span className="mt-0.5 block">{aviso}</span>}
+            {atendimento === "agente" && !conversa.agente_respondendo &&
+              <span className="mt-0.5 block">Aguardando a próxima mensagem do cliente.</span>}
           </div>
-          {atendimento === "equipe" ?
-            <Button variant="ghost" size="sm" loading={alterando} title="Encerrar e arquivar a conversa" onClick={arquivar}><Archive className="size-4" /> Encerrar</Button> :
-            <Button variant="secondary" size="sm" loading={alterando} onClick={assumir}>Assumir</Button>}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {atendimento !== "agente" && numero?.estado === "conectado" &&
+              <Button type="button" variant="ghost" size="sm" disabled={!salvas || enviando || alterando}
+                className="px-2!" loading={passando} onClick={abrirPassagem}><Bot className="size-4" />{acaoAgente}</Button>}
+            {atendimento === "equipe" ?
+              <Button variant="secondary" size="sm" disabled={enviando} loading={alterando} title="Encerrar e arquivar a conversa" onClick={arquivar}><Archive className="size-4" /> Encerrar</Button> :
+              <Button variant="secondary" size="sm" loading={alterando} onClick={assumir}>Assumir</Button>}
+          </div>
+          {falhaPassagem && <p role="alert" className="w-full pb-1 text-xs leading-relaxed text-erro-text">{falhaPassagem}{" "}
+            {/OpenAI|pausado/.test(falhaPassagem) && <Link href="/configuracoes?aba=agente" className="underline">Configurar agente</Link>}
+          </p>}
         </div>}
         <div ref={rolagem} role="log" aria-label="Mensagens" aria-live="polite" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f7f4f0] px-3 [overflow-anchor:none] sm:px-5"
           onScroll={(e) => {
@@ -202,7 +251,9 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
               <MessagesSquare className="mx-auto mb-3 size-6" />Envie a primeira mensagem para {nome}.
             </div>}
             {mensagens?.map((m,i) => <div key={m.id}>
-              <Bolha m={m} mostrarDia={!i || diaChat(m.criada_em) !== diaChat(mensagens[i-1].criada_em)} />
+              <Bolha m={m} mostrarDia={!i || diaChat(m.criada_em) !== diaChat(mensagens[i-1].criada_em)}
+                repetir={m.estado === "falhou" && atendimento !== "agente" && !arquivada && numero?.estado === "conectado" &&
+                  locais.some(l => l.id === m.id) ? () => enviarMensagem(m.texto, m.anexo, m.id) : undefined} />
             </div>)}
           </div>
         </div>
@@ -211,7 +262,7 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
         }}>Ir ao fim da conversa</button>}
         {atendimento === "agente" && <p className="border-t border-border p-4 text-center text-xs leading-relaxed text-neutro-500">Assuma para responder no lugar do agente.</p>}
         {numero?.estado === "conectado" ? <div className={atendimento === "agente" ? "hidden" : "contents"}>
-          <Compositor conversa={conversa} config={config} ultimaId={ultima?.id} atualizar={atualizar}
+          <Compositor conversa={conversa} config={config} ultimaId={ultima?.id} enviarMensagem={enviarMensagem} passar={abrirPassagem}
             atalhos={atalhos} gerenciar={gerenciar} assumir={assumir} />
         </div> :
           <Link href="/configuracoes?aba=whatsapp" className="block border-t border-border p-4 text-center text-sm text-atencao-text underline">Reconectar WhatsApp para enviar mensagens</Link>}
@@ -220,10 +271,33 @@ export function Janela({ conversa, numero, config, atalhos, gerenciar, voltar, a
         <div className="mb-3 flex h-[72px] items-center justify-between"><h2 className="text-sm font-semibold">Contato</h2>
           <IconButton aria-label="Fechar ficha" onClick={() => setPainel(false)}><X className="size-4" /></IconButton>
         </div>
-        <Perfil pessoa={conversa} atualizar={atualizar} revisaoPedidos={revisaoPedidos} />
+        {ficha}
       </aside>}
+      <Modal open={!!passagem} onClose={() => setPassagem(undefined)} title={acaoAgente} maxWidth="max-w-md">
+        <div className="space-y-4 text-sm leading-relaxed">
+          {!config.ativo ? <p>O agente está pausado. Ative o agente para passar esta conversa.</p> :
+            mudou ? <p role="alert">A conversa mudou. Confira a última mensagem antes de continuar.</p> :
+            semConfirmacao || enviando ? <p>O último envio está pendente ou falhou. Confira a entrega antes de passar a conversa.</p> :
+            <>
+              <p className="font-medium [overflow-wrap:anywhere]">{responderAgora
+                ? `A última mensagem de ${nome} está sem resposta. O agente vai responder agora pelo WhatsApp.`
+                : `O agente vai aguardar a próxima mensagem de ${nome}. Nenhuma mensagem será enviada agora.`}</p>
+              <p className="text-neutro-700">Ele continua o atendimento até precisar da equipe. Você pode assumir a conversa a qualquer momento.</p>
+            </>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setPassagem(undefined)}>Cancelar</Button>
+            {!config.ativo ? <Link href="/configuracoes?aba=agente" className="inline-flex min-h-11 items-center px-2 font-semibold text-rosa underline">Configurar agente</Link> :
+              !mudou && !semConfirmacao && !enviando &&
+              <Button onClick={() => passarAgente()}><Bot className="size-4" />{responderAgora ? "Passar e responder" : "Passar e aguardar"}</Button>}
+          </div>
+          {config.ativo && config.automatico && !mudou && !enviando && responderAgora && atendimento === "aguardando" && conversa.aviso_repasse &&
+            <button className="min-h-10 w-full cursor-pointer text-xs font-semibold underline underline-offset-2" onClick={() => passarAgente(true)}>
+              Enviar só uma resposta e devolver à equipe
+            </button>}
+        </div>
+      </Modal>
       <Modal open={modal} onClose={() => setModal(false)} title="Ficha do contato" maxWidth="max-w-sm">
-        <Perfil pessoa={conversa} atualizar={atualizar} revisaoPedidos={revisaoPedidos} />
+        {ficha}
       </Modal>
     </>
   );

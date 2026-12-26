@@ -92,6 +92,7 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     await db.exec("reset role; insert into clientes(nome,telefone) values ('Anterior','84977778888')");
     assert.equal((await row("select cliente_id from chat_caixa where id=$1",[antiga.conversa_id])).cliente_id,null);
     await db.exec(await readFile("supabase/migrations/20261226033806_vinculo_nono_digito_chat.sql","utf8"));
+    await db.exec(await readFile("supabase/migrations/20261226040336_alternancia_agente_equipe_chat.sql","utf8"));
     assert.equal((await row("select cliente_confirmado from chat_caixa where id=$1",[antiga.conversa_id])).cliente_confirmado,true);
     assert.equal((await conversa()).cliente_id,null);
     await db.exec(`reset role; insert into clientes(nome,telefone) values ('Fernanda','84987654321');
@@ -255,6 +256,74 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     assert.equal(await cadastrar(novoConvite),true);
     assert.equal((await buscar(oi)).cliente_nome,"Nome já cadastrado");
     assert.equal(await convite(recebido),null);
+    // Uma conversa transferida manualmente pode continuar mesmo em modo de sugestões.
+    const falar = (externo_id, extras={}) => receber(externo_id,{telefone:"5584990019911",...extras});
+    const transferir = async (m, estado="aguardando", numero=conta) => (await row(
+      "select chat_passar_agente($1,$2,$3,$4) as id",[numero,m.conversa_id,m.id,estado])).id;
+    const responderNoAgente = (m, decisao="continuar") => row(`insert into chat_mensagens
+      (numero_id,conversa_id,saida,estado,texto,resposta_agente_a,decisao_agente,nota_agente)
+      values($1,$2,true,'enviada','Veja os sabores.',$3,$4,'{"interesse":"Caixa para presente"}') returning *`,
+      [conta,m.conversa_id,m.id,decisao]);
+    await db.exec("set role authenticated; update chat_agente set automatico=false; set role service_role");
+    const entrada = await falar("transferir");
+    const turno = () => buscar(entrada);
+    assert.equal((await turno()).atendimento,"aguardando");
+    await assert.rejects(transferir(entrada,"aguardando",outra),/indisponível/);
+    await assert.rejects(transferir(entrada,"equipe"),/indisponível/);
+    await assert.rejects(transferir({...entrada,id:crypto.randomUUID()}),/última mensagem/);
+    assert.equal(await transferir(entrada),entrada.id);
+    assert.equal((await turno()).agente_respondendo,true);
+    await assert.rejects(transferir(entrada),/indisponível/);
+    const aceita = await responderNoAgente(entrada);
+    assert.equal((await turno()).atendimento,"agente");
+    assert.equal((await turno()).agente_respondendo,false);
+    assert.doesNotMatch((await turno()).previa,/presente/);
+    const mesmoSegundo = new Date(Math.floor(Date.parse(aceita.criada_em)/1000)*1000).toISOString();
+    const seguida = await falar("continua",{criada_em:mesmoSegundo});
+    assert.equal((await turno()).agente_respondendo,true);
+    const assumida = await falar("humana",{criada_em:mesmoSegundo});
+    await assert.rejects(responderNoAgente(seguida),/não está mais responsável/);
+    const entregue = await responderNoAgente(assumida,"humano");
+    assert.equal((await turno()).atendimento,"aguardando");
+    assert.equal(await transferir(entregue),null);
+    assert.equal((await turno()).atendimento,"agente");
+    await assert.rejects(transferir(entregue),/indisponível/);
+    const novaEntrada = await falar("interromper");
+    const assumir = () => db.exec(`set role authenticated; update chat_conversas set atendimento='equipe'
+      where id='${entrada.conversa_id}'; set role service_role`);
+    await assumir();
+    assert.equal((await turno()).atendimento,"equipe");
+    await assert.rejects(responderNoAgente(novaEntrada),/não está mais responsável/);
+    assert.equal(await transferir(novaEntrada,"equipe"),novaEntrada.id);
+    const incerta = await responderNoAgente(novaEntrada);
+    await db.query("update chat_mensagens set estado='incerta' where id=$1",[incerta.id]);
+    assert.equal((await turno()).atendimento,"aguardando");
+    assert.match((await turno()).aviso_repasse,/entrega/);
+    await assert.rejects(transferir(incerta),/última mensagem/);
+    await db.exec(`set role authenticated; update chat_agente set automatico=true,continuo=true;
+      update chat_conversas set arquivada=true where id='${entrada.conversa_id}'; set role service_role`);
+    await assert.rejects(transferir(incerta,"novo"),/indisponível/);
+    const automatica = await falar("automatica");
+    assert.equal((await turno()).agente_respondendo,true);
+    const enviada = await responderNoAgente(automatica);
+    await db.query("update chat_numeros set estado='desconectado' where id=$1",[outra]);
+    assert.equal((await turno()).atendimento,"agente");
+    await db.query("update chat_numeros set estado='desconectado' where id=$1",[conta]);
+    assert.equal((await turno()).atendimento,"aguardando");
+    await assert.rejects(transferir(enviada),/indisponível/);
+    await db.query("update chat_numeros set estado='conectado' where id=$1",[conta]);
+    assert.equal(await transferir(enviada),null);
+    await db.exec("set role authenticated; update chat_agente set ativo=false");
+    assert.equal((await turno()).atendimento,"aguardando");
+    assert.match((await turno()).aviso_repasse,/pausado/);
+    await assert.rejects(transferir(automatica),/permission denied/);
+    await assert.rejects(db.query("update chat_conversas set agente_desde=now()"),/permission denied/);
+    await assert.rejects(db.query("update chat_mensagens set nota_agente=null"),/permission denied/);
+    const lerNota = () => row("select nota_agente from chat_mensagens where id=$1",[aceita.id]);
+    assert.equal((await lerNota()).nota_agente.interesse,"Caixa para presente");
+    await db.exec(`set app.uid='${crypto.randomUUID()}'`);
+    assert.equal(await lerNota(),undefined);
+    await db.exec(`set app.uid='${membro}'`);
     await db.exec("set role authenticated");
     await assert.rejects(convite(),/permission denied/);
     await assert.rejects(cadastrar(token),/permission denied/);
@@ -262,6 +331,7 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     assert.equal((await row("select count(*)::int n from chat_atalhos where agente")).n,3);
     const atalho = "insert into chat_atalhos(codigo,titulo,mensagem) values ($1,'Retirada','Qual dia?')";
     await assert.rejects(db.query(atalho,["cadastro"]),/check constraint/);
+    await assert.rejects(db.query(atalho,["agente"]),/check constraint/);
     await assert.rejects(db.query(atalho,["/retirada"]),/check constraint/);
     await db.query(atalho,["retirada"]);
     assert.equal((await row("select agente from chat_atalhos where codigo='retirada'")).agente,false);

@@ -16,12 +16,13 @@ import { buscaChat, chamarChat, diaChat, erroChat, exibirTelefone, horarioChat, 
 import type { Atalho, ClienteChat, Configuracao, Conversa, Numero } from "@/lib/types/chat";
 import { Avatar, BuscarCliente, Perfil } from "./perfil";
 import { Janela } from "./janela";
+import { useEnvios } from "./use-envios";
 import { PreferenciasChat } from "./configuracao";
 import { GerenciarAtalhos } from "./atalhos";
 
 type Pessoa = Conversa | ClienteChat;
 const ajustes = ["Filtros", "Atalhos", "Preferências"] as const;
-const filtros = ["Abertas", "Aguardando equipe", "Com a equipe", "Não lidas", "Arquivadas"] as const;
+const filtros = ["Abertas", "Aguardando equipe", "Com a equipe", "Com o agente", "Não lidas", "Arquivadas"] as const;
 type Filtro = typeof filtros[number];
 const acao = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors";
 const conectar = "/configuracoes?aba=whatsapp";
@@ -113,6 +114,7 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
   const [revisao, setRevisao] = useState(0);
   const [revisaoPedidos, setRevisaoPedidos] = useState(0);
   const atualizar = useCallback(() => setRevisao((v) => v + 1), []);
+  const saida = useEnvios(atualizar);
   const conectados = numeros.filter((n) => n.estado === "conectado");
   const pessoa = detalhe && ("vinculo" in detalhe ? verClientes && detalhe.cliente_id === selecao :
     !verClientes && detalhe.id === selecao) ? detalhe : null;
@@ -165,6 +167,7 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
       if (filtro === "Não lidas") conversas.gt("nao_lidas", 0);
       if (filtro === "Aguardando equipe") conversas.eq("atendimento", "aguardando");
       if (filtro === "Com a equipe") conversas.eq("atendimento", "equipe");
+      if (filtro === "Com o agente") conversas.eq("atendimento", "agente");
       const query = verClientes ?
         db.from("chat_diretorio").select("*").order("cliente_nome").order("cliente_id") : conversas;
       if (termo.trim()) query.ilike("busca", buscaChat(termo));
@@ -292,7 +295,7 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
                     </span>
                     {conversa && (numeros.length > 1 || ["agente","aguardando"].includes(conversa.atendimento)) && <span className="mt-1.5 flex items-center gap-2 text-[11px] text-neutro-500">
                       {conversa.atendimento === "aguardando" && <Badge tone="atencao" className="shrink-0 text-[11px]">Na fila</Badge>}
-                      {conversa.atendimento === "agente" && <Badge className="shrink-0 text-[11px]"><Bot className="size-3.5" /> Respondendo</Badge>}
+                      {conversa.atendimento === "agente" && <Badge className="shrink-0 text-[11px]"><Bot className="size-3.5" /> {conversa.agente_respondendo ? "Respondendo" : "Com o agente"}</Badge>}
                       {numeros.length > 1 && <span className="truncate">{numeros.find((n) => n.id === conversa.numero_id)?.nome}</span>}
                     </span>}
                     {!conversa && !!c.apelidos.length && <span className="mt-1 block truncate text-xs text-rosa">{c.apelidos.join(" · ")}</span>}
@@ -316,7 +319,7 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
               </div>
             </div>
           </section> :
-          <Janela atalhos={atalhos} gerenciar={() => setOpcoes("Atalhos")} key={pessoa.id} conversa={pessoa} numero={numeros.find((n) => n.id === pessoa.numero_id)} config={config} voltar={voltar} revisao={revisao} revisaoPedidos={revisaoPedidos} atualizar={atualizar} />}
+          <Janela saida={saida} atalhos={atalhos} gerenciar={() => setOpcoes("Atalhos")} key={pessoa.id} conversa={pessoa} numero={numeros.find((n) => n.id === pessoa.numero_id)} config={config} voltar={voltar} revisao={revisao} revisaoPedidos={revisaoPedidos} atualizar={atualizar} />}
       <Modal open={!!opcoes} title="Configurações do chat" onClose={() => setOpcoes(null)} maxWidth="max-w-xl">
         <div className="mb-5 flex rounded-xl bg-neutro-100 p-1">
           {ajustes.map(a => <button key={a} type="button" aria-pressed={opcoes === a}

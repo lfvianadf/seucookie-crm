@@ -28,7 +28,7 @@ export function GerenciarAtalhos({ atalhos: iniciais, aoMudar }: { atalhos: Atal
     <form className="space-y-4" onSubmit={e => {
       e.preventDefault();
       const { id, codigo, mensagem, titulo, agente } = edicao;
-      if (["cadastro","cartao","sugerir","atalhos","assumir"].includes(codigo))
+      if (["cadastro","cartao","sugerir","atalhos","assumir","agente"].includes(codigo))
         return setErro("O Chat já usa esse comando. Escolha outro atalho.");
       if (atalhos.some(a => a.codigo === codigo && a.id !== id))
         return setErro("Esse atalho já existe. Escolha outro nome.");
@@ -101,6 +101,6 @@ export function GerenciarAtalhos({ atalhos: iniciais, aoMudar }: { atalhos: Atal
         }}><Trash2 className="size-4" /></IconButton>
       </div>)}
     </div>
-    <p className="border-t border-border pt-3 text-xs leading-relaxed text-neutro-500">Os comandos /cadastro, /cartao, /assumir e /sugerir aparecem quando a ação está disponível.</p>
+    <p className="border-t border-border pt-3 text-xs leading-relaxed text-neutro-500">Os comandos /cadastro, /cartao, /assumir, /agente e /sugerir aparecem quando a ação está disponível.</p>
   </div>;
 }

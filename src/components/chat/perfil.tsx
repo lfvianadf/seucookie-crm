@@ -177,8 +177,8 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
 
 type Pedido = Omit<Awaited<ReturnType<typeof buscarPedidosDoCliente>>[number], "tipo_venda">;
 
-export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos }: {
-  pessoa: Pessoa; atualizar: () => void; iniciar?: () => void; revisaoPedidos: number;
+export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
+  pessoa: Pessoa; atualizar: () => void; iniciar?: () => void; revisaoPedidos: number; notas?: React.ReactNode;
 }) {
   const [editar, setEditar] = useState(false);
   const [historico, setHistorico] = useState<{ id: string; pedidos: Pedido[]; saldo: number }>();
@@ -213,6 +213,7 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos }: {
         <Button variant="ghost" size="sm" onClick={() => setEditar(true)}><Pencil className="size-3.5" />Editar nome e apelidos</Button>
         {iniciar && <Button onClick={iniciar} className="mt-2 w-full">Iniciar conversa</Button>}
       </div>
+      {notas}
       <div className="space-y-2 border-t border-border pt-4">
         <h3 className="text-xs font-semibold tracking-wide text-neutro-500 uppercase">Cliente no CRM</h3>
         {cliente && <>

@@ -44,6 +44,16 @@ function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
         return Response.json(credenciais.get(body.p_chave) || null);
       }
       if (tabela === "chat_abrir") return Response.json(conversa.id);
+      if (tabela === "chat_passar_agente") {
+        const fila = dados.chat_conversas?.find(c => c.id === body.p_conversa && c.numero_id === body.p_numero);
+        const ultima = dados.chat_mensagens.find(m => m.conversa_id === fila?.id);
+        if (!fila || fila.atendimento !== body.p_atendimento || fila.agente_desde || ultima?.id !== body.p_mensagem)
+          return Response.json({code:"P0001"},{status:400});
+        const entrada = ultima.saida || ultima.importada ? null : ultima.id;
+        Object.assign(fila, { atendimento: "aguardando", agente_desde: ultima.criada_em,
+          agente_entrada: entrada, agente_inicio: entrada ? new Date().toISOString() : null });
+        return Response.json(entrada);
+      }
       if (tabela === "chat_criar_convite") return Response.json("12345678-aaaa-4444-8fff-222222222222");
       if (tabela === "chat_cadastrar") return Response.json(body.p_token === "12345678-aaaa-4444-8fff-222222222222");
       if (tabela === "chat_receber") {
@@ -340,6 +350,7 @@ test("o envio reserva o ID, evita duplicar após timeout e entrega documento com
   assert.equal(corpo.number,conversa.telefone);
   assert.equal(corpo.linkPreview,false);
   assert.equal(corpo.track_id,pedido.id);
+  assert.equal(corpo.delay,0);
   const incerta = {...pedido,id:id(),texto:"incerta"};
   assert.equal((await enviar(incerta)).estado,"incerta");
   assert.equal((await enviar(incerta)).estado,"incerta");
@@ -357,6 +368,37 @@ test("o envio reserva o ID, evita duplicar após timeout e entrega documento com
   arquivo.set("arquivo",new File(["teste"],"teste.html",{type:"text/html"}));
   assert.match((await enviar(arquivo)).erro,/formato/);
   assert.equal(chamadas.filter(c=>c.path==="/send/media").length,1);
+});
+
+test("fila rastreia o envio sem confundir aceite com entrega, sem reenviar em caso de dúvida", async t => {
+  const original = globalThis.setTimeout;
+  t.mock.method(globalThis,"setTimeout",(fn,ms,...args)=>original(fn,[12000,35000].includes(ms)?0:ms,...args));
+  const mensagem = {fromMe:true,track_source:"seucookie",chatid:conversa.telefone+"@s.whatsapp.net"};
+  let resultado = "Delivered";
+  const {enviar,chamadas,dados} = ambiente(t,{},(path,body)=>{
+    if (path==="/message/find") return {messages:[{...mensagem,track_id:body.track_id,messageid:"wa-"+body.track_id,status:resultado}]};
+    return {status:"Queued",messageid:"wa-"+body.track_id};
+  });
+  const acao = {acao:"enviar",numeroId:linha.id,conversaId:conversa.id,id:id(),texto:"Oi!",fila:"sim"};
+  assert.equal((await enviar(acao)).estado,"enviando");
+  assert.equal(dados.chat_mensagens[0].estado,"entregue");
+  assert.equal(chamadas.find(c=>c.path==="/send/text").body.async,true);
+  assert.equal(chamadas.find(c=>c.path==="/message/find").body.track_id,acao.id);
+  assert.equal((await enviar(acao)).estado,"entregue");
+  assert.equal(chamadas.filter(c=>c.path==="/send/text").length,1);
+  resultado="Failed";
+  await enviar({...acao,id:id()});
+  assert.equal(dados.chat_mensagens[1].estado,"falhou");
+  resultado="Sent";
+  mensagem.chatid="5584998897766@s.whatsapp.net";
+  const pendente = {...acao,id:id()};
+  await enviar(pendente);
+  assert.equal(dados.chat_mensagens[2].estado,"incerta");
+  assert.equal(chamadas.filter(c=>c.path==="/send/text").length,3);
+  await enviar({...pergunta,message:{...mensagem,chatid:conversa.telefone+"@s.whatsapp.net",track_id:pendente.id,status:"Sent",
+    messageid:"wa-"+pendente.id}},"/webhook/"+linha.id,false);
+  assert.equal(dados.chat_mensagens[2].estado,"enviada");
+  assert.equal(dados.chat_mensagens.length,3);
 });
 
 test("o modo sugestão respeita fontes ativas, minimiza dados e não usa pedidos de outro telefone", async (t) => {
@@ -500,6 +542,106 @@ test("após configurar a chave, a equipe pode retomar apenas a entrada pendente 
   assert.equal(chamadas.at(-1).body.text,"Vou conferir!\n\nA equipe vai atender.");
   assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.params.get("criada_em")==="gte."+ultima.criada_em));
   assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.body?.resposta_agente_a===ultima.id));
+});
+
+const respostaModelo = (valor) => ({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify(valor)}]}]});
+const nota = { interesse:"Caixa de presente", pedido:"6 cookies", valor:"R$ 54,90", pendencia:"Escolher os sabores" };
+
+test("passar após a resposta da equipe espera a próxima entrada sem enviar nada", async t => {
+  const fila = {id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"equipe"};
+  const ultima = {id:id(),conversa_id:conversa.id,criada_em:new Date().toISOString(),saida:true,estado:"enviada"};
+  const {enviar,credenciais,chamadas,dados} = ambiente(t,{chat_conversas:[fila],chat_mensagens:[ultima],
+    chat_agente:[{...agente,ativo:false,automatico:false}]});
+  const acao = {acao:"passarAgente",numeroId:linha.id,conversaId:fila.id,mensagemId:ultima.id,atendimento:"equipe"};
+  assert.equal((await enviar(acao,"",false)).status,401);
+  assert.match((await enviar(acao)).erro,/pausado/);
+  dados.chat_agente[0].ativo = true;
+  assert.match((await enviar(acao)).erro,/chave/);
+  credenciais.set("openai","teste");
+  assert.match((await enviar({...acao,mensagemId:id()})).erro,/mudou/);
+  assert.equal((await enviar(acao)).respondeu,false);
+  assert.equal(fila.agente_entrada,null);
+  assert.ok(fila.agente_desde);
+  assert.match((await enviar(acao)).erro,/mudou/);
+  assert.equal(chamadas.length,0);
+  await enviar({acao:"chave",remover:true});
+  assert.equal(fila.agente_desde,null);
+  assert.match(fila.aviso_repasse,/chave/);
+});
+
+test("a transferência explícita permite diálogo contínuo e mantém a nota fora do WhatsApp", async t => {
+  const fila = {id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"equipe"};
+  const ultima = {id:id(),numero_id:linha.id,conversa_id:conversa.id,criada_em:new Date().toISOString(),
+    saida:false,via_kanban:false,importada:false,estado:"recebida",texto:"A caixa com 6 sai por R$ 54,90?"};
+  const {enviar,credenciais,chamadas,dados,registros} = ambiente(t,{chat_conversas:[fila],chat_mensagens:[ultima],
+    chat_agente:[{...agente,automatico:false,notas_internas:true,repasse:"Agora é com a equipe."}]},path =>
+    path==="/v1/responses" ? respostaModelo({acao:"continuar",resposta:"Quais sabores prefere?",nota}) :
+      {messageid:"WA-RESPOSTA",status:"Sent"});
+  credenciais.set("openai","teste");
+  const acao = {acao:"passarAgente",numeroId:linha.id,conversaId:fila.id,mensagemId:ultima.id,atendimento:"equipe"};
+  assert.equal((await enviar(acao)).respondeu,true);
+  const [modelo,,whatsapp] = chamadas;
+  assert.equal(modelo.body.text.format.type,"json_schema");
+  assert.equal(modelo.body.text.format.strict,true);
+  assert.ok(modelo.body.text.format.schema.required.includes("nota"));
+  assert.equal(modelo.body.store,false);
+  assert.equal(whatsapp.body.text,"Quais sabores prefere?");
+  assert.doesNotMatch(JSON.stringify(whatsapp.body),/Caixa de presente|Escolher os sabores|nota_agente|equipe/);
+  const reserva = dados.chat_mensagens.at(-1);
+  assert.deepEqual(reserva.nota_agente,nota);
+  assert.equal(reserva.decisao_agente,"continuar");
+  assert.equal(reserva.resposta_agente_a,ultima.id);
+  assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.params.get("via_kanban")==="eq.false"));
+  assert.ok((await enviar(acao)).erro);
+  assert.equal(chamadas.filter(c=>c.path==="/send/text").length,1);
+});
+
+test("simulação separa nota e resposta, limita valores e devolve assuntos sensíveis à equipe", async t => {
+  const repasse = "Vou chamar a equipe.";
+  let modelo = {acao:"conferir",resposta:"A equipe vai verificar o horário.",nota};
+  const {enviar,credenciais,chamadas,dados} = ambiente(t,{chat_agente:[{...agente,automatico:true,notas_internas:true,repasse}]},
+    () => respostaModelo(modelo));
+  credenciais.set("openai","teste");
+  const simular = teste => enviar({acao:"sugerir",simularContinuo:true,teste});
+  assert.equal((await simular("quero um atendente")).decisao,"humano");
+  assert.equal((await simular("Já paguei")).decisao,"pedido");
+  assert.equal(chamadas.length,0);
+  const r = await simular("Estão abertos?");
+  assert.equal(r.decisao,"conferir");
+  assert.equal(r.sugestao,modelo.resposta+"\n\n"+repasse);
+  assert.equal(r.nota.valor,"");
+  modelo = {acao:"continuar",resposta:"Temos essa opção.",nota};
+  const unica = await enviar({acao:"sugerir",teste:"Tem caixa?"});
+  assert.equal(unica.sugestao,modelo.resposta+"\n\n"+repasse);
+  assert.notEqual(unica.decisao,"continuar");
+  dados.chat_agente[0].notas_internas=false;
+  assert.equal((await simular("Quero uma caixa")).nota,undefined);
+  assert.equal(chamadas.at(-1).body.text.format.schema.required.includes("nota"),false);
+  modelo = {acao:"acao-invalida",resposta:"Não enviar",nota};
+  assert.equal((await simular("oi")).sugestao,repasse);
+  assert.ok(chamadas.every(c=>c.path==="/v1/responses"));
+  assert.equal(dados.chat_mensagens.length,0);
+});
+
+test("resumo solicitado pela equipe é privado, independe do WhatsApp e respeita o controle das notas", async t => {
+  const m = {id:id(),conversa_id:conversa.id,via_kanban:false,saida:false,estado:"recebida",
+    texto:"Quero a caixa de R$ 54,90. Meu contato é 84999992222 e meu e-mail é exemplo@exemplo.com"};
+  const {enviar,credenciais,chamadas,dados,registros} = ambiente(t,{
+    chat_mensagens:[m],chat_agente:[{...agente,notas_internas:true}]},()=>respostaModelo(nota));
+  credenciais.set("openai","teste");
+  const acao = {acao:"gerarNota",conversaId:conversa.id,mensagemId:m.id};
+  assert.equal((await enviar(acao,"",false)).status,401);
+  assert.ok((await enviar({...acao,mensagemId:id()})).erro);
+  assert.equal(chamadas.length,0);
+  assert.ok((await enviar(acao)).ok);
+  assert.deepEqual(m.nota_agente,nota);
+  assert.equal(chamadas.length,1);
+  assert.equal(chamadas[0].path,"/v1/responses");
+  assert.doesNotMatch(chamadas[0].body.input,/exemplo|84999992222|cliente_id|nota_agente/);
+  assert.ok(registros.filter(r=>r.metodo==="PATCH").every(r=>Object.keys(r.body).join()==="nota_agente"));
+  dados.chat_agente[0].notas_internas=false;
+  assert.match((await enviar(acao)).erro,/notas/);
+  assert.equal(chamadas.length,1);
 });
 
 test("o cadastro público só valida convites individuais e o agente não recebe o link privado", async t => {
