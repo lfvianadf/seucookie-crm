@@ -63,9 +63,9 @@ export function PedidosKanban({
   useEffect(() => {
     const supabase = createClient();
     // Busca a venda completa após o commit, mantendo o mês e o filtro da tela.
-    const canal = supabase.channel("pedidos-do-site")
+    const canal = supabase.channel("pedidos-da-loja")
       .on("postgres_changes", {
-        event: "INSERT", schema: "public", table: "pedidos", filter: "origem=eq.site",
+        event: "INSERT", schema: "public", table: "pedidos", filter: "origem=in.(site,whatsapp)",
       }, () => router.refresh())
       .subscribe();
     let ocultoDesde = 0;
@@ -216,6 +216,7 @@ export function PedidosKanban({
                     <span className="min-w-0">
                       <span className="block text-[15px] font-bold wrap-anywhere group-hover:text-rosa">{p.clientes?.nome ?? "Cliente avulso"}</span>
                       <span className="mt-0.5 block text-[13px] wrap-anywhere text-neutro-500">{p.pedido_itens.map(formatarItemPedido).join(" · ")}</span>
+                      {p.origem === "whatsapp" && p.observacoes && <span className="mt-1 block text-xs text-neutro-500">{p.observacoes.replace(/^WhatsApp · /,"")}</span>}
                     </span>
                   </span>
                   <span className="text-[13px] text-neutro-500 max-lg:col-span-2 max-lg:row-start-3">
@@ -274,13 +275,16 @@ export function PedidosKanban({
                         <ArrowUpRight className="size-4 shrink-0 text-neutro-400 group-hover:text-rosa" />
                       </span>
                       <span className="mt-3 block text-sm leading-relaxed wrap-anywhere text-neutro-700">{p.pedido_itens.map(formatarItemPedido).join(" · ")}</span>
-                      {p.clientes?.endereco && (
+                      {p.origem === "whatsapp" && p.observacoes && (
+                        <span className="mt-1 block text-xs leading-relaxed text-neutro-500">{p.observacoes.replace(/^WhatsApp · /,"")}</span>
+                      )}
+                      {p.origem !== "whatsapp" && p.clientes?.endereco && (
                         <span className="mt-1 flex items-center gap-1 text-xs text-neutro-500">
                           <MapPin className="size-3.5 shrink-0" /><span className="truncate">{p.clientes.endereco}</span>
                         </span>
                       )}
                       <span className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-3">
-                        <Badge tone={ORIGEM_TONE[p.origem]}>{ORIGEM_LABEL[p.origem]}{p.origem === "site" && ` #${p.id.slice(0, 8)}`}</Badge>
+                        <Badge tone={ORIGEM_TONE[p.origem]}>{ORIGEM_LABEL[p.origem]}{(p.origem === "site" || p.origem === "whatsapp") && ` #${p.id.slice(0, 8)}`}</Badge>
                         <span className={`text-[15px] font-bold ${status === "cancelado" ? "text-neutro-500 line-through" : ""}`}>{formatarMoeda(p.valor_total)}</span>
                       </span>
                       <SituacaoPagamento pedido={p} />

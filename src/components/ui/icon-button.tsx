@@ -1,36 +1,30 @@
-import type { ButtonHTMLAttributes } from "react";
+import Link from "next/link";
+import { Loader2 } from "lucide-react";
+import type { ButtonHTMLAttributes, ComponentProps } from "react";
 
-type Tone = "neutral" | "destructive";
-
-const TONE_CLASSES: Record<Tone, string> = {
+const tons = {
   neutral: "text-neutro-500 hover:bg-berinjela-50 hover:text-berinjela",
+  secondary: "border border-border-strong bg-white text-berinjela hover:bg-berinjela-50 hover:border-neutro-400",
+  primary: "bg-rosa text-white hover:bg-rosa-hover shadow-sm",
   destructive: "text-neutro-500 hover:bg-erro-bg hover:text-erro",
 };
-
-// "toque" = alvo de 44px, mínimo confortável no celular. Usado nas listas
-// mobile, onde não existe hover pra revelar a ação.
-const SIZE_CLASSES = {
-  sm: "size-11 sm:size-9",
-  toque: "h-11 w-11",
-} as const;
+type Estilo = { tone?: keyof typeof tons; size?: "sm" | "toque"; className?: string };
+function estilo({ tone = "neutral", size = "sm", className = "" }: Estilo) {
+  return `inline-flex size-11 ${size === "sm" ? "computador:size-9" : ""} shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px] [&>svg]:shrink-0 ${tons[tone]} ${className}`;
+}
 
 export function IconButton({
-  tone = "neutral",
-  size = "sm",
-  className = "",
-  children,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  tone?: Tone;
-  size?: keyof typeof SIZE_CLASSES;
-}) {
+  tone, size, className, children, title, loading, disabled, ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & Estilo & { loading?: boolean }) {
   return (
-    <button
-      type="button"
-      className={`flex ${SIZE_CLASSES[size]} shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-30 ${TONE_CLASSES[tone]} ${className}`}
-      {...props}
-    >
-      {children}
+    <button type="button" data-dica={title || props["aria-label"]} aria-label={title}
+      disabled={disabled || loading} aria-busy={loading || undefined}
+      className={estilo({tone, size, className})} {...props}>
+      {loading ? <Loader2 aria-hidden className="animate-spin" /> : children}
     </button>
   );
+}
+
+export function IconLink({ tone, size, className, children, ...props }: ComponentProps<typeof Link> & Estilo & { "aria-label": string }) {
+  return <Link data-dica={props["aria-label"]} className={estilo({tone, size, className})} {...props}>{children}</Link>;
 }

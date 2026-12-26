@@ -31,7 +31,7 @@ export async function salvarAutomacao(dados: Regra, id?: string) {
   const regra = z.object({
     nome: z.string().trim().min(1).max(80),
     etapa: z.enum(["novo","em_producao","pronto","saiu_entrega","entregue","cancelado"]),
-    origem: z.enum(["site","manual","ifood"]).nullable(),
+    origem: z.enum(["site","manual","ifood","whatsapp"]).nullable(),
     numero_id: z.uuid().nullable(),
     mensagem: z.string().trim().min(1).max(1000),
     cartao: z.boolean(),

@@ -12,7 +12,7 @@ export function PageHeader({ title, description, action }: {
         {description && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-neutro-500">{description}</p>}
       </div>
       {action && (
-        <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:has-[>:nth-child(2)]:w-full max-sm:[&>*]:grow">
+        <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:[&>button:not([data-dica])]:grow">
           {action}
         </div>
       )}

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Menu } from "lucide-react";
+import { DicaAcao } from "@/components/ui/dica-acao";
 import { Sidebar } from "@/components/sidebar";
 
 export function DashboardShell({
@@ -51,6 +52,7 @@ export function DashboardShell({
 
   return (
     <div className={`flex flex-col bg-neutro-50 computador:h-dvh computador:flex-row computador:overflow-hidden ${chat ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
+      <DicaAcao />
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:p-3">
         Ir para o conteúdo
       </a>

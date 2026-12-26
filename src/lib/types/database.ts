@@ -8,7 +8,7 @@ export type PedidoStatus =
   | "entregue"
   | "cancelado";
 
-export type PedidoOrigem = "site" | "manual" | "ifood";
+export type PedidoOrigem = "site" | "manual" | "ifood" | "whatsapp";
 
 export type PedidoTipoVenda = "varejo" | "encomenda";
 

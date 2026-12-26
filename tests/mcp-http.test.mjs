@@ -161,9 +161,15 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       clients.push(client); return client;
     };
     const a = await connect(token()), b = await connect(token({ sub: userB }));
-    const { tools } = await a.listTools(); assert.equal(tools.length,57);
+    const { tools } = await a.listTools(); assert.equal(tools.length,58);
     for (const t of tools) assert.equal(t.annotations.destructiveHint, !t.annotations.readOnlyHint, t.name);
     assert.ok(tools.find((t) => t.name === 'consultar').annotations.readOnlyHint);
+    const menu = await a.callTool({ name: 'consultar_cardapio', arguments: {} });
+    assert.equal(menu.structuredContent.produtos[0].nome, 'Cookie');
+    assert.equal(menu.structuredContent.produtos[0].disponivel, true);
+    assert.equal(menu.structuredContent.produtos[0].estoque, 17);
+    assert.ok(!JSON.stringify(menu.structuredContent).includes(receitaId));
+    assert.ok(requests.some(r => r.url.startsWith('/rest/v1/produtos') && new URL(r.url, 'https://teste.invalid').searchParams.get('codigo_natal') === 'is.null'));
     const [ra, rb] = await Promise.all([a.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } }), b.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } })]);
     assert.equal(JSON.parse(ra.content[0].text).registros[0].nome,userA);
     assert.equal(JSON.parse(rb.content[0].text).registros[0].nome,userB);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, Bot, CheckCheck, ContactRound, MessagesSquare, Users, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Bot, CheckCheck, ContactRound, MessagesSquare, UserRoundCheck, Users, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -160,15 +160,15 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
     setPassagem({ mensagemId: ultima?.id ?? null, atendimento });
   }
 
-  async function passarAgente(umaResposta = false) {
+  async function passarAgente() {
     if (!passagem || passando || mudou || semConfirmacao || enviando) return;
     setPassando(true);
     setPassagem(undefined);
     try {
       const r = await chamarChat<{ respondeu?: boolean }>({
-        acao: umaResposta ? "retomarAgente" : "passarAgente", numeroId: conversa.numero_id, conversaId: id, ...passagem,
+        acao: "passarAgente", numeroId: conversa.numero_id, conversaId: id, ...passagem,
       });
-      if (umaResposta || r.respondeu) toast("O agente enviou a resposta.");
+      if (r.respondeu) toast("Conversa com o agente.");
     } catch (e) {
       setFalhaPassagem(erroChat(e));
     } finally {
@@ -226,13 +226,12 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {atendimento !== "agente" && numero?.estado === "conectado" &&
-              <Button type="button" variant="ghost" size="sm" disabled={!salvas || enviando || alterando}
-                className="px-2!" loading={passando} onClick={abrirPassagem}><Bot className="size-4" />{acaoAgente}</Button>}
+              <IconButton aria-label={acaoAgente} disabled={!salvas || enviando || alterando} loading={passando} onClick={abrirPassagem}><Bot /></IconButton>}
             {atendimento === "equipe" ?
-              <Button variant="secondary" size="sm" disabled={enviando} loading={alterando} title="Encerrar e arquivar a conversa" onClick={arquivar}><Archive className="size-4" /> Encerrar</Button> :
-              <Button variant="secondary" size="sm" loading={alterando} onClick={assumir}>Assumir</Button>}
+              <IconButton tone="secondary" aria-label="Encerrar e arquivar a conversa" disabled={enviando} loading={alterando} onClick={arquivar}><Archive /></IconButton> :
+              <IconButton tone="secondary" loading={alterando} aria-label="Assumir conversa" onClick={assumir}><UserRoundCheck /></IconButton>}
           </div>
-          {falhaPassagem && <p role="alert" className="w-full pb-1 text-xs leading-relaxed text-erro-text">{falhaPassagem}{" "}
+          {falhaPassagem && !(falhaPassagem.startsWith("Envio sem confirmação") && ultima?.resposta_agente_a && ["enviada","entregue","lida"].includes(ultima.estado)) && <p role="alert" className="w-full pb-1 text-xs leading-relaxed text-erro-text">{falhaPassagem}{" "}
             {/OpenAI|pausado/.test(falhaPassagem) && <Link href="/configuracoes?aba=agente" className="underline">Configurar agente</Link>}
           </p>}
         </div>}
@@ -290,10 +289,6 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
               !mudou && !semConfirmacao && !enviando &&
               <Button onClick={() => passarAgente()}><Bot className="size-4" />{responderAgora ? "Passar e responder" : "Passar e aguardar"}</Button>}
           </div>
-          {config.ativo && config.automatico && !mudou && !enviando && responderAgora && atendimento === "aguardando" && conversa.aviso_repasse &&
-            <button className="min-h-10 w-full cursor-pointer text-xs font-semibold underline underline-offset-2" onClick={() => passarAgente(true)}>
-              Enviar só uma resposta e devolver à equipe
-            </button>}
         </div>
       </Modal>
       <Modal open={modal} onClose={() => setModal(false)} title="Ficha do contato" maxWidth="max-w-sm">

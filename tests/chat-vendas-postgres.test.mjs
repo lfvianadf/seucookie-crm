@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(process.env.PGLITE_MODULE).href : "@electric-sql/pglite");
+
+test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a venda uma única vez", async () => {
+  const db = new PGlite();
+  const scalar = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
+  try {
+    await db.exec(`create role anon; create role authenticated; create schema auth;
+      create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
+      create function auth.role() returns text language sql as $$ select current_user::text $$;
+      grant usage on schema auth to anon, authenticated;`);
+    await db.exec((await readFile("supabase/schema.sql", "utf8")).replace('create extension if not exists "pgcrypto";', ""));
+    const migrar = async (nome) => db.exec(await readFile("supabase/migrations/" + nome + ".sql", "utf8"));
+    for (const nome of [
+      "2026-07-13_qtd_estoque_produtos", "2026-07-13_estoque_pedido_itens_update_delete",
+      "2026-07-13_buscar_cliente_por_telefone", "2026-07-14_tipo_produto_box",
+      "2026-07-14_pedido_item_composicao", "2026-08-04_preco_variavel_box",
+      "2026-08-06_perdas", "2026-08-29_telefone_digitos", "2026-08-31_tipo_venda_e_canal",
+      "2026-08-31c_encomenda_acerto",
+    ]) await migrar(nome);
+    await db.exec("grant select, insert on all tables in schema public to anon, authenticated; set role anon");
+    await assert.rejects(db.query("insert into clientes(nome,telefone) values ('Teste','84900000000') returning id"), /row-level security/);
+    await db.exec("reset role");
+    await migrar("20261215165030_checkout_site");
+    await migrar("20261215165632_uuid_pedido_site");
+    await migrar("20261215170522_catalogo_natal_site");
+    await migrar("20261215174755_estorno_cookies_cancelamento");
+    await db.exec("grant update, delete on pedidos, pedido_itens, pedido_item_composicao, produtos to authenticated");
+
+
+    await db.exec(`
+      create role service_role bypassrls;
+      create table auth.users (id uuid primary key, created_at timestamptz default now(), email_confirmed_at timestamptz, is_anonymous boolean default false, deleted_at timestamptz);
+      insert into auth.users (id,email_confirmed_at) values (gen_random_uuid(),now());
+      create schema storage;
+      create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int);
+      create table storage.objects(bucket_id text);
+      create schema chat_privado;
+      create schema vault;
+      create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text);
+      create view vault.decrypted_secrets as select name, secret as decrypted_secret from vault.secrets;
+      create function vault.create_secret(valor text,chave text) returns void language sql security definer as $$insert into vault.secrets(name,secret) values(chave,valor)$$;
+      create function vault.update_secret(chave_id uuid,valor text) returns void language sql security definer as $$update vault.secrets set secret=valor where id=chave_id$$;
+      grant usage on schema vault to service_role;
+      grant select on all tables in schema vault to service_role;
+      grant delete on vault.secrets to service_role;
+      alter table pedidos add column pagamento_recebido boolean;
+      grant usage on schema auth to service_role;
+      grant all on all tables in schema public to service_role;`);
+    for (const nome of [
+      "20261226013812_chat_whatsapp", "20261226015520_vinculo_cliente_chat",
+      "20261226023418_resposta_e_repasse_chat", "20261226023429_atalhos_e_cadastro_chat",
+      "20261226033806_vinculo_nono_digito_chat", "20261226040336_alternancia_agente_equipe_chat",
+      "20261226152016_atendimento_vendas_whatsapp",
+      "20261226152223_identificar_pedidos_pelo_historico",
+    ]) await migrar(nome);
+    const cookie = await scalar("insert into produtos(nome,preco,acrescimo_box,qtd_estoque) values ('Nutella',10.90,1.99,12) returning id");
+    const caixa = await scalar("insert into produtos(nome,preco,tipo_produto,qtd_cookies_box) values ('Combo',20,'box',2) returning id");
+    await db.query("insert into produto_box_itens values ($1,$2)",[caixa,cookie]);
+    const conta = await scalar("insert into chat_numeros(nome,servidor,instancia,estado) values ('Loja','servidor','a','conectado') returning id");
+    const consulta = "select chat_confirmar_pedido($1,$2,$3,$4,$5)";
+    const args = () => [conta, ...Array.from({length:4}, () => crypto.randomUUID())];
+    for (const papel of ["anon","authenticated"]) {
+      await db.exec("set role " + papel);
+      await assert.rejects(scalar("select chat_pix()"),/permission denied/);
+      await assert.rejects(scalar(consulta,args()),/permission denied/);
+      await assert.rejects(db.query("update chat_agente set continuo=false"),/permission denied/);
+      await assert.rejects(db.query("update chat_mensagens set proposta_agente='{}'"),/permission denied/);
+    }
+    await db.exec("set role service_role");
+    assert.equal(await scalar("select ativo and automatico and continuo from chat_agente"),true);
+    assert.equal(await scalar("select count(*)::int from chat_bases where ativa and conteudo like '%Rua O Marizal, 1762%'"),1);
+    assert.equal(await scalar("select chat_pix()"), null);
+    await scalar("select chat_pix('00000000000022','Loja Antiga')");
+    assert.deepEqual(await scalar("select chat_pix('00000000000012','Loja Teste')"),{nome:"Loja Teste",final:"0012"});
+    const produto = { produto:cookie,nome:"Nutella",quantidade:2 };
+    const proposta = { endereco:"Rua O Marizal, 1762, Lagoa Nova", pagamento:"pix", nome:"Clara", cliente:null, recebimento:"retirada", total:6976, itens:[
+      {...produto,preco:1090,composicao:[]},
+      {produto:caixa,nome:"Combo",preco:2398,quantidade:2,composicao:[produto]},
+    ]};
+    const conversa = await scalar("select chat_abrir($1,'558498765432')",[conta]);
+    const receber = texto => scalar("insert into chat_mensagens(numero_id,conversa_id,saida,estado,texto,criada_em) select $1,$2,false,'recebida',$3,greatest(clock_timestamp(),ultima_em+interval '1 microsecond') from chat_conversas where id=$2 returning id",[conta,conversa,texto]);
+    const resumir = async (dados=proposta,estado="enviada") => {
+      const entrada=await receber("Quero dois avulsos e duas caixas. Vou retirar. Sou Clara.");
+      return scalar(`insert into chat_mensagens(numero_id,conversa_id,saida,estado,texto,resposta_agente_a,decisao_agente,proposta_agente,criada_em)
+        select $1,$2,true,$3,'Confira o resumo',$4,'continuar',$5,greatest(clock_timestamp(),ultima_em+interval '1 microsecond') from chat_conversas where id=$2 returning id`,[conta,conversa,estado,entrada,JSON.stringify(dados)]);
+    };
+    const vender = (aceite,resumo) => scalar(consulta,[conta,conversa,aceite,resumo,crypto.randomUUID()]);
+    const estoque = () => scalar("select qtd_estoque from produtos where id=$1",[cookie]);
+    const contagem = () => scalar("select count(*)::int from pedidos");
+    let resumo = await resumir();
+    await assert.rejects(vender(await receber("Confirmo, mas mude para um"),resumo),/confirmação/);
+    await assert.rejects(vender(await receber("Confirmo"),resumo),/confirmação/);
+    resumo = await resumir();
+    await db.query("update chat_mensagens set criada_em=now()-interval '21 minutes' where id=$1",[resumo]);
+    await assert.rejects(vender(await receber("Confirmo"),resumo),/confirmação/);
+    resumo = await resumir();
+    await db.query("update produtos set preco=11.9 where id=$1",[cookie]);
+    await assert.rejects(vender(await receber("Confirmo"),resumo),/preço/);
+    await db.query("update produtos set preco=10.9,qtd_estoque=5 where id=$1",[cookie]);
+    resumo = await resumir();
+    await assert.rejects(vender(await receber("Sim!"),resumo),/disponibilidade|sabores/);
+    assert.equal(await estoque(),5);
+    await db.query("update produtos set qtd_estoque=12 where id=$1",[cookie]);
+    resumo = await resumir({...proposta,recebimento:"uber_loja"});
+    await assert.rejects(vender(await receber("Confirmo"),resumo),/confirmação/);
+    resumo = await resumir({...proposta,total:500});
+    await assert.rejects(vender(await receber("Confirmo"),resumo),/total/);
+    assert.equal(await contagem(),0);
+    assert.equal(await scalar("select count(*)::int from clientes"),0);
+    assert.equal(await estoque(),12);
+    resumo = await resumir();
+    const aceite = await receber("Sim, confirmo!");
+    const codigo = await vender(aceite,resumo);
+    assert.match(codigo,/Pedido #[a-f0-9]{8} registrado! Retirada pelo cliente. Total de R\$ 69,76/);
+    assert.match(codigo,/00000000000012/);
+    assert.equal(await scalar("select count(*)::int from chat_avisos"),1);
+    assert.match(await scalar("select texto from chat_avisos"),/2× Combo.*2× Nutella/);
+    assert.doesNotMatch(await scalar("select texto from chat_mensagens where resposta_agente_a=$1",[aceite]),/00000000000012/);
+    await assert.rejects(vender(aceite,resumo));
+    await assert.rejects(vender(await receber("Confirmo"),resumo));
+    assert.equal(await contagem(),1);
+    assert.equal(await estoque(),6);
+    assert.equal(await scalar("select quantidade from pedido_item_composicao"),4);
+    const pedido = (await db.query("select * from pedidos")).rows[0];
+    assert.equal(pedido.status,"novo");
+    assert.equal(pedido.origem,"whatsapp");
+    assert.equal(pedido.pagamento_recebido,false);
+    assert.equal(Number(pedido.valor_total),69.76);
+    assert.equal(await scalar("select cliente_id from chat_caixa where cliente_confirmado"),pedido.cliente_id);
+    assert.equal(await scalar("select telefone from clientes"),"84998765432");
+    assert.equal(await scalar("select pedido_agente_id from chat_mensagens where resposta_agente_a=$1",[aceite]),pedido.id);
+    resumo=await resumir({...proposta,recebimento:"uber_cliente",cliente:pedido.cliente_id,nome:""});
+    await db.query("update chat_numeros set estado='desconectado' where id=$1",[conta]);
+    await assert.rejects(vender(await receber("Confirmo"),resumo));
+    assert.equal(await contagem(),1);
+    await db.exec("update pedidos set status='cancelado'");
+    assert.equal(await estoque(),12);
+    await db.exec("update chat_numeros set estado='conectado'; update chat_conversas set atendimento='novo'");
+    resumo=await resumir({...proposta,recebimento:"uber_cliente",cliente:pedido.cliente_id,nome:""});
+    assert.match(await vender(await receber("Pode fechar o pedido"),resumo),/Uber solicitado e pago pelo cliente/);
+    assert.equal(await scalar("select count(*)::int from clientes"),1);
+    assert.equal(await contagem(),2);
+    resumo=await resumir({...proposta,pagamento:"cartao",cliente:pedido.cliente_id,nome:""});
+    await assert.rejects(vender(await receber("Confirmo"),resumo),/pedido em aberto/);
+    await db.exec("update pedidos set status='entregue' where status='novo'");
+    resumo=await resumir({...proposta,pagamento:"cartao",cliente:pedido.cliente_id,nome:""});
+    const cartao = await receber("Confirmo");
+    const link=await vender(cartao,resumo);
+    assert.match(link,/gerar o link/);
+    assert.doesNotMatch(link,/00000000000012/);
+    assert.equal(await scalar("select atendimento from chat_caixa"),"aguardando");
+    assert.equal(await scalar("select count(*)::int from chat_avisos where texto like '%link de pagamento%'"),1);
+    await db.exec("update chat_conversas set atendimento='novo'");
+    const id = await resumir();
+    await db.query("update chat_mensagens set estado='incerta' where id=$1",[id]);
+    assert.equal(await scalar("select atendimento from chat_caixa"),"aguardando");
+    await db.query("update chat_mensagens set estado='entregue' where id=$1",[id]);
+    assert.equal(await scalar("select atendimento from chat_caixa"),"agente");
+    assert.equal(await scalar("select aviso_repasse from chat_caixa"),null);
+    // O próprio checkout do site grava e baixa antes de abrir o WhatsApp.
+    await db.exec("reset role; update produtos set qtd_estoque=2, disponivel=true where nome='Nutella'; set role anon");
+    const site = await scalar("select criar_pedido_site($1,'Clara','84998765432',$2)",[crypto.randomUUID(),
+      JSON.stringify([{produto:cookie,quantidade:2,preco_unitario:10.90}])]);
+    const codigoSite=site.slice(0,8);
+    await assert.rejects(scalar("select chat_resumo_site($1,$2)",[conversa,codigoSite]),/permission denied/);
+    await db.exec("set role service_role");
+    assert.equal(await estoque(),0);
+    const vendas=await contagem();
+    const semCodigo=await resumir({...proposta,cliente:pedido.cliente_id});
+    await assert.rejects(vender(await receber("Confirmo"),semCodigo),/pedido em aberto/);
+    const outro = await scalar("select chat_abrir($1,'5584999991201')",[conta]);
+    const dadosSite = (c) => scalar("select chat_resumo_site($1,$2)",[c,codigoSite]);
+    assert.equal(await dadosSite(outro),null);
+    const dados = await dadosSite(conversa);
+    assert.equal(dados.id,site);
+    assert.equal(dados.total,2180);
+    assert.equal(dados.itens[0].nome,"Nutella");
+    const existente={...proposta,cliente:pedido.cliente_id,nome:"",itens:dados.itens,total:dados.total,pedido_site:site};
+    await receber("Oi, o que eu fiz no site vai ser retirada com Pix.");
+    const adulterado = await resumir({...existente,itens:[{...dados.itens[0],quantidade:9}]});
+    await assert.rejects(vender(await receber("Confirmo"),adulterado),/pedido do site/);
+    const ajuste = await resumir(existente);
+    const completou=await vender(await receber("Confirmo"),ajuste);
+    assert.match(completou,new RegExp("#"+codigoSite+" do site atualizado"));
+    assert.equal(await contagem(),vendas);
+    assert.equal(await estoque(),0);
+    assert.equal(await scalar("select count(*)::int from pedido_itens where pedido_id=$1",[site]),1);
+    assert.equal(await scalar("select origem from pedidos where id=$1",[site]),"site");
+    assert.match(await scalar("select observacoes from pedidos where id=$1",[site]),/Retirada.*Pix/);
+    assert.equal(await dadosSite(conversa),null);
+    const repeticao=await resumir(existente);
+    await assert.rejects(vender(await receber("Confirmo"),repeticao),/pedido do site/);
+    assert.equal(await contagem(),vendas);
+    assert.equal(await scalar("select count(*)::int from chat_avisos where pedido_id=$1",[site]),1);
+  } finally {
+    await db.close();
+  }
+});

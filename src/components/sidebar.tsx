@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { logout } from "@/lib/actions/auth";
+import { AvisosEquipe } from "./avisos-equipe";
 import { LogoutButton } from "@/components/logout-button";
 
 const SECOES = [
@@ -180,7 +181,7 @@ export function Sidebar({
             </Fragment>
           ))}
         </div>
-        <div className="shrink-0 border-t border-border px-3 pt-1.5">{item(CONFIG)}</div>
+        <div className="shrink-0 border-t border-border px-3 pt-1.5"><AvisosEquipe navegar={onNavigate} />{item(CONFIG)}</div>
       </nav>
 
       <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

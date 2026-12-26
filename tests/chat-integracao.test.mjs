@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
 import { atender } from "../supabase/functions/chat-whatsapp/integracao.ts";
 import { conexao, mensagemWhatsApp, mesmoDestino, servidorValido, tipoArquivo } from "../supabase/functions/chat-whatsapp/whatsapp.ts";
-import { cardapio, respostaOpenAI } from "../supabase/functions/chat-whatsapp/agente.ts";
+import { cardapio } from "../supabase/functions/chat-whatsapp/cardapio.ts";
+import { prepararVenda } from "../supabase/functions/chat-whatsapp/venda.ts";
+import { respostaOpenAI } from "../supabase/functions/chat-whatsapp/agente.ts";
 import { comandoChat, filtrarAtalhos, personalizarAtalho } from "../src/lib/atalhos-chat.ts";
 
 const url = "https://teste.invalid";
@@ -23,10 +25,14 @@ const agente = { nome: "Equipe", modelo: "gpt-5.4-mini", ativo: true, atendiment
 // Usa o cliente Supabase real com transporte local e nunca sai pela rede.
 function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
   const registros = [], chamadas = [], tarefas = [];
+  const temporizador = globalThis.setTimeout;
+  if (!tabelas.testarSilencio) t.mock.method(globalThis,"setTimeout",(fn,ms,...args) =>
+    temporizador(fn,ms===10000 ? 1 : ms,...args));
   const dados = {
     chat_equipe: [{ usuario_id: id(), gerencia_integracoes: true }], chat_numeros: [linha], chat_caixa: [conversa],
     chat_agente: [agente], chat_bases: [], chat_mensagens: [], ...tabelas,
   };
+  for (const m of dados.chat_mensagens) m.via_kanban ??= false;
   const credenciais = new Map([[linha.id,token]]);
   const db = createClient(url, "chave-teste", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -38,6 +44,8 @@ function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
       if (u.pathname === "/auth/v1/user") return Response.json({ id: dados.chat_equipe[0]?.usuario_id ?? id() });
       if (u.pathname.includes("/object/sign/")) return Response.json({ signedURL: "/object/sign/chat-anexos/teste?token=curto" });
       if (u.pathname.includes("/storage/")) return Response.json({ Key: "teste" });
+      if (tabela === "chat_resumo_site") return Response.json(dados.site || null);
+      if (tabela === "chat_pix") return Response.json({nome:"Recebedor",final:"1234"});
       if (tabela === "chat_openai_configurada") return Response.json(Boolean(credenciais.get("openai")));
       if (tabela === "chat_segredo") {
         if (body.p_valor !== undefined) credenciais.set(body.p_chave,body.p_valor);
@@ -54,15 +62,20 @@ function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
           agente_entrada: entrada, agente_inicio: entrada ? new Date().toISOString() : null });
         return Response.json(entrada);
       }
+      if (tabela === "chat_confirmar_pedido") {
+        if (dados.recusarPedido) return Response.json({ code: "P0202" }, { status: 400 });
+        return Response.json("Pedido #abcdef12 registrado!");
+      }
       if (tabela === "chat_criar_convite") return Response.json("12345678-aaaa-4444-8fff-222222222222");
       if (tabela === "chat_cadastrar") return Response.json(body.p_token === "12345678-aaaa-4444-8fff-222222222222");
       if (tabela === "chat_receber") {
         const novas = body.p_mensagens.filter(m => !dados.chat_mensagens.some(r => r.externo_id === m.externo_id))
-          .map(m => ({...m, id:id(), conversa_id:conversa.id, importada: body.p_historico}));
+          .map(m => ({...m, id:id(), conversa_id:conversa.id, via_kanban:false, importada: body.p_historico}));
         dados.chat_mensagens.unshift(...novas);
+        if (novas[0]?.saida && dados.chat_conversas?.[0]) Object.assign(dados.chat_conversas[0],{atendimento:"equipe",agente_desde:null,agente_entrada:null});
         const fila = dados.chat_conversas?.[0];
-        if (fila?.atendimento === "novo" && novas.length) Object.assign(fila, {
-          atendimento:"aguardando", agente_entrada:novas[0].id, agente_inicio:novas[0].criada_em,
+        if (fila && (fila.atendimento === "novo" || fila.agente_desde) && novas.length && !novas[0].saida && !body.p_historico) Object.assign(fila, {
+          atendimento:"aguardando", agente_entrada:novas[0].id, agente_inicio:novas[0].criada_em, agente_desde:fila.agente_desde || novas[0].criada_em,
         });
         return Response.json(novas);
       }
@@ -74,6 +87,10 @@ function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
         if (body.resposta_agente_a && dados.chat_conversas[0].agente_entrada !== body.resposta_agente_a)
           return Response.json({ code:"P0001" }, {status:400});
         dados.chat_mensagens.push(body);
+        if (body.resposta_agente_a) Object.assign(dados.chat_conversas[0], {
+          agente_entrada:null, agente_inicio:null, aviso_repasse:null,
+          ...(body.decisao_agente !== "continuar" && { agente_desde:null }),
+        });
       }
       if (req.method === "PATCH") rows.forEach(row => Object.assign(row,body));
       return Response.json(req.headers.get("Accept")?.includes("vnd.pgrst.object") ? rows[0] ?? null : rows);
@@ -144,7 +161,8 @@ test("a tela não lê o segredo e o atendente sem gestão não configura chaves 
   credenciais.set("openai",chave);
   const config = await enviar({acao:"configuracao"});
   assert.deepEqual(config,{status:200,openai:true,ambiente:false,criacaoDireta:false,gerencia:false});
-  for (const acao of ["chave","listarInstancias","adicionar","conectar","desconectar","removerAcesso","status","sincronizar"]) {
+  assert.equal((await enviar({acao:"configuracao",comPix:true})).pix,undefined);
+  for (const acao of ["chave","pix","listarInstancias","adicionar","conectar","desconectar","removerAcesso","status","sincronizar"]) {
     const res = await enviar({acao,numeroId:linha.id,chave,token,servidor,remover:true,gerencia:true});
     assert.deepEqual(res,{status:403});
   }
@@ -401,16 +419,18 @@ test("fila rastreia o envio sem confundir aceite com entrega, sem reenviar em ca
   assert.equal(dados.chat_mensagens.length,3);
 });
 
-test("o modo sugestão respeita fontes ativas, minimiza dados e não usa pedidos de outro telefone", async (t) => {
+test("o rascunho da equipe respeita fontes ativas, minimiza dados e não usa pedidos de outro telefone", async (t) => {
   const produtos = [
-    {id:"a",nome:"Chocolate",preco:12,acrescimo_box:2,qtd_estoque:3,disponivel:true},
+    {id:"a",nome:"Chocolate",tipo_produto:"cookie",preco:12,acrescimo_box:2,qtd_estoque:3,disponivel:true},
     {id:"b",nome:"Caixa",tipo_produto:"box",preco:60,qtd_cookies_box:6,disponivel:true},
     {id:"c",nome:"Cookie especial",preco:7,codigo_natal:"natal-cookie-50",disponivel:true},
   ];
   const produto_box_itens = [{box_id:"b",cookie_id:"a"}];
   const menu = cardapio(produtos,produto_box_itens);
   assert.equal(menu.length,2);
-  assert.equal(menu[1].sabores[0].adicional,2);
+  assert.equal(menu[0].adicional,2);
+  assert.equal(menu[1].disponivel,false);
+  assert.deepEqual(menu[1].sabores,["Chocolate"]);
   const pedido = {id:id(),status:"pronto",cliente_id:conversa.cliente_id,tipo_venda:"varejo",
     pedido_itens:[{quantidade:1,produtos:{nome:"Cookie"},pedido_item_composicao:[]}],observacoes:"Privado"};
   const contato = {...conversa};
@@ -418,9 +438,9 @@ test("o modo sugestão respeita fontes ativas, minimiza dados e não usa pedidos
     produtos,produto_box_itens,pedidos:[pedido], chat_agente:[{...agente}], chat_caixa:[contato],
     chat_mensagens:[{conversa_id:conversa.id,saida:false,tipo:"texto",texto:"Meu contato 84999998888 e teste@example.com"}],
     chat_bases:[{titulo:"Menu",fonte:"cardapio",ativa:true,conteudo:"Consulte os sabores."},
-      {titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Use o código."},
+      {titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Use os últimos pedidos."},
       {titulo:"Ignorar",fonte:"texto",ativa:false,conteudo:"Pausada"}],
-  },()=>({status:"completed",output:[{content:[{type:"output_text",text:"Olá!"}]}]}));
+  },(_,body)=>body.text ? respostaModelo({acao:"continuar",resposta:"Olá!"}) : ({status:"completed",output:[{content:[{type:"output_text",text:"Olá!"}]}]}));
   const acao = {acao:"sugerir", conversaId:conversa.id};
   assert.match((await enviar(acao)).erro,/chave/);
   credenciais.set("openai","chave-teste");
@@ -431,7 +451,10 @@ test("o modo sugestão respeita fontes ativas, minimiza dados e não usa pedidos
   assert.equal(body.model,agente.modelo);
   assert.doesNotMatch(body.instructions,/Pausada/);
   assert.doesNotMatch(body.input,/84999998888|teste@example|Privado/);
-  assert.deepEqual(JSON.parse(body.input).cardapio,JSON.parse(JSON.stringify(menu)));
+  const vitrine = JSON.parse(body.input).cardapio;
+  assert.equal(vitrine[0].nome,"Chocolate");
+  assert.equal(vitrine[1].disponivel,false);
+  assert.equal(vitrine[0].id,undefined);
   assert.equal(JSON.parse(body.input).pedidosRecentes[0].codigo,"#"+pedido.id.slice(0,8));
   contato.cliente_confirmado=false;
   await enviar(acao);
@@ -456,7 +479,7 @@ test("a barra procura ações e mensagens com acentos sem alterar URLs ou perder
   assert.equal(personalizarAtalho("Oi, {{nome}}!", null),"Oi!");
 });
 
-test("o primeiro texto recebe uma resposta com repasse, só o status autorizado e os atalhos liberados", async (t) => {
+test("o primeiro texto recebe uma resposta sem repasse, só o status autorizado e os atalhos liberados", async (t) => {
   const fila = {id:conversa.id, numero_id:linha.id, arquivada:false, atendimento:"novo"};
   const pedido = { id:"abcde123-aaaa-4444-8fff-222222222222",status:"pronto",cliente_id:conversa.cliente_id,
     tipo_venda:"varejo",valor_total:300,observacoes:"interno" };
@@ -467,7 +490,7 @@ test("o primeiro texto recebe uma resposta com repasse, só o status autorizado 
     chat_atalhos:[{agente:true,titulo:"Menu",mensagem:"https://www.sigaseucookie.com.br/"},
       {agente:false,titulo:"Interno",mensagem:"Não compartilhar"}],
     pedidos:[pedido,{...pedido,id:id(),status:"cancelado"}],
-  },path => path==="/v1/responses" ? {status:"completed",output:[{content:[{type:"output_text",text:"Seu pedido está pronto."}]}]} :
+  },path => path==="/v1/responses" ? respostaModelo({acao:"continuar",resposta:"Seu pedido está pronto."}) :
     {messageid:"WA-ENVIO",status:"Sent"});
   credenciais.set("openai","credencial-teste");
   const hook = (messageid, extras={}) => enviar({...pergunta,message:{...pergunta.message,messageid,
@@ -477,11 +500,11 @@ test("o primeiro texto recebe uma resposta com repasse, só o status autorizado 
   assert.equal(openai.body.model,"gpt-6-luna");
   assert.equal(openai.body.reasoning.effort,"low");
   assert.doesNotMatch(openai.body.input,/Não compartilhar|cancelado|interno|valor_total/);
-  assert.deepEqual(JSON.parse(openai.body.input).pedidosRecentes,[{codigo:"#abcde123",status:"pronto"}]);
+  assert.deepEqual(JSON.parse(openai.body.input).pedidosRecentes,[{codigo:"#abcde123",status:"pronto",total:300,itens:[]}]);
   assert.equal(JSON.parse(openai.body.input).respostasDaLoja.length,1);
-  assert.match(openai.body.instructions,/única resposta automática/);
+  assert.match(openai.body.instructions,/fecha pedidos/);
   assert.equal(whatsapp.path,"/send/text");
-  assert.equal(whatsapp.body.text,"Seu pedido está pronto.\n\n"+repasse);
+  assert.equal(whatsapp.body.text,"Seu pedido está pronto.");
   assert.equal(whatsapp.body.number,conversa.telefone);
   assert.equal(dados.chat_mensagens[1].resposta_agente_a,dados.chat_mensagens[0].id);
   assert.equal(dados.chat_mensagens[1].estado,"enviada");
@@ -493,12 +516,13 @@ test("o primeiro texto recebe uma resposta com repasse, só o status autorizado 
   assert.equal(chamadas.length,3);
 });
 
-test("falha da OpenAI e tomada humana durante a geração não disparam WhatsApp", async t => {
+test("falha da OpenAI encaminha à equipe uma vez e a tomada humana impede a resposta", async t => {
   const fila = {id:conversa.id, numero_id:linha.id, arquivada:false, atendimento:"novo"};
   let tomou = false;
   const {enviar,credenciais,chamadas} = ambiente(t,{
     chat_agente:[{...agente,automatico:true,repasse:"A equipe vai atender."}],chat_conversas:[fila],
   },path => {
+    if (path === "/send/text") return {messageid:"WA-REPASSE",status:"Sent"};
     if (!tomou) return new Response(null,{status:429});
     if (path === "/v1/responses") Object.assign(fila,{atendimento:"equipe",agente_entrada:null});
     return {status:"completed",output:[{content:[{type:"output_text",text:"Oi!"}]}]};
@@ -508,13 +532,13 @@ test("falha da OpenAI e tomada humana durante a geração não disparam WhatsApp
     "/webhook/"+linha.id,false);
   await entrada();
   assert.equal(fila.atendimento,"aguardando");
-  assert.match(fila.aviso_repasse,/Limite/);
+  assert.equal(chamadas.at(-1).body.text,"A equipe vai atender.");
   assert.equal(fila.agente_entrada,null);
   tomou=true;
   fila.atendimento="novo";
   await entrada();
   assert.equal(fila.atendimento,"equipe");
-  assert.equal(chamadas.filter(r=>r.path.startsWith("/send")).length,0);
+  assert.equal(chamadas.filter(r=>r.path.startsWith("/send")).length,1);
 });
 
 test("após configurar a chave, a equipe pode retomar apenas a entrada pendente e sem duplicar o envio", async t => {
@@ -525,9 +549,9 @@ test("após configurar a chave, a equipe pode retomar apenas a entrada pendente 
   const {enviar,credenciais,chamadas,registros} = ambiente(t,{
     chat_agente:[{...agente,automatico:true,repasse:"A equipe vai atender."}],
     chat_conversas:[fila],chat_mensagens:[ultima],
-  },path=>path==="/v1/responses"?{status:"completed",output:[{content:[{type:"output_text",text:"Vou conferir!"}]}]}:
+  },path=>path==="/v1/responses"?respostaModelo({acao:"continuar",resposta:"Vou conferir!"}):
     {messageid:"WA-REPOSTA",status:"Sent"});
-  const acao = {acao:"retomarAgente",numeroId:linha.id,conversaId:conversa.id,mensagemId:ultima.id};
+  const acao = {acao:"passarAgente",numeroId:linha.id,conversaId:conversa.id,mensagemId:ultima.id,atendimento:"aguardando"};
   assert.equal((await enviar(acao,"",false)).status,401);
   assert.ok((await enviar({...acao,mensagemId:id()})).erro);
   fila.atendimento="equipe";
@@ -535,12 +559,12 @@ test("após configurar a chave, a equipe pode retomar apenas a entrada pendente 
   fila.atendimento="aguardando";
   assert.match((await enviar(acao)).erro,/chave/);
   credenciais.set("openai","credencial-teste");
-  assert.equal((await enviar(acao)).ok,true);
+  assert.equal((await enviar(acao)).respondeu,true);
   assert.ok((await enviar(acao)).erro);
   assert.equal(fila.aviso_repasse,null);
   assert.equal(chamadas.filter(r=>r.path==="/send/text").length,1);
-  assert.equal(chamadas.at(-1).body.text,"Vou conferir!\n\nA equipe vai atender.");
-  assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.params.get("criada_em")==="gte."+ultima.criada_em));
+  assert.equal(chamadas.at(-1).body.text,"Vou conferir!");
+  assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.params.get("criada_em")?.startsWith("gte.") && r.params.get("saida")===null));
   assert.ok(registros.some(r=>r.tabela==="chat_mensagens" && r.body?.resposta_agente_a===ultima.id));
 });
 
@@ -602,7 +626,7 @@ test("simulação separa nota e resposta, limita valores e devolve assuntos sens
   const {enviar,credenciais,chamadas,dados} = ambiente(t,{chat_agente:[{...agente,automatico:true,notas_internas:true,repasse}]},
     () => respostaModelo(modelo));
   credenciais.set("openai","teste");
-  const simular = teste => enviar({acao:"sugerir",simularContinuo:true,teste});
+  const simular = teste => enviar({acao:"sugerir",teste});
   assert.equal((await simular("quero um atendente")).decisao,"humano");
   assert.equal((await simular("Já paguei")).decisao,"pedido");
   assert.equal(chamadas.length,0);
@@ -619,12 +643,12 @@ test("simulação separa nota e resposta, limita valores e devolve assuntos sens
   const bloqueada = await simular("Quanto custa?");
   assert.equal(bloqueada.nota.valor,"");
   assert.equal(bloqueada.sugestao,repasse);
-  modelo = {resposta:"A caixa com quatro cookies tem preço inicial de R$ 39,90.",nota};
+  modelo = {acao:"continuar",resposta:"A caixa com quatro cookies tem preço inicial de R$ 39,90.",nota};
   const unica = await enviar({acao:"sugerir",teste:"Meu orçamento é R$ 80,00. Qual o preço inicial da caixa?"});
-  assert.deepEqual(chamadas.at(-1).body.text.format.schema.required,["resposta","nota"]);
+  assert.deepEqual(chamadas.at(-1).body.text.format.schema.required,["resposta","acao","carrinho","nota"]);
   assert.equal(unica.nota.valor,"R$ 80,00 (orçamento do cliente) · A partir de R$ 39,90 (loja)");
-  assert.equal(unica.sugestao,modelo.resposta+"\n\n"+repasse);
-  assert.notEqual(unica.decisao,"continuar");
+  assert.equal(unica.sugestao,modelo.resposta);
+  assert.equal(unica.decisao,"continuar");
   dados.chat_agente[0].notas_internas=false;
   modelo = {acao:"continuar",resposta:"Temos essa opção.",nota};
   const semNota = await simular("Quero uma caixa");
@@ -669,7 +693,7 @@ test("o cadastro público só valida convites individuais e o agente não recebe
   assert.equal(registros.some(r=>r.tabela==="chat_cadastrar"),false);
   assert.deepEqual(await publico({nome:"Ana Costa",telefone:"84999990001",convite}),{status:200,ok:true});
   const link = "https://admin.sigaseucookie.com.br/cadastro#"+convite;
-  dados.chat_mensagens.push({conversa_id:conversa.id,saida:true,texto:link,tipo:"texto"});
+  dados.chat_mensagens.push({conversa_id:conversa.id,saida:true,via_kanban:false,texto:link,tipo:"texto"});
   credenciais.set("openai","credencial-teste");
   await enviar({acao:"sugerir",conversaId:conversa.id});
   assert.ok(!chamadas[0].body.input.includes(convite));
@@ -720,4 +744,199 @@ test("o aviso da fila não expõe a chave nem aceita instruções para alterar o
   job.estado="enviado";
   await avisar({id:job.id});
   assert.equal(chamadas.length,1);
+});
+
+const linhaVenda = { id:id(), nome:"Nutella", disponivel:true,preco:10.9,acrescimo_box:0,qtd_estoque:5,tipo_produto:"cookie",canal:"varejo" };
+const montarPedido = {pagamento:"pix",nome:"Marina",recebimento:"retirada",itens:[{nome:"Nutella",quantidade:2,sabores:[]}]};
+
+test("resumo calcula grupos de caixas, soma avulsos, exige nome e nunca usa preço do modelo", () => {
+  const caixa = {id:id(),nome:"Combo",tipo_produto:"box",preco:20,qtd_cookies_box:2,disponivel:true};
+  const menu = cardapio([{...linhaVenda,acrescimo_box:1.99},caixa,{...linhaVenda,id:id(),nome:"Oreo",qtd_estoque:0}],
+    [{box_id:caixa.id,cookie_id:linhaVenda.id}]);
+  const conferir = (alteracoes={}) => prepararVenda({...montarPedido,...alteracoes},menu,null,"Sou Marina","Rua O Marizal, 1762, Lagoa Nova");
+  assert.equal(conferir({itens:[{...montarPedido.itens[0],preco:1}]}).proposta.total,2180);
+  assert.match(conferir({nome:"inventado"}).pergunta,/Rua O Marizal.*nome/);
+  assert.ok(conferir({recebimento:"uber_loja"}).pendencia);
+  assert.match(conferir({recebimento:"indefinido"}).pergunta,/Uber/);
+  const combo={nome:"Combo",quantidade:2,sabores:[{nome:"Nutella",quantidade:2}]};
+  assert.match(conferir({itens:[{...combo,sabores:[]}]}).pergunta,/2 cookies/);
+  assert.match(conferir({itens:[{nome:"Oreo",quantidade:1}]}).pergunta,/indisponível.*Nutella/);
+  assert.equal(conferir({itens:[combo]}).proposta.total,4796);
+  assert.equal(conferir({itens:[combo,...montarPedido.itens]}).proposta,undefined);
+});
+
+test("simulação conversa até o aceite sem venda e a IA não pode declarar uma venda sozinha",async t=>{
+  let resposta={acao:"continuar",resposta:"",carrinho:montarPedido};
+  const {enviar,registros,chamadas,credenciais,dados}=ambiente(t,{
+    chat_agente:[{...agente,repasse:"Vou chamar a equipe.",notas_internas:true}],
+    produtos:[linhaVenda],chat_bases:[{fonte:"retirada",ativa:true,conteudo:"Rua O Marizal, 1762, Lagoa Nova"},{titulo:"Menu",conteudo:"Preços",fonte:"cardapio",ativa:true}],
+  },()=>respostaModelo(resposta));
+  credenciais.set("openai","chave-teste");
+  const simular=(teste,historicoTeste=[])=>enviar({acao:"sugerir",teste,historicoTeste});
+  const historico=[{autor:"cliente",texto:"Sou Marina, vou retirar os dois de Nutella e pagar via Pix"}];
+  const r=await simular("Quero fechar o pedido",historico);
+  assert.match(r.sugestao,/2× Nutella.*21,80/);
+  assert.match(r.sugestao,/confirmo/);
+  assert.equal(r.decisao,"continuar");
+  assert.equal(r.proposta,undefined);
+  assert.equal(r.nota.valor,"R$ 21,80");
+  assert.equal((await simular("Confirmo",[...historico,{autor:"loja",texto:r.sugestao}])).simulouPedido,true);
+  assert.equal(chamadas.length,1);
+  assert.equal(JSON.parse(chamadas[0].body.input).historico.length,2);
+  assert.ok(!JSON.stringify(chamadas).includes(linhaVenda.id));
+  resposta={acao:"continuar",resposta:"Seu pedido foi confirmado!"};
+  assert.equal((await simular("Já registrou?")).sugestao,"Vou chamar a equipe.");
+  resposta={acao:"continuar",resposta:"O cardápio está em https://www.sigaseucookie.com.br/#cardapio"};
+  assert.match((await simular("Me manda o link?")).sugestao,/https:/);
+  assert.equal((await simular("Tenho alergia a leite")).decisao,"conferir");
+  assert.equal(dados.chat_mensagens.length,0);
+  assert.ok(!registros.some(r=>["chat_confirmar_pedido","pedidos","clientes"].includes(r.tabela)));
+});
+
+test("só o webhook após um resumo do agente pode reservar a venda e enviar o código retornado pelo banco",async t=>{
+  const proposta={id:id(),conversa_id:conversa.id,saida:true,estado:"entregue",proposta_agente:{},tipo:"texto",
+    texto:"Confira a compra",criada_em:new Date(Date.now()-6000).toISOString(),importada:false};
+  const fila={id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"novo",agente_desde:proposta.criada_em};
+  const {enviar,registros,chamadas,credenciais,dados}=ambiente(t,{
+    chat_agente:[{...agente,repasse:"Vou chamar a equipe."}],chat_mensagens:[proposta],chat_conversas:[fila],
+    chat_bases:[{titulo:"Menu",conteudo:"Preços",fonte:"cardapio",ativa:true}],
+  },path=>path==="/send/text"?{messageid:id(),status:"Sent"}:respostaModelo({acao:"continuar",resposta:"Vamos escolher?"}));
+  credenciais.set("openai","chave-teste");
+  const receber=()=>enviar({...pergunta,message:{...pergunta.message,messageid:id(),text:"Confirmo",messageTimestamp:Date.now()}},
+    "/webhook/"+linha.id,false);
+  await receber();
+  const rpc=registros.find(r=>r.tabela==="chat_confirmar_pedido");
+  assert.equal(rpc.body.p_proposta,proposta.id);
+  assert.equal(chamadas.at(-1).body.text,"Pedido #abcdef12 registrado!");
+  assert.equal(chamadas.some(c=>c.path==="/v1/responses"),false);
+  dados.recusarPedido=true;
+  dados.chat_mensagens=[proposta];
+  fila.atendimento="novo";
+  await receber();
+  assert.match(chamadas.at(-1).body.text,/disponibilidade mudou.*[\s\S]+Vou chamar a equipe/);
+  assert.equal(dados.chat_mensagens.at(-1).decisao_agente,"pedido");
+});
+
+test("quatro mensagens em sequência reiniciam os dez segundos, preservam o histórico e geram uma resposta",async t=>{
+  const fila={id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"novo"};
+  const contexto={id:id(),conversa_id:conversa.id,saida:true,estado:"enviada",tipo:"texto",criada_em:new Date(Date.now()-90000).toISOString(),importada:false,texto:"Quais sabores?"};
+  const {enviar,chamadas,credenciais} = ambiente(t,{testarSilencio:true,chat_conversas:[fila],chat_mensagens:[contexto],
+    chat_agente:[{...agente,repasse:"Vou passar para a equipe."}],
+  },path=>path==="/send/text"?{messageid:id(),status:"Sent"}:respostaModelo({acao:"continuar",resposta:"São dois de Nutella, certo?"}));
+  credenciais.set("openai","teste");
+  const aguardando=[];
+  const real = globalThis.setTimeout;
+  t.mock.method(globalThis,"setTimeout",(fn,ms,...args)=>{
+    if (ms===10_000) return aguardando.push(fn);
+    return real(fn,ms,...args);
+  });
+  const proximas=[];
+  const falas=["Oi!","Quero 2 de Nutella","retirada","Pix"];
+  for (const text of falas) {
+    proximas.push(enviar({...pergunta,message:{...pergunta.message,messageid:id(),text,messageTimestamp:Date.now()}},
+      "/webhook/"+linha.id,false));
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.equal(aguardando.length,4);
+  for (let i=0;i<3;i++) aguardando[i]();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(chamadas.length,0);
+  aguardando[3]();
+  await Promise.all(proximas);
+  assert.equal(chamadas.filter(c=>c.path==="/v1/responses").length,1);
+  assert.equal(chamadas.filter(c=>c.path==="/send/text").length,1);
+  const h=JSON.parse(chamadas[0].body.input).historico;
+  assert.deepEqual(h.map(x=>x.texto),[contexto.texto,...falas]);
+});
+test("o resumo reaproveita um pedido conferido do site sem consultar o preço ou a quantidade do carrinho da IA",()=>{
+  const site={id:id(),total:2180,itens:[{nome:"Nutella",produto:id(),quantidade:2,preco:1090,composicao:[]}]};
+  const r=prepararVenda({...montarPedido,itens:[{nome:"Outro",quantidade:90}]},[],id(),"retirada e Pix","Rua O Marizal, 1762, Lagoa Nova",site);
+  assert.equal(r.proposta.pedido_site,site.id);
+  assert.match(r.resumo,/Pedido do site #/);
+  assert.match(r.resumo,/2× Nutella.*21,80/);
+  assert.match(r.resumo,/Rua O Marizal, 1762, Lagoa Nova/);
+  assert.doesNotMatch(r.resumo,/Outro/);
+});
+
+test("o agente recupera os dois de Nutella após um repasse e informa o endereço ao escolher retirada",async t=>{
+  const fila={id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"aguardando"};
+  const mensagens=["Quero 2 de Nutella", "Você prefere entrega ou retirada?", "retirada"].map((texto,i)=>({
+    id:id(),conversa_id:conversa.id,saida:i===1,estado:i===1?"entregue":"recebida",texto,tipo:"texto",importada:false,
+    criada_em:new Date(Date.now()-(5-i)*60000).toISOString(),
+  })).reverse();
+  const {enviar,credenciais,chamadas,registros}=ambiente(t,{
+    chat_agente:[{...agente,repasse:"Vou chamar a equipe."}],chat_mensagens:mensagens,chat_conversas:[fila],
+    produtos:[linhaVenda],chat_bases:[{fonte:"retirada",ativa:true,conteudo:"Rua O Marizal, 1762, Lagoa Nova"},{titulo:"Menu",conteudo:"Preços",fonte:"cardapio",ativa:true}],
+  },p=>p==="/v1/responses"?respostaModelo({acao:"continuar",resposta:"",carrinho:{...montarPedido,pagamento:"indefinido"}}):
+    {messageid:id(),status:"Sent"});
+  credenciais.set("openai","chave-teste");
+  const r=await enviar({acao:"passarAgente",numeroId:linha.id,conversaId:conversa.id,mensagemId:mensagens[0].id,atendimento:"aguardando"});
+  assert.equal(r.respondeu,true);
+  assert.deepEqual(JSON.parse(chamadas[0].body.input).historico.map(m=>m.texto),["Quero 2 de Nutella","Você prefere entrega ou retirada?","retirada"]);
+  assert.match(chamadas.at(-1).body.text,/Rua O Marizal, 1762, Lagoa Nova.*Pix ou cartão/);
+  assert.ok(registros.every(r=>r.tabela!=="chat_confirmar_pedido"));
+});
+
+test("distingue consulta sobre o site de compra existente e não revela a venda a outro número",async t=>{
+  const fila={id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"novo"};
+  const pedido={id:"afede001-aaaa-4444-8fff-222222222222",tipo_venda:"varejo",cliente_id:conversa.cliente_id,origem:"site",status:"novo"};
+  const {enviar,credenciais,chamadas,dados,registros}=ambiente(t,{
+    chat_conversas:[fila],chat_agente:[{...agente,repasse:"Vou chamar a equipe."}],
+    pedidos:[pedido],site:{id:pedido.id,total:2180,itens:[{nome:"Nutella",produto:linhaVenda.id,quantidade:2,preco:1090,composicao:[]}]},
+    chat_bases:[{fonte:"retirada",ativa:true,conteudo:"Rua O Marizal, 1762, Lagoa Nova"},
+      {titulo:"Menu",conteudo:"Preços",fonte:"cardapio",ativa:true},{titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Use os últimos pedidos."}],
+  },(p,b)=>p==="/v1/responses"?respostaModelo({acao:"continuar",resposta:"Confira o cardápio.",carrinho:JSON.parse(b.input).pedidoDoSite?{...montarPedido,itens:[]}:null}):
+    {messageid:id(),status:"Sent"});
+  credenciais.set("openai","chave-teste");
+  async function receber(text) {
+    dados.chat_mensagens=[];
+    Object.assign(fila,{atendimento:"novo",agente_entrada:null});
+    await enviar({...pergunta,message:{...pergunta.message,messageid:id(),text,messageTimestamp:Date.now()}},"/webhook/"+linha.id,false);
+    return chamadas.at(-1).body.text;
+  }
+  assert.equal(await receber("Como faço um pedido no site?"),"Confira o cardápio.");
+  assert.match(await receber("Eu fiz um pedido pelo site"),/2× Nutella.*21,80/);
+  assert.equal(await receber("Fiz um pedido pelo site e quero um atendente"),"Vou chamar a equipe.");
+  const texto="Oi! Fiz o pedido #afede001 pelo site e queria combinar o pagamento e a entrega ou retirada. Vou retirar e pagar por Pix.";
+  assert.match(await receber(texto),/Pedido do site #afede001[\s\S]*2× Nutella.*21,80/);
+  assert.equal(dados.chat_mensagens.at(-1).proposta_agente.pedido_site,pedido.id);
+  dados.chat_caixa=[{...conversa,cliente_confirmado:false}];
+  assert.equal(await receber(texto),"Vou chamar a equipe.");
+  assert.equal(registros.filter(r=>r.tabela==="chat_resumo_site").length,3);
+  assert.equal(registros.filter(r=>r.tabela==="chat_confirmar_pedido").length,0);
+  assert.ok(registros.filter(r=>r.tabela==="pedidos").every(r=>r.params.get("limit")==="5" && r.params.get("cliente_id")==="eq."+conversa.cliente_id));
+});
+
+test("identifica a compra pelos sabores ou pelo valor entre pedidos recentes, sem pedir código",async t=>{
+  const fila={id:conversa.id,numero_id:linha.id,arquivada:false,atendimento:"novo"};
+  const venda=(nome,total)=>({id:id(),cliente_id:conversa.cliente_id,tipo_venda:"varejo",origem:"site",status:"novo",
+    valor_total:total,pedido_itens:[{quantidade:2,produtos:{nome},pedido_item_composicao:[]}]});
+  const pedidos=[venda("Pistache",26),venda("Nutella",21.80)];
+  const {enviar,credenciais,chamadas,dados,registros}=ambiente(t,{
+    chat_conversas:[fila],chat_agente:[{...agente,repasse:"Vou chamar a equipe."}],pedidos,
+    site:{id:pedidos[1].id,total:2180,itens:[{nome:"Nutella",produto:linhaVenda.id,quantidade:2,preco:1090,composicao:[]}]},
+    chat_bases:[{fonte:"retirada",ativa:true,conteudo:"Rua O Marizal, 1762, Lagoa Nova"},
+      {titulo:"Menu",conteudo:"Preços",fonte:"cardapio",ativa:true},{titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Use o histórico."}],
+  },(p,b)=>p==="/v1/responses"?respostaModelo({acao:"continuar",resposta:"Qual é o código do pedido?",carrinho:JSON.parse(b.input).pedidoDoSite?{...montarPedido,itens:[]}:null}):
+    {messageid:id(),status:"Sent"});
+  credenciais.set("openai","chave-teste");
+  async function receber(text,anteriores=[]) {
+    dados.chat_mensagens=anteriores.map(m=>({...m,via_kanban:false,importada:false}));
+    Object.assign(fila,{atendimento:"novo",agente_entrada:null});
+    await enviar({...pergunta,message:{...pergunta.message,messageid:id(),text,messageTimestamp:Date.now()}},"/webhook/"+linha.id,false);
+    const resposta = chamadas.at(-1).body.text;
+    assert.doesNotMatch(resposta,/código/i);
+    return resposta;
+  }
+  const opcoes=await receber("Eu fiz o pedido no site");
+  assert.match(opcoes,/Pistache[\s\S]*Nutella/);
+  assert.doesNotMatch(opcoes,/#/);
+  assert.match(await receber("O segundo",dados.chat_mensagens.reverse()),/2× Nutella.*21,80/);
+  assert.match(await receber("Quero retirar meu pedido de Nutella"),/2× Nutella.*21,80/);
+  assert.match(await receber("Meu pedido do site, o de R$ 21,80"),/2× Nutella.*21,80/);
+  assert.equal(await receber("Como eu compro?"),"Vou chamar a equipe.");
+  const contexto=JSON.parse(chamadas.filter(c=>c.path==="/v1/responses").at(-1).body.input);
+  assert.equal(contexto.pedidosRecentes.length,2);
+  assert.deepEqual(contexto.pedidosRecentes.map(p=>p.total),[26,21.80]);
+  assert.equal(registros.filter(r=>r.tabela==="chat_confirmar_pedido").length,0);
 });

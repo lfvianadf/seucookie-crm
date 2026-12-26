@@ -2,19 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowRight, BookOpen, Bot, Cookie, ClipboardList, KeyRound, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpen, Bot, Cookie, ClipboardList, MapPin, Pause, Pencil, Play, Plus, Save, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { chamarChat, erroChat, type Integracoes } from "@/lib/chat";
-import type { BaseConhecimento, Configuracao, NotaAgente } from "@/lib/types/chat";
+import { erroChat, type Integracoes } from "@/lib/chat";
+import type { BaseConhecimento, Configuracao } from "@/lib/types/chat";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
-import { Credencial, lerCredencial } from "./credencial";
-import { Nota } from "./notas";
+import { ConexoesAgente } from "./conexoes-agente";
+import { Simulador } from "./simulador";
 
 const painel = "space-y-5 rounded-xl border border-border bg-white p-4 sm:p-6";
 const niveisGPT = [
@@ -90,151 +89,96 @@ export function PreferenciasChat({ config, compacto = false }: { config: Configu
   );
 }
 
-export function ConfigurarAgente({ config, integracoes }: { config: Configuracao; integracoes: Integracoes | null }) {
-  const { salvar, salvando, erro, setErro } = useSalvar();
-  const [pergunta, setPergunta] = useState("");
-  const [resposta, setResposta] = useState("");
-  const [simularContinuo, setSimularContinuo] = useState(false);
-  const [destino, setDestino] = useState("");
-  const [nota, setNota] = useState<NotaAgente>();
-  const [testando, setTestando] = useState(false);
-  const [falha, setFalha] = useState("");
-  const [temChave, setTemChave] = useState(!!integracoes?.openai);
-  const [modo, setModo] = useState(!config.ativo ? "pausado" : !config.automatico ? "sugestoes" : config.continuo ? "continuo" : "automatico");
+export function ConfigurarAgente({ config, integracoes, atualizarIntegracoes, bases, visivel }: {
+  config: Configuracao; integracoes: Integracoes | null; atualizarIntegracoes: (dados: Integracoes) => void;
+  bases: () => void; visivel: boolean;
+}) {
+  const { salvar, salvando, erro } = useSalvar();
   const [modelo, setModelo] = useState(config.modelo);
   const nivel = niveisGPT.find(n => Object.hasOwn(n.modelos, modelo));
-
-  async function testar() {
-    setTestando(true);
-    setFalha("");
-    setResposta("");
-    try {
-      const r = await chamarChat<{ sugestao: string; decisao?: string; nota?: NotaAgente }>({ acao: "sugerir", teste: pergunta, simularContinuo });
-      setResposta(r.sugestao);
-      setNota(r.nota);
-      setDestino(r.decisao === "continuar" ? "O agente continuaria atendendo" :
-        r.decisao || simularContinuo || (config.ativo && config.automatico) ? "A conversa iria para a equipe" : "Sugestão para a equipe revisar");
-    } catch (e) { setFalha(erroChat(e)); }
-    finally { setTestando(false); }
-  }
-
+  const [ativo, definirAtivo] = useState(config.ativo);
+  const [alterado, alterar] = useState(false);
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[1.3fr_1fr]">
-      <form method="post" className={painel} onSubmit={(e) => {
-        e.preventDefault();
-        const form = new FormData(e.currentTarget);
-        const chave = lerCredencial(e.currentTarget);
-        if (chave === null) return setErro("O preenchimento automático foi bloqueado. Cole a chave da OpenAI no campo da API.");
-        void salvar(async () => {
-          await atualizar({
-            nome: String(form.get("nome")).trim(), modelo,
-            ativo: modo !== "pausado", automatico: modo === "automatico" || modo === "continuo", continuo: modo === "continuo",
-            notas_internas: form.has("notas_internas"),
-            repasse: String(form.get("repasse")).trim() || config.repasse, atendimento: String(form.get("atendimento")).trim(),
-          });
-          if (chave) {
-            await chamarChat({ acao: "chave", chave });
-            setTemChave(true);
-          }
-        });
-      }}>
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><Bot className="size-5" /> Agente de atendimento</h2>
-        <div>
-          <Label htmlFor="modo">Modo de atendimento</Label>
-          <Select id="modo" value={modo} onChange={(e) => setModo(e.target.value)}>
-            <option value="automatico">Responder e repassar</option>
-            <option value="continuo">Atender até precisar da equipe</option>
-            <option value="sugestoes">Apenas sugerir respostas</option>
-            <option value="pausado">Agente pausado</option>
-          </Select>
-          <p className="mt-2 text-xs leading-relaxed text-neutro-500">
-            {modo === "automatico" ? "O agente responde uma vez e chama a equipe. Você pode devolver a conversa ao agente a qualquer momento." :
-              modo === "continuo" ? "O agente mantém o diálogo. Chama a equipe quando o cliente pede, precisa fechar um pedido ou falta informação para responder." :
-              modo === "sugestoes" ? "A equipe começa cada conversa. O agente só envia mensagens se você passar uma conversa para ele no Chat." :
-              "Os atendimentos voltam para a equipe. O agente fica sem enviar respostas ou dar sugestões."}
-          </p>
-        </div>
-        <div hidden={modo === "pausado"}>
-          <Label htmlFor="repasse">Aviso de repasse ao cliente</Label>
-          <Textarea id="repasse" name="repasse" rows={2} required={modo !== "pausado"} maxLength={300} defaultValue={config.repasse} />
-          <p className="mt-1 text-xs leading-relaxed text-neutro-500">Enviado quando o atendimento passa à equipe. Se o cliente pedir um atendente ou enviar só um anexo, recebe apenas este aviso.</p>
-        </div>
-        <Opcao nome="notas_internas" titulo="Notas internas do agente" marcada={config.notas_internas}
-          detalhe="Registra interesse, pedido, valor mencionado e pendências na ficha da conversa. Só a equipe vê essas notas." />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><Label htmlFor="agente-nome">Nome do agente</Label><Input id="agente-nome" name="nome" defaultValue={config.nome} maxLength={60} required /></div>
-          <div><Label htmlFor="modelo">Modelo GPT</Label>
-            <Select id="modelo" name="modelo" aria-describedby="nivel-modelo" value={modelo} onChange={(e) => setModelo(e.target.value)}>
-              {!niveisGPT.some(n => Object.hasOwn(n.modelos, config.modelo)) && <option value={config.modelo}>{config.modelo} (atual)</option>}
-              {niveisGPT.map(n => <optgroup key={n.nivel} label={n.nivel}>
-                {Object.entries(n.modelos).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-              </optgroup>)}
-            </Select>
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(21rem,1fr)]">
+      <div className="min-w-0 space-y-5">
+        <form className="divide-y divide-border rounded-2xl border border-border bg-white" onChange={() => alterar(true)}
+          onSubmit={e => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            void salvar(async () => {
+              await atualizar({
+                nome: String(form.get("nome")).trim(), modelo, ativo, notas_internas: form.has("notas_internas"),
+                repasse: String(form.get("repasse")).trim(), atendimento: String(form.get("atendimento")).trim(),
+              });
+              alterar(false);
+            }, "Agente atualizado.");
+          }}>
+          <div className="flex items-center justify-between gap-4 p-4 sm:px-6 sm:py-5">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><Bot className="size-5 text-rosa" /> Agente de vendas</h2>
+              <p className="mt-1 max-w-md text-[13px] leading-relaxed text-neutro-500">{ativo ?
+                "Atende no WhatsApp, confere o estoque e registra o pedido após a confirmação." :
+                "As novas conversas ficam com a equipe."}</p>
+            </div>
+            <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold">
+              <span>{ativo ? "Ativo" : "Pausado"}</span>
+              <input type="checkbox" role="switch" aria-label="Atendimento automático" checked={ativo}
+                onChange={e => definirAtivo(e.target.checked)} className="relative h-6 w-10 cursor-pointer appearance-none rounded-full bg-neutro-300 transition-colors after:absolute after:top-1 after:left-1 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform checked:bg-salvia checked:after:translate-x-4" />
+            </label>
           </div>
-          <p id="nivel-modelo" className="text-xs leading-relaxed text-neutro-500 sm:col-span-2">
-            {nivel && <><strong className="font-semibold text-berinjela">{nivel.nivel}</strong> · {nivel.uso} </>}A disponibilidade depende da sua conta OpenAI.
-          </p>
-        </div>
-        <div>
-          <Label htmlFor="atendimento">Instruções e tom de voz</Label>
-          <Textarea rows={7} id="atendimento" name="atendimento" required defaultValue={config.atendimento} maxLength={4000} />
-        </div>
-        <div className="space-y-2 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" /> API da OpenAI</h3>
-            <Badge tone={temChave ? "salvia" : "atencao"}>{temChave ? "Chave salva" : "Sem chave"}</Badge>
+          <fieldset disabled={salvando} className="min-w-0 space-y-5 p-4 sm:p-6">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Label htmlFor="agente-nome">Nome do agente</Label><Input id="agente-nome" name="nome" defaultValue={config.nome} maxLength={60} required /></div>
+              <div><Label htmlFor="modelo">Modelo GPT</Label>
+                <Select id="modelo" name="modelo" aria-describedby="nivel-modelo" value={modelo} onChange={(e) => setModelo(e.target.value)}>
+                  {!niveisGPT.some(n => Object.hasOwn(n.modelos, config.modelo)) && <option value={config.modelo}>{config.modelo} (atual)</option>}
+                  {niveisGPT.map(n => <optgroup key={n.nivel} label={n.nivel}>
+                    {Object.entries(n.modelos).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+                  </optgroup>)}
+                </Select>
+              </div>
+              <p id="nivel-modelo" className="text-xs leading-relaxed text-neutro-500 sm:col-span-2">
+                {nivel && <><strong className="font-semibold text-berinjela">{nivel.nivel}</strong> · {nivel.uso} </>}A disponibilidade depende da sua conta OpenAI.
+              </p>
+            </div>
+            <div>
+              <Label htmlFor="atendimento">Instruções e tom de voz</Label>
+              <Textarea rows={7} id="atendimento" name="atendimento" required defaultValue={config.atendimento} maxLength={4000} />
+            </div>
+            <div>
+              <Label htmlFor="repasse">Mensagem ao chamar a equipe</Label>
+              <Textarea id="repasse" name="repasse" rows={2} required maxLength={300} defaultValue={config.repasse} />
+              <p className="mt-1 text-xs leading-relaxed text-neutro-500">Enviada quando o cliente pede um atendente ou o agente precisa de ajuda.</p>
+            </div>
+            <Opcao nome="notas_internas" titulo="Notas internas" marcada={config.notas_internas}
+              detalhe="Só a equipe vê o interesse, os itens, o valor e o que falta resolver." />
+          </fieldset>
+          {erro && <p role="alert" className="px-5 py-3 text-sm text-erro-text">{erro}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-6">
+            <button type="button" className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold hover:text-rosa" onClick={bases}>
+              <BookOpen className="size-4" /> Bases de conhecimento <ArrowRight className="size-4" />
+            </button>
+            <div className="flex items-center gap-3">
+              {alterado && <span role="status" className="text-xs text-atencao-text">Alterações não salvas</span>}
+              <IconButton type="submit" size="toque" tone="primary" aria-label="Salvar agente" loading={salvando}><Save /></IconButton>
+            </div>
           </div>
-          {integracoes && !integracoes.gerencia && <p className="text-xs text-neutro-500">Somente a administração da loja pode alterar a chave.</p>}
-          {integracoes?.gerencia && !integracoes.ambiente && <>
-            <Label htmlFor="chave">{temChave ? "Substituir chave" : "Chave da API"}</Label>
-            <Credencial id="chave" placeholder="sk-…" ajuda="chave-ajuda" />
-            <p id="chave-ajuda" className="text-xs leading-relaxed text-neutro-500">A chave fica criptografada no cofre. Depois de salva, você pode substituí-la ou removê-la. O CRM nunca exibe a chave salva.</p>
-            {temChave && <button type="button" disabled={salvando} className="min-h-9 cursor-pointer text-xs font-medium text-erro-text underline" onClick={() => {
-              if (confirm("Remover a chave e interromper as respostas e sugestões do agente?")) void salvar(async () => {
-                await chamarChat({ acao: "chave", remover: true });
-                setTemChave(false);
-              }, "Chave removida.");
-            }}>Remover chave</button>}
-          </>}
-        </div>
-        {erro && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-        <Button loading={salvando}>Salvar agente</Button>
-      </form>
-      <div className={painel}>
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold"><Sparkles className="size-4 text-rosa" /> Testar resposta</h2>
-          <p className="mt-2 text-sm leading-relaxed text-neutro-500">Usa o modo salvo e as bases ativas. O teste não consulta pedidos pessoais nem envia mensagens.</p>
-          {!temChave && <p className="mt-3 rounded-lg bg-atencao-bg p-3 text-xs leading-relaxed text-atencao-text">Salve a chave da OpenAI para testar o agente. Sem a chave, as conversas vão direto para a equipe.</p>}
-        </div>
-        <div>
-          <Label htmlFor="pergunta">Mensagem de teste</Label>
-          <Textarea id="pergunta" value={pergunta} onChange={(e) => setPergunta(e.target.value)} maxLength={1200} rows={3}
-            placeholder="Quais sabores posso escolher para a caixa?" />
-        </div>
-        {!config.continuo && <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
-          <input type="checkbox" className="size-4 shrink-0 accent-berinjela" checked={simularContinuo} disabled={testando}
-            onChange={e => { setSimularContinuo(e.target.checked); setResposta(""); }} />
-          Simular conversa passada ao agente
-        </label>}
-        <Button variant="secondary" loading={testando} onClick={testar} disabled={!pergunta.trim() || !temChave || salvando}>Gerar resposta</Button>
-        {falha && <p role="alert" className="text-sm text-erro-text">{falha}</p>}
-        {resposta && <div role="status" className="rounded-xl bg-salvia-bg p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
-          <p className="whitespace-pre-wrap">{resposta}</p>
-          <p className="mt-3 border-t border-salvia-text/20 pt-2 text-xs font-semibold text-salvia-text">{destino}</p>
-        </div>}
-        {resposta && nota && <div className="space-y-2">
-          <p className="text-xs font-semibold">Prévia da nota interna · Só para a equipe</p>
-          <Nota nota={nota} />
-        </div>}
-        <Link href="/configuracoes?aba=bases" className="flex min-h-11 items-center justify-between gap-2 border-t border-border pt-3 text-sm font-medium hover:underline">
-          Editar bases de conhecimento <ArrowRight className="size-4" />
-        </Link>
+        </form>
+      </div>
+      <div className="min-w-0 space-y-5">
+        <Simulador disponivel={integracoes?.openai} salvando={salvando} />
+        <section className="rounded-2xl border border-border bg-white px-4 py-3 sm:px-5">
+          <h3 className="pt-1 pb-2 text-base font-semibold">Conexões e pagamento</h3>
+          {visivel && <ConexoesAgente dados={integracoes} atualizar={atualizarIntegracoes} />}
+          <p className="border-t border-border py-2.5 text-xs leading-relaxed text-neutro-500">No cartão, a equipe recebe o pedido para gerar o link. Confira os pagamentos no banco antes de marcar como recebidos.</p>
+        </section>
       </div>
     </div>
   );
 }
 
 const fontes = {
+  retirada: { nome: "Endereço de retirada", icone: MapPin, detalhe: "Escreva somente o endereço. Ele aparece no resumo do pedido. Só um endereço pode estar ativo." },
   cardapio: { nome: "Cardápio", icone: Cookie, detalhe: "Consulta preços, disponibilidade e sabores das caixas de varejo a cada resposta." },
   pedidos: { nome: "Pedidos", icone: ClipboardList, detalhe: "Consulta os três últimos pedidos de varejo quando o telefone confere com o cadastro vinculado." },
   texto: { nome: "Texto livre", icone: BookOpen, detalhe: "Usa as informações escritas nesta base." },
@@ -256,7 +200,7 @@ export function BasesConhecimento({ bases }: { bases: BaseConhecimento[] }) {
           <h2 className="text-lg font-semibold">Bases de conhecimento</h2>
           <p className="mt-1 text-sm text-neutro-500">O agente usa apenas as bases ativas e suas fontes vinculadas.</p>
         </div>
-        <Button onClick={() => editar({ id: "", titulo: "", ativa: true, fonte: "texto", conteudo: "" })}><Plus className="size-4" /> Nova base</Button>
+        <IconButton aria-label="Nova base" tone="primary" size="toque" onClick={() => editar({ id: "", titulo: "", ativa: true, fonte: "texto", conteudo: "" })}><Plus /></IconButton>
       </div>
       {!!bases.length && <div className="divide-y divide-border rounded-xl border border-border bg-white">
         {bases.map((base) => {
@@ -274,9 +218,9 @@ export function BasesConhecimento({ bases }: { bases: BaseConhecimento[] }) {
                 <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-neutro-500 [overflow-wrap:anywhere]">{base.conteudo}</p>
               </div>
               <div className="flex items-center gap-1">
-                <Button variant="ghost" disabled={salvando} onClick={() => salvar(async () => {
+                <IconButton aria-label={(base.ativa ? "Pausar " : "Ativar ") + base.titulo} size="toque" disabled={salvando} onClick={() => salvar(async () => {
                   await createClient().from("chat_bases").update({ ativa: !base.ativa }).eq("id", base.id).select("id").single().throwOnError();
-                }, base.ativa ? "Base pausada." : "Base ativada.")}>{base.ativa ? "Pausar" : "Ativar"}</Button>
+                }, base.ativa ? "Base pausada." : "Base ativada.")}>{base.ativa ? <Pause /> : <Play />}</IconButton>
                 <IconButton size="toque" aria-label={`Editar ${base.titulo}`} onClick={() => editar(base)}><Pencil className="size-4" /></IconButton>
                 <IconButton size="toque" disabled={salvando} tone="destructive" aria-label={`Excluir ${base.titulo}`} onClick={() => {
                   if (confirm(`Excluir a base “${base.titulo}”?`)) void salvar(async () => {
@@ -311,7 +255,7 @@ export function BasesConhecimento({ bases }: { bases: BaseConhecimento[] }) {
             <p className="mt-1.5 text-xs leading-relaxed text-neutro-500">{fontes[edicao.fonte].detalhe}</p>
           </div>
           <div><Label htmlFor="conteudo-base">Conteúdo e orientações</Label>
-            <Textarea id="conteudo-base" rows={8} required maxLength={8000} value={edicao.conteudo} onChange={(e) => setEdicao({ ...edicao, conteudo: e.target.value })} />
+            <Textarea id="conteudo-base" rows={8} required maxLength={edicao.fonte === "retirada" ? 200 : 8000} value={edicao.conteudo} onChange={(e) => setEdicao({ ...edicao, conteudo: e.target.value })} />
           </div>
           <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-berinjela" checked={edicao.ativa}
             onChange={(e) => setEdicao({ ...edicao, ativa: e.target.checked })} />Usar nas respostas do agente</label>

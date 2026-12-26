@@ -70,11 +70,11 @@ export type Mensagem = {
 
 export type Configuracao = {
   nome: string; modelo: string; ativo: boolean; atendimento: string;
-  automatico: boolean; continuo: boolean; notas_internas: boolean; repasse: string;
+  notas_internas: boolean; repasse: string;
   enviar_enter: boolean; marcar_lida: boolean; previa_links: boolean; assinatura: string;
 };
 export type BaseConhecimento = {
-  id: string; titulo: string; fonte: "texto" | "cardapio" | "pedidos"; conteudo: string; ativa: boolean;
+  id: string; titulo: string; fonte: "texto" | "cardapio" | "pedidos" | "retirada"; conteudo: string; ativa: boolean;
 };
 export type Atalho = { id: string; codigo: string; titulo: string; mensagem: string; agente: boolean };
 export type Regra = {
@@ -87,6 +87,10 @@ export type Regra = {
   ativa: boolean;
 };
 export type Automacao = Regra & { id: string; criada_em: string };
+export type AvisoEquipe = {
+  id: string; pedido_id: string; conversa_id: string | null; titulo: string; texto: string;
+  criado_em: string; data_pedido: string; lido_em: string | null;
+};
 export type Disparo = {
   id: string;
   automacao_id: string;
@@ -119,4 +123,5 @@ export type ChatTabelas = {
   chat_atalhos: Tabela<Atalho, Omit<Atalho, "id">, Omit<Atalho, "id">>;
   chat_automacoes: Tabela<Automacao, Partial<Regra>, Regra>;
   chat_disparos: Tabela<Disparo>;
+  chat_avisos: Tabela<AvisoEquipe, Pick<AvisoEquipe, "lido_em">>;
 };

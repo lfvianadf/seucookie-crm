@@ -6,12 +6,12 @@ O MCP chama as mesmas actions do CRM, com um cliente Supabase isolado por requis
 
 ## Ferramentas disponíveis
 
-O servidor oferece 57 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
+O servidor oferece 58 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
 
 | Área | Operações |
 | --- | --- |
 | Dashboard | Indicadores e registros recentes |
-| Produtos | Criar, editar, excluir, foto, disponibilidade, estoque inicial e cardápio de cookies das boxes |
+| Produtos | Consultar o cardápio ao vivo com `consultar_cardapio`. Criar, editar, excluir, foto, disponibilidade, estoque inicial e cardápio de cookies das boxes |
 | Insumos e compras | Criar, editar e excluir insumos; registrar, corrigir e excluir lotes, com recálculo de estoque/custo |
 | Receitas | Criar, editar, duplicar, excluir; consultar custo, gargalo e capacidade de produção |
 | Produções | Registrar, corrigir e estornar fornadas com os movimentos FIFO do banco |
