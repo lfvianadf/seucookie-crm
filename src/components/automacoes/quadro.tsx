@@ -15,7 +15,7 @@ export const blocos = {
 };
 
 type Ponto = {x:number; y:number};
-const largura = 244, altura = 146;
+const largura = 244, altura = 146, margem = 24;
 const limitar = (n:number, max:number) => Math.max(0,Math.min(max,Math.round(n)));
 const acoes = ["cliente","equipe","aviso"] as const;
 export type AcaoFluxo = typeof acoes[number];
@@ -41,18 +41,20 @@ export function Quadro({dados,selecionar,selecionado,adicionar,alterar,linha,des
     if (ponto && Number.isFinite(ponto.x) && Number.isFinite(ponto.y))
       return {x:limitar(ponto.x,1800),y:limitar(ponto.y,1400)};
     const meio = h/2-altura/2;
-    return no === "gatilho" ? { x:Math.max(22,w/2-largura-64), y:meio } :
-      { x:Math.min(w-largura-22,w/2+64), y:meio+(ativos.indexOf(no)-(ativos.length-1)/2)*180 };
+    return no === "gatilho" ? { x:Math.max(margem,w/2-largura-64), y:meio } :
+      { x:Math.min(w-largura-margem,w/2+64), y:meio+(ativos.indexOf(no)-(ativos.length-1)/2)*180 };
   }
-  const totalX = Math.max(w,...nos.map(no=>posicao(no).x+largura+24));
-  const totalY = Math.max(h,...nos.map(no=>posicao(no).y+altura+24));
+  const totalX = Math.max(w,...nos.map(no=>posicao(no).x+largura+margem));
+  const totalY = Math.max(h,...nos.map(no=>posicao(no).y+altura+margem));
   const inicio = posicao("gatilho");
   useEffect(()=>{
     const el = area.current!;
-    const observer = new ResizeObserver(()=>{
-      if (el.clientWidth) medir({x:el.clientWidth,y:el.clientHeight});
+    // As barras de rolagem mudam a área interna e faziam o quadro se redimensionar em ciclo.
+    const observer = new ResizeObserver(([entrada])=>{
+      const {inlineSize:x,blockSize:y} = entrada.borderBoxSize[0];
+      if (x && y) medir({x:Math.floor(x),y:Math.floor(y)});
     });
-    observer.observe(el);
+    observer.observe(el,{box:"border-box"});
     return ()=>observer.disconnect();
   },[]);
   function mover(no:NoFluxo,x:number,y:number){
@@ -121,7 +123,11 @@ export function Quadro({dados,selecionar,selecionado,adicionar,alterar,linha,des
       <div ref={area} onPointerDown={e=>iniciar(e)} onPointerMove={moverPonteiro}
         onLostPointerCapture={()=>{arraste.current=null;}} onPointerCancel={()=>{arraste.current=null;}}
         className="absolute inset-0 hidden cursor-grab overflow-auto overscroll-contain select-none active:cursor-grabbing lg:block">
-        <div className="relative mx-auto overflow-hidden" style={{width:totalX*zoom,height:totalY*zoom,marginTop:Math.max(0,(tamanho.y-totalY*zoom)/2)}}>
+        <div className="relative mx-auto overflow-hidden" style={{
+          width:zoom===1 && totalX===tamanho.x ? "100%" : totalX*zoom,
+          height:zoom===1 && totalY===tamanho.y ? "100%" : totalY*zoom,
+          marginTop:Math.max(0,(tamanho.y-totalY*zoom)/2),
+        }}>
           <div style={{width:totalX,height:totalY,transform:`scale(${zoom})`,transformOrigin:"top left"}}>
             <svg aria-hidden width={totalX} height={totalY} className="pointer-events-none absolute inset-0">
               {ativos.map(no=>{
