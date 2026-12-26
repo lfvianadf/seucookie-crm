@@ -1,3 +1,4 @@
+import { nomeContato } from "../../supabase/functions/chat-whatsapp/whatsapp";
 import { FunctionRegion } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { formatarTelefone } from "@/lib/telefone";
@@ -29,7 +30,7 @@ export function exibirTelefone(telefone: string) {
 }
 
 export function nomeConversa(c: Conversa | ClienteChat) {
-  return c.nome || c.cliente_nome || c.nome_whatsapp || exibirTelefone(c.telefone);
+  return nomeContato(c.nome, c.cliente_nome, c.nome_whatsapp) || exibirTelefone(c.telefone);
 }
 
 export function buscaChat(termo: string) {

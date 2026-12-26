@@ -57,17 +57,22 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
       "20261226033806_vinculo_nono_digito_chat", "20261226040336_alternancia_agente_equipe_chat",
       "20261226152016_atendimento_vendas_whatsapp",
       "20261226152223_identificar_pedidos_pelo_historico",
+      "20261226164242_mensagens_e_perfis_whatsapp",
     ]) await migrar(nome);
     const cookie = await scalar("insert into produtos(nome,preco,acrescimo_box,qtd_estoque) values ('Nutella',10.90,1.99,12) returning id");
     const caixa = await scalar("insert into produtos(nome,preco,tipo_produto,qtd_cookies_box) values ('Combo',20,'box',2) returning id");
     await db.query("insert into produto_box_itens values ($1,$2)",[caixa,cookie]);
     const conta = await scalar("insert into chat_numeros(nome,servidor,instancia,estado) values ('Loja','servidor','a','conectado') returning id");
     const consulta = "select chat_confirmar_pedido($1,$2,$3,$4,$5)";
+    const revisao = "select chat_revisar_mensagem($1,$2,$3,$4,$5,$6,$7,clock_timestamp())";
     const args = () => [conta, ...Array.from({length:4}, () => crypto.randomUUID())];
     for (const papel of ["anon","authenticated"]) {
       await db.exec("set role " + papel);
       await assert.rejects(scalar("select chat_pix()"),/permission denied/);
       await assert.rejects(scalar(consulta,args()),/permission denied/);
+      await assert.rejects(scalar(revisao,[conta,"id",true,null,crypto.randomUUID(),true,null]),/permission denied/);
+      await assert.rejects(db.query("update chat_contatos set foto_whatsapp=null"),/permission denied/);
+      await assert.rejects(db.query("update chat_mensagens set apagada_em=now()"),/permission denied/);
       await assert.rejects(db.query("update chat_agente set continuo=false"),/permission denied/);
       await assert.rejects(db.query("update chat_mensagens set proposta_agente='{}'"),/permission denied/);
     }
@@ -197,6 +202,40 @@ test("WhatsApp exige aceite real e reserva atual, revalida o preço e grava a ve
     await assert.rejects(vender(await receber("Confirmo"),repeticao),/pedido do site/);
     assert.equal(await contagem(),vendas);
     assert.equal(await scalar("select count(*)::int from chat_avisos where pedido_id=$1",[site]),1);
+    // A correção fica na mensagem original e não modifica a venda ou o estoque.
+    const foto = "https://pps.whatsapp.net/v/t61/perfil.jpg?oh=teste";
+    const evento = { telefone:"5584999991201",externo_id:"msg-perfil",nome:"Clara Lima",foto,
+      saida:false,tipo:"texto",estado:"recebida",texto:"Bom dia",criada_em:new Date().toISOString() };
+    const importar = () => scalar("select count(*)::int from chat_receber($1,$2,false)",[conta,JSON.stringify([evento])]);
+    assert.equal(await importar(),1);
+    const ficha = async () => (await db.query("select * from chat_caixa where id=$1",[outro])).rows[0];
+    const inicio = await ficha();
+    assert.equal(inicio.foto_whatsapp,foto);
+    assert.equal(inicio.nome_whatsapp,"Clara Lima");
+    await assert.rejects(db.query("update chat_contatos set foto_whatsapp='https://pps.whatsapp.net.evil.test/img'"),/violates check/);
+    const mudar = (texto,telefone=evento.telefone) => scalar(revisao,[conta,evento.externo_id,false,telefone,null,texto===null,texto]);
+    assert.equal(await mudar("troca","558498765432"),null);
+    assert.equal(await scalar(revisao,[conta,evento.externo_id,true,null,outro,true,null]),null);
+    const rev = await mudar("Bom dia, tudo bem?");
+    assert.ok(rev.editada_em);
+    assert.equal((await ficha()).previa,"Bom dia, tudo bem?");
+    assert.equal((await ficha()).nao_lidas,inicio.nao_lidas);
+    assert.deepEqual((await ficha()).ultima_em,inicio.ultima_em);
+    assert.ok((await mudar(null)).apagada_em);
+    assert.equal((await ficha()).agente_respondendo,false);
+    assert.equal((await ficha()).previa,"Mensagem apagada");
+    assert.equal((await mudar("tentativa antiga")).texto,"Mensagem apagada");
+    assert.equal(await importar(),0);
+    const anexo = crypto.randomUUID(), arquivo = outro+"/"+anexo;
+    await db.query(`insert into chat_mensagens(id,numero_id,conversa_id,saida,estado,externo_id,tipo,arquivo,arquivo_nome,mime)
+      values($1,$2,$3,true,'lida','foto','imagem',$4,'bolo.png','image/png')`,[anexo,conta,outro,arquivo]);
+    assert.equal(await scalar(revisao,[conta,"foto",true,null,conversa,true,null]),null);
+    const exclusao = await scalar(revisao,[conta,"foto",true,null,outro,true,null]);
+    assert.equal(exclusao.anexo,arquivo);
+    assert.equal(await scalar("select arquivo is null and arquivo_nome is null and mime is null from chat_mensagens where id=$1",[anexo]),true);
+    assert.equal((await ficha()).previa,"Você: Mensagem apagada");
+    assert.equal(await estoque(),0);
+    assert.equal(await contagem(),vendas);
   } finally {
     await db.close();
   }

@@ -25,6 +25,16 @@ Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone 
 - **Cartão fidelidade** prepara o PNG atualizado e sugere o agradecimento se o campo estiver vazio. A equipe revisa antes de enviar.
 - A caixa recebe novas mensagens individuais. Em WhatsApp, **Importar recentes** consulta as últimas 100 mensagens da instância e ignora grupos e duplicatas. A importação preserva as contagens de não lidas. Desconectar mantém o histórico.
 
+## Mensagens e perfil do WhatsApp
+
+Passe o cursor sobre uma mensagem enviada pela loja ou toque nos três pontos ao lado do balão. O menu está disponível depois que a linha confirma o envio.
+
+- **Editar mensagem** corrige textos por até 15 minutos a partir do envio. O CRM exibe a marca “editada”. A confirmação automática de pedido tem dados de pagamento protegidos e não permite edição.
+- **Apagar para todos** pede confirmação antes de apagar um texto ou anexo. A pessoa pode já ter visto ou salvo o conteúdo. Se a UAZAPI não confirmar, confira o WhatsApp antes de repetir. O histórico exibe “Mensagem apagada” e o pedido registrado permanece no CRM.
+- O webhook atualiza a mensagem original quando chega uma correção ou exclusão pelo celular. A revisão preserva a ordem e não dispara outra resposta do agente. Uma proposta editada ou apagada perde a autorização de fechamento automático.
+
+A lista e a ficha priorizam o nome escolhido pela equipe, depois o cadastro do cliente e o nome informado pelo WhatsApp. Sem nome, aparece o telefone. A foto depende da privacidade do contato. O CRM recebe miniaturas pelos eventos e consulta perfis das conversas existentes em segundo plano, com intervalo de 12 horas por contato. Se a imagem não abrir, o avatar usa as iniciais ou o ícone de telefone.
+
 ## Atendimento e repasse
 
 - O agente espera **10 segundos de silêncio** após a última entrada no WhatsApp. Cada mensagem reinicia a espera. Se chegar outra enquanto a resposta estiver sendo preparada, a versão antiga perde a autorização de envio. A geração e a transmissão levam mais alguns segundos.
@@ -86,7 +96,7 @@ Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente
 
 O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Os membros compartilham o histórico e as configurações de atendimento. Apenas quem tem `chat_equipe.gerencia_integracoes` pode cadastrar ou remover credenciais, parear aparelhos e importar históricos. O administrador original tem essa autorização. Novos membros ficam sem ela por padrão. Os próprios membros não podem alterar esse acesso.
 
-Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat`, `vinculo_nono_digito_chat`, `alternancia_agente_equipe_chat`, `atendimento_vendas_whatsapp`, `identificar_pedidos_pelo_historico` e `fluxos_de_comunicacao_kanban`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
+Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban`, `vinculo_cliente_chat`, `resposta_e_repasse_chat`, `atalhos_e_cadastro_chat`, `protecao_credenciais_chat`, `vinculo_nono_digito_chat`, `alternancia_agente_equipe_chat`, `atendimento_vendas_whatsapp`, `identificar_pedidos_pelo_historico`, `fluxos_de_comunicacao_kanban` e `mensagens_e_perfis_whatsapp`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook, o convite e o telefone ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. A origem permitida do navegador e o endereço de retorno usam `origemCRM` em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste essa constante ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da ficha do cliente.
 
 A fila de envios manuais usa um identificador único por mensagem. O servidor confere a conta da loja, reserva esse ID e envia com rastreamento à UAZAPI. A confirmação da fila ainda mantém o status **Enviando**. O webhook atualiza a entrega. Se faltar o recibo, o serviço consulta o rastreamento sem reenviar. O agente também usa a fila e confere os recibos. Os disparos do Kanban aguardam a confirmação do provedor.
 

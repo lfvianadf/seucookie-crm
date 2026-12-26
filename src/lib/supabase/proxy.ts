@@ -16,7 +16,7 @@ export async function updateSession(request: NextRequest) {
     "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
     ...(!pathname.startsWith("/oauth/") ? ["form-action 'self'"] : []),
     `connect-src 'self' ${supabaseUrl} ${supabaseUrl.replace(/^http/, "ws")}`,
-    `img-src 'self' data: blob: ${supabaseUrl}`,
+    `img-src 'self' data: blob: ${supabaseUrl}${cadastro ? "" : " https://*.whatsapp.net https://*.fbcdn.net"}`,
     `media-src 'self' blob: ${supabaseUrl}`,
     "frame-src 'none'",
   ];

@@ -46,6 +46,35 @@ export function texto(x: unknown) {
   return typeof x === "string" ? x.replaceAll("\0", "").trim() : "";
 }
 
+export function nomeContato(...valores: unknown[]) {
+  for (const valor of valores) {
+    const nome = texto(valor).replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+    if (!nome || /^(?:null|undefined|unknown|desconhecido|sem nome|contato|cliente|whatsapp|não informado)$/i.test(nome)
+      || /@(?:lid|s\.whatsapp\.net|c\.us)$/i.test(nome) || /^[\d\s.()+~-]+$/.test(nome)) continue;
+    return Array.from(nome).slice(0, 100).join("");
+  }
+  return null;
+}
+
+export function fotoWhatsApp(...valores: unknown[]) {
+  for (const valor of valores) {
+    const url = texto(valor);
+    if (url.length <= 2048 && /^https:\/\/(?:[a-z0-9-]+\.)+(?:whatsapp\.net|fbcdn\.net)\/[^\s\\]+$/i.test(url))
+      return url;
+  }
+  return null;
+}
+
+export function perfilWhatsApp(chat: Dados, remetente?: Dados) {
+  return {
+    nome: nomeContato(remetente?.senderName, remetente?.pushName, chat.wa_name, chat.wa_contactName, chat.business_name, chat.name),
+    foto: fotoWhatsApp(chat.imagePreview, chat.image, chat.profilePicUrl),
+  };
+}
+
+export const CACHE_PERFIL = 12 * 60 * 60_000;
+export const PRAZO_EDICAO = 15 * 60_000;
+
 export function conexao(dados: Dados) {
   const instancia = objeto(dados.instance);
   const status = objeto(dados.status);
@@ -82,7 +111,7 @@ export function mensagemWhatsApp(dados: Dados) {
   const jid = texto(m.chatid || m.chatId);
   const saida = m.fromMe === true;
   const kind = texto(m.messageType || m.type).toLowerCase();
-  if (typeof m.fromMe !== "boolean" || m.isGroup || chat.wa_isGroup ||
+  if (typeof m.fromMe !== "boolean" || m.isGroup || chat.wa_isGroup || texto(m.edited) || texto(m.status).toLowerCase() === "deleted" ||
       /@(g\.us|broadcast|newsletter)$/i.test(jid) ||
       /^(?:protocol|reaction|edited|senderkeydistribution)(?:message)?$/.test(kind)) return null;
 
@@ -92,6 +121,8 @@ export function mensagemWhatsApp(dados: Dados) {
   const externo_id = idExterno(m);
   if (!telefone || !externo_id || externo_id.length > 256 || telefone === telefoneJid(dados.owner)) return null;
   if (m.owner && telefoneJid(m.owner) !== telefoneJid(dados.owner)) return null;
+  const numeroChat = telefoneJid(chat.wa_chatid);
+  const perfil = perfilWhatsApp(numeroChat && !mesmoDestino(numeroChat, telefone) ? {} : chat, saida ? undefined : m);
   const c = objeto(m.content);
   const mime = texto(c.mimetype || m.mimetype).split(";")[0].toLowerCase().slice(0, 120);
   const tipo = /document/.test(kind) ? "documento"
@@ -106,7 +137,7 @@ export function mensagemWhatsApp(dados: Dados) {
   const agora = Date.now();
   return {
     telefone, externo_id, saida, tipo, mime: mime || null,
-    nome: saida ? null : texto(m.senderName || m.pushName || chat.wa_name).slice(0, 100) || null,
+    nome: perfil.nome, foto: perfil.foto,
     texto: corpo.slice(0, 16000),
     estado: saida ? estadoEnvio(m.status) : "recebida",
     arquivo_nome: tipo === "texto" ? null : nomeArquivo(texto(c.fileName || c.title || m.fileName) || tipo),

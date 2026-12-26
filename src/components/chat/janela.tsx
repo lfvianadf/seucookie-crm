@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { chamarChat, diaChat, erroChat, exibirTelefone, nomeConversa } from "@/lib/chat";
 import type { Atalho, Configuracao, Conversa, Mensagem, Numero } from "@/lib/types/chat";
 import { Avatar, Perfil } from "./perfil";
-import { Bolha } from "./mensagens";
+import { Bolha, type Escolha, RevisarMensagem } from "./mensagens";
 import { NotasInternas } from "./notas";
 import { Compositor } from "./compositor";
 import type { useEnvios } from "./use-envios";
@@ -35,6 +35,7 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
   const [salvas, setMensagens] = useState<Mensagem[] | null>(null);
   const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(false);
+  const [escolha, escolher] = useState<Escolha>();
   const [alterando, setAlterando] = useState(false);
   const [passagem, setPassagem] = useState<{ mensagemId: string | null; atendimento: string }>();
   const [passando, setPassando] = useState(false);
@@ -49,13 +50,15 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
   const [nova, setNova] = useState(false);
   const toast = useToast();
   const nome = nomeConversa(conversa);
+  const telefone = exibirTelefone(conversa.telefone);
+  const subtitulo = [nome !== telefone && telefone, numero?.nome].filter(Boolean).join(" · ");
   const { id, ultima_em, nao_lidas, arquivada, atendimento } = conversa;
   const { envios, reconciliar } = saida;
   const locais = useMemo(() => envios.filter(m => m.conversa_id === id), [envios, id]);
   const mensagens = useMemo(() => salvas || locais.length ? juntarMensagens(salvas ?? [], locais) : null, [salvas, locais]);
   const ultima = mensagens?.at(-1);
   const enviando = locais.some(m => m.emFila !== undefined);
-  const responderAgora = ultima && !ultima.saida && !ultima.importada && ultima.estado === "recebida";
+  const responderAgora = ultima && !ultima.apagada_em && !ultima.saida && !ultima.importada && ultima.estado === "recebida";
   const acaoAgente = atendimento === "equipe" || mensagens?.some(m => m.resposta_agente_a)
     ? "Voltar para o agente" : "Passar para o agente";
   const aviso = conversa.aviso_repasse || (atendimento === "aguardando" && ultima?.decisao_agente && motivos[ultima.decisao_agente]);
@@ -209,10 +212,10 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
         <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-border px-1.5 sm:min-h-[72px] sm:gap-2 sm:px-5">
           <IconButton size="toque" aria-label="Voltar às conversas" className="lg:hidden" onClick={voltar}><ArrowLeft className="size-5" /></IconButton>
           <button type="button" aria-label={`Ver ficha de ${nome}`} onClick={mostrarFicha} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
-            <span className="hidden sm:inline-flex"><Avatar nome={nome} /></span>
+            <Avatar nome={nome} foto={conversa.foto_whatsapp} className="size-8 text-xs sm:size-10 sm:text-sm" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold sm:text-base">{nome}</span>
-              <span className="block truncate text-xs text-neutro-500">{exibirTelefone(conversa.telefone)} · {numero?.nome}</span>
+              {subtitulo && <span className="block truncate text-xs text-neutro-500">{subtitulo}</span>}
             </span>
           </button>
           {nao_lidas > 0 && !config.marcar_lida && <IconButton size="toque" title="Marcar como lida" aria-label="Marcar como lida" onClick={marcar}><CheckCheck className="size-4" /></IconButton>}
@@ -249,6 +252,7 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
         <div ref={rolagem} role="log" aria-label="Mensagens" aria-live="polite" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f7f4f0] px-3 [overflow-anchor:none] sm:px-5"
           onScroll={(e) => {
             const el = e.currentTarget;
+            if ("hidePopover" in el) el.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover();
             noFim.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48;
             setNova(!noFim.current);
             if (noFim.current && config.marcar_lida && nao_lidas && !document.hidden) void marcar();
@@ -261,7 +265,7 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
               <MessagesSquare className="mx-auto mb-3 size-6" />Envie a primeira mensagem para {nome}.
             </div>}
             {mensagens?.map((m,i) => <div key={m.id}>
-              <Bolha m={m} mostrarDia={!i || diaChat(m.criada_em) !== diaChat(mensagens[i-1].criada_em)}
+              <Bolha m={m} escolher={numero?.estado === "conectado" ? escolher : undefined} mostrarDia={!i || diaChat(m.criada_em) !== diaChat(mensagens[i-1].criada_em)}
                 repetir={m.estado === "falhou" && atendimento !== "agente" && !arquivada && numero?.estado === "conectado" &&
                   locais.some(l => l.id === m.id) ? () => enviarMensagem(m.texto, m.anexo, m.id) : undefined} />
             </div>)}
@@ -283,6 +287,13 @@ export function Janela({ saida, conversa, numero, config, atalhos, gerenciar, vo
         </div>
         {ficha}
       </aside>}
+      {escolha && <RevisarMensagem escolha={escolha} nome={nome} fechar={() => escolher(undefined)}
+        aplicar={(id, dados) => {
+          setMensagens(antes => antes?.map(m => m.id !== id ? m : {
+            ...m, ...dados, nota_agente: m.pedido_agente_id ? m.nota_agente : null,
+          }) ?? null);
+          atualizar();
+        }} />}
       <Modal open={!!passagem} onClose={() => setPassagem(undefined)} title={acaoAgente} maxWidth="max-w-md">
         <div className="space-y-4 text-sm leading-relaxed">
           {!config.ativo ? <p>O agente está pausado. Ative o agente para passar esta conversa.</p> :

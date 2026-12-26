@@ -12,6 +12,7 @@ export type Contato = {
   telefone: string;
   nome: string | null;
   nome_whatsapp: string | null;
+  foto_whatsapp: string | null;
   apelidos: string[];
   cliente_id: string | null;
 };
@@ -31,6 +32,7 @@ type Atendimento = {
 export type Conversa = Omit<Atendimento, "atendimento"> & Omit<Contato, "id"> & {
   atendimento: Atendimento["atendimento"] | "agente";
   agente_respondendo: boolean;
+  perfil_whatsapp_em: string | null;
   atividade: string;
   cliente_nome: string | null;
   cliente_telefone: string | null;
@@ -54,6 +56,10 @@ export type Mensagem = {
   conversa_id: string;
   numero_id: string;
   saida: boolean;
+  externo_id: string | null;
+  editada_em: string | null;
+  apagada_em: string | null;
+  pedido_agente_id: string | null;
   resposta_agente_a: string | null;
   decisao_agente: "continuar" | "humano" | "pedido" | "conferir" | "anexo" | null;
   nota_agente: NotaAgente | null;
@@ -124,7 +130,7 @@ type Tabela<Linha, Atualizacao = never, Insercao = never> = {
 export type ChatTabelas = {
   chat_equipe: Tabela<{ usuario_id: string; gerencia_integracoes: boolean }>;
   chat_numeros: Tabela<Numero & { credencial_removida: boolean }, Pick<Numero, "nome">>;
-  chat_contatos: Tabela<Contato, Partial<Pick<Contato, "nome" | "apelidos" | "cliente_id">>, Omit<Contato, "id" | "nome_whatsapp">>;
+  chat_contatos: Tabela<Contato, Partial<Pick<Contato, "nome" | "apelidos" | "cliente_id">>, Omit<Contato, "id" | "nome_whatsapp" | "foto_whatsapp">>;
   chat_conversas: Tabela<Atendimento, Partial<Pick<Atendimento, "arquivada" | "nao_lidas" | "atendimento">>>;
   chat_mensagens: Tabela<Mensagem>;
   chat_agente: Tabela<Configuracao & { id: boolean }, Partial<Configuracao>>;

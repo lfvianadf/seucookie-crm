@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
 import { atender } from "../supabase/functions/chat-whatsapp/integracao.ts";
-import { conexao, mensagemWhatsApp, mesmoDestino, servidorValido, tipoArquivo } from "../supabase/functions/chat-whatsapp/whatsapp.ts";
+import { conexao, fotoWhatsApp, mensagemWhatsApp, mesmoDestino, nomeContato, servidorValido, tipoArquivo } from "../supabase/functions/chat-whatsapp/whatsapp.ts";
 import { cardapio } from "../supabase/functions/chat-whatsapp/cardapio.ts";
 import { prepararVenda } from "../supabase/functions/chat-whatsapp/venda.ts";
 import { respostaOpenAI } from "../supabase/functions/chat-whatsapp/agente.ts";
@@ -68,6 +68,14 @@ function ambiente(t, tabelas = {}, provedor = () => ({}), status = conectado) {
       }
       if (tabela === "chat_criar_convite") return Response.json("12345678-aaaa-4444-8fff-222222222222");
       if (tabela === "chat_cadastrar") return Response.json(body.p_token === "12345678-aaaa-4444-8fff-222222222222");
+      if (tabela === "chat_revisar_mensagem") {
+        const m = dados.chat_mensagens.find(m => m.externo_id===body.p_externo && m.numero_id===body.p_numero &&
+          m.saida===body.p_saida && (!body.p_conversa || body.p_conversa===m.conversa_id));
+        if (!m) return Response.json(null);
+        if (!m.apagada_em) Object.assign(m,body.p_apagar ? {apagada_em:body.p_instante, texto:"Mensagem apagada"} :
+          {editada_em:body.p_instante, texto:body.p_texto});
+        return Response.json({...m,anexo:m.apagada_em?m.arquivo:null});
+      }
       if (tabela === "chat_receber") {
         const novas = body.p_mensagens.filter(m => !dados.chat_mensagens.some(r => r.externo_id === m.externo_id))
           .map(m => ({...m, id:id(), conversa_id:conversa.id, via_kanban:false, importada: body.p_historico}));
@@ -1030,4 +1038,97 @@ test("WhatsApp interno só usa o contato autorizado, mesmo que o cliente tenha u
   job.estado="pendente";dados.chat_destinos_internos=[equipe];cliente.telefone=equipe.telefone.slice(2);
   assert.equal((await chamar("disparar")).estado,"ignorado");
   assert.equal(chamadas.filter(c=>c.path==="/send/text").length,1);
+});
+
+test("perfil prioriza nomes reais, evita LID, nome do atendente e origens de imagem estranhas", () => {
+  assert.equal(nomeContato("   ","desconhecido","5584981234567@lid","(84) 99876-5432"," Ana  Luiza "),"Ana Luiza");
+  assert.equal(nomeContato("Contato","undefined","null","Sem nome","5584999999000@s.whatsapp.net"),null);
+  assert.equal(nomeContato("Flor da loja","Clara","Ana"),"Flor da loja");
+  const foto="https://pps.whatsapp.net/perfil.jpg?oe=teste";
+  for(const valor of ["data:image/svg+xml,abc","https://pps.whatsapp.net.evil.test/f","https://pps.whatsapp.net@evil.test/a","http://pps.whatsapp.net/f"])
+    assert.equal(fotoWhatsApp(valor),null);
+  const chat={wa_chatid:pergunta.message.chatid,wa_name:"Rafa",imagePreview:foto};
+  const recebido=mensagemWhatsApp({...pergunta,chat,message:{...pergunta.message,senderName:"  ",pushName:"Unknown"}});
+  assert.equal(recebido.nome,"Rafa");
+  assert.equal(recebido.foto,foto);
+  assert.equal(mensagemWhatsApp({...pergunta,chat,message:{...pergunta.message,fromMe:true,senderName:"Loja"}}).nome,"Rafa");
+  assert.equal(mensagemWhatsApp({...pergunta,chat:{...chat,wa_chatid:"5584989988866"}}).foto,null);
+});
+
+test("perfis consultam só conversas da linha e respeitam a foto, o nome cadastrado e a validade",async t=>{
+  const foto="https://pps.whatsapp.net/v/1.jpg";
+  const contato={id:id(),nome:"Nome da loja",telefone:conversa.telefone};
+  const caixa={...conversa,contato_id:contato.id};
+  const perfil={wa_chatid:"5584999999100@s.whatsapp.net",wa_name:"Marta",imagePreview:foto};
+  const {enviar,chamadas}=ambiente(t,{chat_caixa:[caixa],chat_contatos:[contato]},()=>perfil);
+  const req={acao:"perfis",numeroId:linha.id,conversas:[conversa.id],telefone:"5584000000000"};
+  assert.equal((await enviar(req,"",false)).status,401);
+  assert.equal((await enviar(req)).atualizados,0);
+  assert.equal(contato.foto_whatsapp,undefined);
+  perfil.wa_chatid=pergunta.message.chatid;
+  assert.equal((await enviar(req)).atualizados,1);
+  assert.equal(contato.nome,"Nome da loja");
+  assert.equal(contato.nome_whatsapp,"Marta");
+  assert.equal(contato.foto_whatsapp,foto);
+  assert.deepEqual(chamadas.at(-1).body,{number:conversa.telefone,preview:true});
+  caixa.perfil_whatsapp_em=contato.perfil_whatsapp_em;
+  assert.equal((await enviar(req)).atualizados,0);
+  assert.equal(chamadas.filter(c=>c.path==="/chat/details").length,2);
+});
+
+test("edita e apaga para todos pelo ID do servidor, recusa outra conversa, falha, prazo e recebidas",async t=>{
+  const m={id:id(),numero_id:linha.id,conversa_id:conversa.id,externo_id:"MSG123",saida:true,tipo:"texto",texto:"Errada",estado:"lida",criada_em:new Date().toISOString()};
+  let sucesso=false;
+  const {enviar,chamadas,registros}=ambiente(t,{chat_mensagens:[m]},(path,body)=>sucesso ?
+    {id:body.id,content:body.text,timestamp:new Date().toISOString()} : new Response(null,{status:400}));
+  const req={acao:"editar",id:m.id,numeroId:linha.id,conversaId:conversa.id,externo_id:"OUTRA",texto:"Correta"};
+  assert.equal((await enviar(req,"",false)).status,401);
+  assert.match((await enviar({...req,conversaId:id()})).erro,/linha/);
+  m.saida=false;
+  assert.match((await enviar({...req,acao:"apagar"})).erro,/linha/);
+  m.saida=true;m.tipo="imagem";
+  assert.match((await enviar(req)).erro,/texto/);
+  m.tipo="texto";m.criada_em=new Date(Date.now()-901000).toISOString();
+  assert.match((await enviar(req)).erro,/15 minutos/);
+  assert.equal(chamadas.filter(c=>c.path.startsWith("/message/")).length,0);
+  m.criada_em=new Date().toISOString();
+  assert.match((await enviar(req)).erro,/recusou/);
+  assert.equal(m.texto,"Errada");
+  assert.equal(registros.some(r=>r.tabela==="chat_revisar_mensagem"),false);
+  sucesso=true;
+  const r=await enviar(req);
+  assert.ok(r.editada_em);
+  assert.deepEqual(chamadas.at(-1).body,{id:"MSG123",text:"Correta"});
+  assert.equal(chamadas.at(-1).path,"/message/edit");
+  assert.equal(m.texto,"Correta");
+  assert.match((await enviar({...req,acao:"apagar"})).erro,/mudou/);
+  const apagada=await enviar({...req,acao:"apagar",editadaEm:r.editada_em});
+  assert.ok(apagada.apagada_em);
+  assert.equal(chamadas.at(-1).path,"/message/delete");
+  assert.deepEqual(chamadas.at(-1).body,{id:"MSG123"});
+  assert.equal(m.texto,"Mensagem apagada");
+  assert.match((await enviar(req)).erro,/apagada/);
+  assert.ok(!JSON.stringify(apagada).includes(token));
+});
+
+test("ecos, edições do celular e exclusões alteram o original sem outra entrada ou resposta",async t=>{
+  const m={id:id(),numero_id:linha.id,conversa_id:conversa.id,externo_id:"orig",saida:true,texto:"Mensagem original"};
+  const {enviar,registros,dados,chamadas}=ambiente(t,{chat_mensagens:[m]});
+  const hook=e=>enviar({...pergunta,...e},"/webhook/"+linha.id,false);
+  const message={...pergunta.message,fromMe:true,wasSentByApi:true,edited:linha.telefone+":orig",text:"Corrigida"};
+  await hook({message:{...message,isGroup:true}});
+  await hook({message:{...message,edited:"5584981111111:orig"}});
+  assert.equal(m.texto,"Mensagem original");
+  await hook({message});
+  assert.equal(m.texto,"Corrigida");
+  assert.equal(registros.at(-1).body.p_telefone,conversa.telefone);
+  const apagou={EventType:"messages_update",type:"DeletedMessage",state:"Deleted",
+    event:{MessageIDs:["orig"],IsFromMe:true,IsGroup:false,chatid:pergunta.message.chatid}};
+  await hook(apagou);
+  assert.ok(m.apagada_em);
+  await hook({message});
+  assert.equal(m.texto,"Mensagem apagada");
+  assert.equal(dados.chat_mensagens.length,1);
+  assert.equal(registros.some(r=>r.tabela==="chat_receber"),false);
+  assert.equal(chamadas.length,0);
 });

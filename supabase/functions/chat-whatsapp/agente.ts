@@ -164,7 +164,7 @@ async function gerarTexto(chave: string, modelo: string, instructions: string, i
 export async function gerarNota(db: SupabaseClient, chave: string, conversa: string, mensagem: string) {
   const [{ data: agente }, { data: mensagens }] = await Promise.all([
     db.from("chat_agente").select("ativo,modelo,notas_internas").single().throwOnError(),
-    db.from("chat_mensagens").select("id,saida,texto,tipo").eq("conversa_id", conversa)
+    db.from("chat_mensagens").select("id,saida,texto,tipo").eq("conversa_id", conversa).is("apagada_em", null)
       .in("estado", ["recebida","enviada","entregue","lida"]).eq("via_kanban",false)
       .order("criada_em", { ascending: false }).order("id", { ascending: false }).limit(14).throwOnError(),
   ]);
@@ -177,7 +177,7 @@ export async function gerarNota(db: SupabaseClient, chave: string, conversa: str
   const nota = notaSegura(lerObjeto(r.sugestao), historico);
   if (!nota) return { erro: "A conversa ainda não tem informações suficientes para uma nota." };
   const { data } = await db.from("chat_mensagens").update({ nota_agente: nota })
-    .eq("id", mensagem).eq("conversa_id", conversa).is("nota_agente", null).select("id").maybeSingle().throwOnError();
+    .eq("id", mensagem).eq("conversa_id", conversa).is("apagada_em", null).is("nota_agente", null).select("id").maybeSingle().throwOnError();
   return data ? { ok: true } : { erro: "Esta mensagem já tem uma nota. Confira a ficha." };
 }
 
@@ -226,7 +226,7 @@ export async function sugerir(db: SupabaseClient, chave: string, conversaId: str
   if (conversaId) {
     const consulta = db.from("chat_mensagens")
       .select("id,saida,texto,tipo,criada_em,proposta_agente,pedido_agente_id")
-      .eq("conversa_id", conversaId).eq("via_kanban", false)
+      .eq("conversa_id", conversaId).is("apagada_em", null).eq("via_kanban", false)
       .in("estado", ["recebida","enviada","entregue","lida"]).order("criada_em", { ascending: false }).order("id", { ascending: false }).limit(24);
     // A troca de responsável delimita a autorização, não a memória. Inclua as
     // mensagens dos dois lados anteriores à retomada, sem notas, mídia ou disparos.

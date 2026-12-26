@@ -3,8 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { gerarNota, sugerir } from "./agente.ts";
 import {
-  conexao, type Dados, envio, estadoEnvio, idExterno, MAX_ANEXO, mensagemWhatsApp,
-  mesmoDestino, nomeArquivo, objeto, servidorValido, telefoneJid, texto, tipoArquivo,
+  CACHE_PERFIL, conexao, type Dados, envio, estadoEnvio, idExterno, MAX_ANEXO, mensagemWhatsApp,
+  mesmoDestino, nomeArquivo, nomeContato, objeto, perfilWhatsApp, PRAZO_EDICAO, servidorValido, telefoneJid, texto, tipoArquivo,
 } from "./whatsapp.ts";
 
 type Config = { url: string; servidor: string; admin: string; openai: string };
@@ -199,9 +199,94 @@ async function baixar(db: SupabaseClient, n: Numero, m: Anexo) {
   if (!bytes.length || bytes.length > MAX_ANEXO) throw new Falha("Tamanho de arquivo inválido.");
   const { error } = await db.storage.from(bucket).upload(arquivo, bytes, { contentType: mime, upsert: true });
   if (error) throw new Falha("Não foi possível salvar o anexo.");
-  await db.from("chat_mensagens").update({ arquivo, mime, tipo: m.tipo === "documento" ? "documento" : tipo })
-    .eq("id", m.id).throwOnError();
+  const { data } = await db.from("chat_mensagens").update({ arquivo, mime, tipo: m.tipo === "documento" ? "documento" : tipo })
+    .eq("id", m.id).is("apagada_em", null).select("id").maybeSingle().throwOnError();
+  if (!data) {
+    await db.storage.from(bucket).remove([arquivo]);
+    throw new Falha("Mensagem indisponível.");
+  }
   return { arquivo };
+}
+
+async function registrarAlteracao(db: SupabaseClient, n: Numero, externo: string, saida: boolean,
+  destino: { conversa: string } | { telefone: string }, novoTexto: string | null, instante: string) {
+  const { data } = await db.rpc("chat_revisar_mensagem", {
+    p_numero: n.id, p_externo: externo, p_saida: saida,
+    p_telefone: "telefone" in destino ? destino.telefone : null,
+    p_conversa: "conversa" in destino ? destino.conversa : null,
+    p_apagar: novoTexto === null, p_texto: novoTexto, p_instante: instante,
+  }).throwOnError();
+  if (data?.anexo) {
+    const { error } = await db.storage.from(bucket).remove([data.anexo]);
+    if (error) console.error("Não foi possível remover o arquivo privado da mensagem apagada.");
+  }
+  return data;
+}
+
+async function alterarMensagem(db: SupabaseClient, n: Numero, entrada: Dados) {
+  const id = validarId(entrada.id);
+  const conversa = validarId(entrada.conversaId);
+  const editar = entrada.acao === "editar";
+  const novo = editar ? texto(entrada.texto) : null;
+  const { data: m } = await db.from("chat_mensagens")
+    .select("externo_id,tipo,texto,estado,criada_em,editada_em,apagada_em,pedido_agente_id")
+    .eq("id", id).eq("numero_id", n.id).eq("conversa_id", conversa).eq("saida", true)
+    .maybeSingle().throwOnError();
+  if (!m?.externo_id || !["enviada","entregue","lida"].includes(m.estado))
+    throw new Falha("Escolha uma mensagem enviada por esta linha.");
+  if (m.apagada_em) throw new Falha("Esta mensagem já foi apagada.");
+  if ((m.editada_em ?? null) !== (entrada.editadaEm ?? null))
+    throw new Falha("A mensagem mudou. Confira a versão mais recente.");
+  if (editar && (m.tipo !== "texto" || m.pedido_agente_id))
+    throw new Falha("Somente mensagens de texto fora da confirmação de um pedido podem ser editadas.");
+  if (editar && (!novo || novo.length > 4096 || novo === m.texto))
+    throw new Falha("Altere o texto e use até 4.096 caracteres.");
+  if ((await status(db, n)).estado !== "conectado") throw new Falha("Reconecte o WhatsApp antes de continuar.");
+  if (editar && Date.now() - Date.parse(m.criada_em) >= PRAZO_EDICAO)
+    throw new Falha("O prazo de 15 minutos para editar esta mensagem terminou.");
+  const instante = new Date().toISOString();
+  let retorno;
+  try {
+    retorno = await uazapi(n, editar ? "/message/edit" : "/message/delete",
+      { id: m.externo_id, ...(editar && { text: novo }) });
+    if (!idExterno(retorno) || estadoEnvio(retorno.status) === "falhou" || retorno.success === false)
+      throw new Error("Sem confirmação");
+  } catch (e) {
+    if (e instanceof Falha) throw new Falha(editar
+      ? "O WhatsApp recusou a edição. Confira o prazo e a mensagem no celular."
+      : "O WhatsApp recusou a exclusão. Confira se ainda é possível apagar para todos no celular.");
+    throw new Falha("O WhatsApp não confirmou a alteração. Confira no celular antes de repetir.");
+  }
+  const atual = await registrarAlteracao(db, n, m.externo_id, true, { conversa }, novo, instante).catch(() => null);
+  if (atual?.id !== id || (editar ? atual.texto !== novo || atual.apagada_em : !atual.apagada_em))
+    throw new Falha("O WhatsApp aceitou a alteração. Atualize a conversa e confira o resultado.");
+  return { texto: atual.texto, editada_em: atual.editada_em, apagada_em: atual.apagada_em };
+}
+
+function idOriginal(valor: unknown, n: Numero) {
+  const id = texto(valor);
+  const original = id.startsWith(n.telefone + ":") ? id.slice(id.indexOf(":") + 1) : id;
+  return /^[^\s:]{1,256}$/.test(original) ? original : "";
+}
+
+// Uma edição tem um ID próprio. Reaplique-a à original antes de tratar ecos e novas entradas.
+async function revisaoDoWhatsApp(db: SupabaseClient, n: Numero, evento: Dados) {
+  const m = objeto(evento.message);
+  const chat = objeto(evento.chat);
+  const apagada = texto(m.status).toLowerCase() === "deleted";
+  const externo = idOriginal(apagada ? idExterno(m) : m.edited, n);
+  if (!externo || m.isGroup || chat.wa_isGroup || typeof m.fromMe !== "boolean" ||
+      (m.owner && telefoneJid(m.owner) !== n.telefone)) return;
+  const jid = texto(m.chatid || m.chatId);
+  if (/@(?:g\.us|broadcast|newsletter)$/i.test(jid)) return;
+  const telefone = telefoneJid(jid) ?? telefoneJid(chat.wa_chatid) ?? (!m.fromMe ? telefoneJid(m.sender_pn) : null);
+  const c = objeto(m.content);
+  const novo = texto(m.text) || texto(c.text) || texto(c.caption) || texto(m.content);
+  if (!telefone || (!apagada && (!novo || novo.length > 16000))) return;
+  const tempo = Number(m.messageTimestamp || m.timestamp);
+  const ms = tempo < 1e12 ? tempo * 1000 : tempo;
+  const instante = new Date(ms > 0 && ms <= Date.now() ? ms : Date.now()).toISOString();
+  await registrarAlteracao(db, n, externo, m.fromMe, { telefone }, apagada ? null : novo, instante);
 }
 
 async function receber(db: SupabaseClient, n: Numero, eventos: Dados[], historico: boolean) {
@@ -281,6 +366,16 @@ async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: 
   if (evento.EventType === "messages_update") {
     const recibo = objeto(evento.event);
     const ids = recibo.MessageIDs;
+    if (evento.type === "DeletedMessage" || texto(evento.state).toLowerCase() === "deleted") {
+      const telefone = telefoneJid(recibo.chatid || recibo.Chat) ?? (recibo.IsFromMe === false ? telefoneJid(recibo.sender_pn) : null);
+      if (!recibo.IsGroup && telefone && typeof recibo.IsFromMe === "boolean" && Array.isArray(ids)) {
+        for (const valor of ids.slice(0, 50)) {
+          const externo = idOriginal(valor, n);
+          if (externo) await registrarAlteracao(db, n, externo, recibo.IsFromMe, { telefone }, null, new Date().toISOString());
+        }
+      }
+      return true;
+    }
     const estado = estadoEnvio(evento.state || recibo.Type);
     if (!recibo.IsGroup && Array.isArray(ids) && (estado === "lida" || estado === "entregue" || estado === "falhou" ||
         texto(evento.state || recibo.Type).toLowerCase() === "sent")) {
@@ -290,6 +385,10 @@ async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: 
     }
   } else if (evento.EventType === "messages") {
     const m = objeto(evento.message);
+    if (texto(m.edited) || texto(m.status).toLowerCase() === "deleted") {
+      await revisaoDoWhatsApp(db, n, evento);
+      return true;
+    }
     if (m.fromMe === true && m.track_source === "seucookie" && uuid.test(texto(m.track_id)) && idExterno(m)) {
       await db.from("chat_mensagens").update({ externo_id: idExterno(m), estado: estadoEnvio(m.status) })
         .eq("id", m.track_id).eq("numero_id", n.id).eq("saida", true)
@@ -310,6 +409,31 @@ async function webhook(db: SupabaseClient, id: string, evento: Dados, aguardar: 
   return true;
 }
 
+// O navegador informa somente conversas. O telefone vem do vínculo verificado desta linha.
+async function atualizarPerfis(db: SupabaseClient, n: Numero, ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 5) throw new Falha("Escolha até cinco conversas.");
+  if (n.estado !== "conectado") return { atualizados: 0 };
+  const { data } = await db.from("chat_caixa").select("contato_id,telefone,perfil_whatsapp_em")
+    .eq("numero_id", n.id).in("id", ids.map(validarId)).throwOnError();
+  const contatos = data.filter(c => !c.perfil_whatsapp_em || Date.parse(c.perfil_whatsapp_em) < Date.now() - CACHE_PERFIL);
+  if (!contatos.length || (await status(db, n)).estado !== "conectado") return { atualizados: 0 };
+  const resultados = await Promise.allSettled(contatos.map(async c => {
+    const chat = objeto(await uazapi(n, "/chat/details", { number: c.telefone, preview: true }));
+    const telefone = telefoneJid(chat.wa_chatid) ?? telefoneJid(texto(chat.phone).replace(/[ ().-]/g, ""));
+    if (chat.wa_isGroup || !telefone || !mesmoDestino(c.telefone, telefone)) return false;
+    const { nome, foto } = perfilWhatsApp(chat);
+    const contato = db.from("chat_contatos").update({
+      ...(nome && { nome_whatsapp: nome }),
+      ...((foto || chat.image === "" || chat.imagePreview === "") && { foto_whatsapp: foto }),
+      perfil_whatsapp_em: new Date().toISOString(),
+    }).eq("id", c.contato_id).eq("telefone", c.telefone);
+    await (c.perfil_whatsapp_em ? contato.eq("perfil_whatsapp_em", c.perfil_whatsapp_em) :
+      contato.is("perfil_whatsapp_em", null)).throwOnError();
+    return true;
+  }));
+  return { atualizados: resultados.filter(r => r.status === "fulfilled" && r.value).length };
+}
+
 async function abrir(db: SupabaseClient, n: Numero, telefone: string) {
   if (!/^55[1-9]\d{9,10}$/.test(telefone)) throw new Falha("Informe um número brasileiro com DDD.");
   const verificados = await uazapi(n, "/chat/check", { numbers: [telefone] });
@@ -318,7 +442,7 @@ async function abrir(db: SupabaseClient, n: Numero, telefone: string) {
   if (contato?.isInWhatsapp !== true || !destino || !mesmoDestino(telefone, destino) ||
       (n.telefone && mesmoDestino(n.telefone, destino))) throw new Falha("Confira o WhatsApp do destinatário.");
   const { data: id } = await db.rpc("chat_abrir", {
-    p_numero_id: n.id, p_telefone: destino, p_nome_whatsapp: texto(contato.verifiedName) || null, p_consulta: telefone,
+    p_numero_id: n.id, p_telefone: destino, p_nome_whatsapp: nomeContato(contato.verifiedName), p_consulta: telefone,
   }).throwOnError();
   return { id, telefone: destino };
 }
@@ -600,6 +724,7 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
       await uazapi(n, "/instance/disconnect", {});
       return status(db, n, { instance: { status: "disconnected" } });
     }
+    case "perfis": return atualizarPerfis(db, n, entrada.conversas);
     case "abrir":
       if ((await status(db, n)).estado !== "conectado") throw new Falha("Reconecte o WhatsApp.");
       return abrir(db, n, texto(entrada.telefone));
@@ -608,15 +733,23 @@ async function executar(db: SupabaseClient, config: Config, entrada: Dados, gere
       if (atual.estado !== "conectado") throw new Falha("Reconecte o WhatsApp antes de importar.");
       const { messages } = await uazapi(n, "/message/find", { limit: 100, offset: 0 });
       if (!Array.isArray(messages)) throw new Falha("Histórico indisponível.");
-      const novas = await receber(db, n, messages.map((message) => ({ message, owner: atual.telefone })), true);
+      const eventos = messages.map((message) => ({ message, owner: atual.telefone }));
+      const novas = await receber(db, n, eventos, true);
+      for (const evento of eventos) {
+        if (texto(evento.message.edited) || texto(evento.message.status).toLowerCase() === "deleted")
+          await revisaoDoWhatsApp(db, n, evento);
+      }
       return { total: novas.length };
     }
+    case "editar":
+    case "apagar": return alterarMensagem(db, n, entrada);
     case "enviar": return enviar(db, n, validarId(entrada.conversaId), validarId(entrada.id),
       texto(entrada.texto), entrada.arquivo instanceof File ? entrada.arquivo : undefined,
       undefined, entrada.fila === "sim" ? aguardar : undefined);
     case "baixar": {
       const { data } = await db.from("chat_mensagens").select("id,externo_id,tipo,conversa_id,arquivo")
-        .eq("id", validarId(entrada.id)).eq("numero_id", n.id).single().throwOnError();
+        .eq("id", validarId(entrada.id)).eq("numero_id", n.id).is("apagada_em", null).maybeSingle().throwOnError();
+      if (!data) throw new Falha("Mensagem indisponível.");
       if (data.arquivo) return { arquivo: data.arquivo };
       if (!data.externo_id || data.tipo === "texto") throw new Falha("Anexo indisponível.");
       return baixar(db, n, data);

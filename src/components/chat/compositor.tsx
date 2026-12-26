@@ -11,7 +11,7 @@ import { comandoChat, filtrarAtalhos, personalizarAtalho, type OpcaoChat } from 
 import { createClient } from "@/lib/supabase/client";
 import { calcularFidelidade, mensagemFidelidade } from "@/lib/fidelidade";
 import type { Atalho, Configuracao, Conversa } from "@/lib/types/chat";
-import { FORMATOS, MAX_ANEXO, tipoArquivo } from "../../../supabase/functions/chat-whatsapp/whatsapp";
+import { FORMATOS, MAX_ANEXO, nomeContato, tipoArquivo } from "../../../supabase/functions/chat-whatsapp/whatsapp";
 
 export function Compositor({ conversa, config, enviarMensagem, ultimaId, atalhos, gerenciar, assumir, passar }: {
   atalhos: Atalho[]; gerenciar: () => void; assumir: () => Promise<void>; passar: () => void;
@@ -76,7 +76,7 @@ export function Compositor({ conversa, config, enviarMensagem, ultimaId, atalhos
       } catch (e) { setErro(erroChat(e)); }
       finally { setPreparando(false); }
     } else if (opcao.mensagem) {
-      const nome = conversa.nome || (conversa.cliente_confirmado && conversa.cliente_nome) || conversa.nome_whatsapp;
+      const nome = nomeContato(conversa.nome, conversa.cliente_confirmado && conversa.cliente_nome, conversa.nome_whatsapp);
       setTexto(comando.antes + personalizarAtalho(opcao.mensagem, nome));
     }
     requestAnimationFrame(() => campo.current?.focus());

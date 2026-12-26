@@ -1,6 +1,7 @@
 "use client";
 
 import { IconButton, IconLink } from "@/components/ui/icon-button";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Save, MessagesSquare, ArrowUpRight, Check, Link2, Pencil, Plus, Search, Stamp, Unlink, UserPlus, X } from "lucide-react";
@@ -12,7 +13,8 @@ import { formatarMoeda } from "@/lib/formatacao";
 import { STATUS_LABEL } from "@/lib/pedido-status";
 import { buscaChat, diaChat, exibirTelefone, nomeConversa } from "@/lib/chat";
 import { Modal } from "@/components/modal";
-import { Avatar } from "@/components/ui/avatar";
+import { Avatar as Iniciais } from "@/components/ui/avatar";
+import { fotoWhatsApp, nomeContato } from "../../../supabase/functions/chat-whatsapp/whatsapp";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
@@ -20,7 +22,13 @@ import type { ClienteChat, Conversa } from "@/lib/types/chat";
 
 type Pessoa = ClienteChat | Conversa;
 
-export { Avatar };
+export function Avatar({ nome, foto, className = "size-10 text-sm" }: { nome: string; foto: string | null; className?: string }) {
+  const [falhou, setFalhou] = useState("");
+  const url = fotoWhatsApp(foto);
+  if (!url || url === falhou) return <Iniciais nome={nome} className={className} />;
+  return <Image src={url} alt="" width={96} height={96} unoptimized referrerPolicy="no-referrer"
+    onError={() => setFalhou(url)} className={`shrink-0 rounded-full bg-neutro-100 object-cover ${className}`} />;
+}
 
 export function BuscarCliente({ escolher, inicial = "" }: { escolher: (cliente: ClienteChat) => void; inicial?: string }) {
   const [busca, setBusca] = useState(inicial);
@@ -89,7 +97,7 @@ function EditarContato({ pessoa, fechar, atualizar }: { pessoa: Pessoa; fechar: 
         <div>
           <Label htmlFor="nome-contato">Nome no Chat</Label>
           <Input id="nome-contato" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={100}
-            placeholder={pessoa.cliente_nome || pessoa.nome_whatsapp || exibirTelefone(pessoa.telefone)} />
+            placeholder={nomeConversa({ ...pessoa, nome: null })} />
           <p className="mt-2 text-xs text-neutro-500">O nome original do cadastro do cliente fica preservado.</p>
         </div>
         <div>
@@ -118,7 +126,7 @@ function Vinculo({ pessoa, atualizar }: { pessoa: Pessoa; atualizar: () => void 
   const [modo, setModo] = useState<"buscar" | "criar" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
-  const [nome, setNome] = useState(pessoa.nome || pessoa.nome_whatsapp || "");
+  const [nome, setNome] = useState(nomeContato(pessoa.nome, pessoa.nome_whatsapp) || "");
   const toast = useToast();
   const nacional = /^55[1-9]\d{9,10}$/.test(pessoa.telefone);
   async function vincular(cliente: ClienteChat | null, criar = false) {
@@ -197,15 +205,17 @@ export function Perfil({ pessoa, atualizar, iniciar, revisaoPedidos, notas }: {
     return () => { ativo = false; };
   }, [cliente, revisaoPedidos]);
   const nome = nomeConversa(pessoa);
+  const whatsapp = nomeContato(pessoa.nome_whatsapp);
+  const telefone = exibirTelefone(pessoa.telefone);
   const dados = historico?.id === cliente ? historico : null;
   const fidelidade = calcularFidelidade(dados?.saldo ?? 0);
   return (
     <div className="space-y-5">
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <Avatar nome={nome} className="size-16 text-lg" />
+        <Avatar nome={nome} foto={pessoa.foto_whatsapp} className="size-16 text-lg" />
         <h2 className="mt-2 text-base font-semibold [overflow-wrap:anywhere]">{nome}</h2>
-        <p className="text-sm text-neutro-500">{exibirTelefone(pessoa.telefone)}</p>
-        {pessoa.nome_whatsapp && pessoa.nome_whatsapp !== nome && <p className="text-xs text-neutro-500 [overflow-wrap:anywhere]">WhatsApp · {pessoa.nome_whatsapp}</p>}
+        {nome !== telefone && <p className="text-sm text-neutro-500">{telefone}</p>}
+        {whatsapp && whatsapp !== nome && <p className="text-xs text-neutro-500 [overflow-wrap:anywhere]">WhatsApp · {whatsapp}</p>}
         {pessoa.apelidos.length > 0 && <div className="my-1 flex flex-wrap justify-center gap-1">
           {pessoa.apelidos.map((a) => <span className="rounded-md bg-berinjela-50 px-2 py-1 text-xs [overflow-wrap:anywhere]" key={a}>{a}</span>)}
         </div>}

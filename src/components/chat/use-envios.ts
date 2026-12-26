@@ -35,6 +35,7 @@ export function useEnvios(atualizar: () => void) {
     const id = crypto.randomUUID();
     const nova: EnvioLocal = {
       id, conversa_id: conversa.id, numero_id: conversa.numero_id, saida: true, texto, anexo,
+      externo_id: null, editada_em: null, apagada_em: null, pedido_agente_id: null,
       importada: false, resposta_agente_a: null, decisao_agente: null, nota_agente: null, via_kanban: false,
       estado: "enviando", emFila: true, criada_em: new Date().toISOString(),
       tipo: (anexo && tipoArquivo(anexo.type)) || "texto", mime: anexo?.type ?? null,

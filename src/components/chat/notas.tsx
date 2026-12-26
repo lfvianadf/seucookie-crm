@@ -32,7 +32,7 @@ export function NotasInternas({ mensagens, habilitado, atualizar }: {
   const [gerando, setGerando] = useState(false);
   const [falha, setFalha] = useState("");
   const [atual, ...anteriores] = mensagens.filter(m => m.nota_agente).reverse();
-  const ultima = mensagens.findLast(m => !m.via_kanban && ["recebida","enviada","entregue","lida"].includes(m.estado));
+  const ultima = mensagens.findLast(m => !m.apagada_em && !m.via_kanban && ["recebida","enviada","entregue","lida"].includes(m.estado));
   if (!atual && (!habilitado || !ultima)) return null;
 
   async function gerarNota() {

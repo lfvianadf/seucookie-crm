@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Archive, ArrowLeft, Bot, Check, ChevronDown, MessagesSquare, Search, Settings, Smartphone, SquarePen, UserPlus, ListFilter, Users, X, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import { buscaChat, chamarChat, diaChat, erroChat, exibirTelefone, horarioChat, 
 import type { Atalho, ClienteChat, Configuracao, Conversa, Numero } from "@/lib/types/chat";
 import { Avatar, BuscarCliente, Perfil } from "./perfil";
 import { Janela } from "./janela";
+import { CACHE_PERFIL } from "../../../supabase/functions/chat-whatsapp/whatsapp";
 import { useEnvios } from "./use-envios";
 import { PreferenciasChat } from "./configuracao";
 import { GerenciarAtalhos } from "./atalhos";
@@ -198,6 +199,28 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
     return () => { ativo = false; };
   }, [selecao, verClientes, revisao]);
 
+  // A lista aparece de imediato. Fotos antigas são renovadas em pequenos lotes, sem bloquear a leitura.
+  const consultas = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (verClientes || document.hidden) return;
+    const agora = Date.now();
+    const recentes = [pessoa, ...(lista ?? []).slice(0, limite)];
+    for (const numero of numeros) {
+      if (numero.estado !== "conectado") continue;
+      const conversas: string[] = [];
+      for (const c of recentes) {
+        if (!c || !("numero_id" in c) || c.numero_id !== numero.id ||
+            (c.perfil_whatsapp_em && agora - Date.parse(c.perfil_whatsapp_em) < CACHE_PERFIL) ||
+            agora - (consultas.current.get(c.id) ?? 0) < 15 * 60_000) continue;
+        consultas.current.set(c.id, agora);
+        conversas.push(c.id);
+        if (conversas.length === 5) break;
+      }
+      if (conversas.length) void chamarChat<{ atualizados: number }>({ acao: "perfis", numeroId: numero.id, conversas })
+        .then(r => { if (r.atualizados) atualizar(); }).catch(() => {});
+    }
+  }, [pessoa, lista, limite, numeros, verClientes, atualizar]);
+
   function mudarAba(clientes: boolean) {
     setVerClientes(clientes);
     setLista(null);
@@ -277,21 +300,23 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
               const conversa = "id" in c ? c : null;
               const id = conversa?.id ?? c.cliente_id!;
               const nome = nomeConversa(c);
+              const telefone = exibirTelefone(c.telefone);
+              const detalheContato = conversa?.previa || (nome !== telefone ? telefone : "");
               const ativa = selecao === id;
               return (
                 <button type="button" key={id} aria-pressed={ativa} onClick={() => { setDetalhe(c); setSelecao(id); }}
                   className={`flex w-full cursor-pointer items-center gap-3 border-l-[3px] px-3.5 py-3.5 text-left transition-colors focus-visible:-outline-offset-2 ${ativa ? "border-l-rosa! bg-rosa/[0.075]" : "border-l-transparent! hover:bg-neutro-50"}`}>
-                  <Avatar nome={nome} />
+                  <Avatar nome={nome} foto={c.foto_whatsapp} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-semibold">{nome}</span>
                       {conversa?.ultima_em && <span className="shrink-0 text-[11px] text-neutro-500">{diaChat(conversa.ultima_em) === diaChat(new Date().toISOString()) ? horarioChat(conversa.ultima_em) : diaChat(conversa.ultima_em).slice(0,5)}</span>}
                       {!conversa && ativa && <Check className="size-4 shrink-0 text-rosa" />}
                     </span>
-                    <span className="mt-1 flex items-center justify-between gap-2">
-                      <span className={`truncate text-[13px] ${conversa?.nao_lidas ? "font-medium text-berinjela" : "text-neutro-500"}`}>{conversa?.previa || exibirTelefone(c.telefone)}</span>
+                    {(detalheContato || !!conversa?.nao_lidas) && <span className="mt-1 flex items-center justify-between gap-2">
+                      <span className={`truncate text-[13px] ${conversa?.nao_lidas ? "font-medium text-berinjela" : "text-neutro-500"}`}>{detalheContato}</span>
                       {!!conversa?.nao_lidas && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rosa px-1 text-[11px] font-semibold text-white">{conversa.nao_lidas}</span>}
-                    </span>
+                    </span>}
                     {conversa && (numeros.length > 1 || ["agente","aguardando"].includes(conversa.atendimento)) && <span className="mt-1.5 flex items-center gap-2 text-[11px] text-neutro-500">
                       {conversa.atendimento === "aguardando" && <Badge tone="atencao" className="shrink-0 text-[11px]">Na fila</Badge>}
                       {conversa.atendimento === "agente" && <Badge className="shrink-0 text-[11px]"><Bot className="size-3.5" /> {conversa.agente_respondendo ? "Respondendo" : "Com o agente"}</Badge>}
