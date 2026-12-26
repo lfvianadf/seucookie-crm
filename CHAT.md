@@ -10,7 +10,7 @@
 
 ## Conversas e pedidos
 
-Em [Chat](https://admin.sigaseucookie.com.br/chat), a aba **Clientes** funciona antes do pareamento. A busca aceita nome, apelidos ou telefone. A edição do nome no Chat preserva o nome do cadastro. O mesmo contato pode conversar com vários números da loja, com um histórico por linha.
+Em [Chat](https://admin.sigaseucookie.com.br/chat), a aba **Clientes** funciona antes do pareamento. A busca aceita nome, apelidos ou telefone. A edição do nome no Chat preserva o nome do cadastro. O mesmo contato pode conversar com vários números da loja, com um histórico por linha. Se a conversa vier antes do primeiro pedido, o cadastro posterior vincula o contato pelo telefone. O sistema preserva os desvínculos feitos pela equipe.
 
 Use **Nova conversa** para escolher a linha e o cliente ou informar um telefone brasileiro com DDD. A conversa abre sem enviar nada. Abra a ficha pelo nome para vincular, cadastrar ou desvincular um cliente e iniciar um pedido preenchido. No celular, a ficha abre sobre a conversa.
 
@@ -35,7 +35,7 @@ Em **Histórico**, consulte os 50 disparos mais recentes. Para um envio pendente
 
 O atendimento usa o mesmo Supabase do CRM. A aplicação inicial concede acesso à conta confirmada mais antiga, a única existente na implantação. Para admitir outros atendentes, um administrador do banco deve incluir os IDs verificados do Supabase Auth em `public.chat_equipe`. Todos os integrantes dessa equipe compartilham o histórico e as configurações. As políticas de acesso protegem as tabelas e o bucket privado `chat-anexos`. As chaves cadastradas ficam no Vault.
 
-Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban` e `aviso_kanban`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. O endereço de retorno de produção está em `avisarKanban`, em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste-o ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da tela de Fidelidade.
+Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsapp`, `automacoes_kanban`, `aviso_kanban` e `vinculo_cliente_chat`. Publique a função com `supabase functions deploy chat-whatsapp --no-verify-jwt`. O próprio serviço valida a sessão e a equipe, o token e a titularidade do webhook ou a chave do disparo, conforme a rota. O aviso do banco contém apenas um ID e só pode chamar um disparo pendente já autorizado. O endereço de retorno de produção está em `avisarKanban`, em `supabase/functions/chat-whatsapp/integracao.ts`. Ajuste-o ao usar outro domínio. O servidor Next usa `sharp` para renderizar o mesmo cartão da tela de Fidelidade.
 
 As credenciais podem ser gerenciadas integralmente na interface. Em instalações que já forneçam `OPENAI_API_KEY`, essa chave do servidor tem precedência. `UAZAPI_SERVER_URL` e `UAZAPI_ADMIN_TOKEN` são opcionais e permitem a criação de linhas no servidor predefinido. Nunca exponha esses segredos em variáveis `NEXT_PUBLIC_`.
 

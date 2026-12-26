@@ -29,6 +29,8 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
       insert into public.clientes(nome,telefone) values ('Clara','84912345678');
     `);
     await db.exec(await readFile("supabase/migrations/20261226013812_chat_whatsapp.sql","utf8"));
+    await db.exec("create schema chat_privado; revoke all on schema chat_privado from public,anon,authenticated;");
+    await db.exec(await readFile("supabase/migrations/20261226015520_vinculo_cliente_chat.sql","utf8"));
     assert.equal((await row("select public from storage.buckets")).public,false);
     await db.exec(`insert into storage.objects values ('chat-anexos');
       set role service_role;
@@ -95,6 +97,22 @@ test("o chat isola credenciais, contatos, históricos e eventos repetidos", asyn
     assert.equal((await row("select * from chat_diretorio where cliente_nome='Fernanda'")).contato_id, ficha.contato_id);
     await db.exec("update chat_contatos set cliente_id=(select id from clientes where nome='Clara') where telefone='558487654321'");
     assert.equal((await row("select * from chat_caixa where id=$1",[recebido])).cliente_confirmado,false);
+    await db.exec("set role service_role");
+    const anterior = await eventoNa(conta,{externo_id:"wa04",telefone:"5584966665555",nome:"Rosa"});
+    const semNono = await eventoNa(conta,{externo_id:"wa05",telefone:"558488887777",nome:"Paulo"});
+    await db.exec(`reset role;
+      insert into clientes(nome,telefone) values ('Rosa Lima','84966665555'), ('Paulo Costa','84988887777');
+      set role service_role;`);
+    const buscar = (evento) => row("select * from chat_caixa where id=$1",[evento.conversa_id]);
+    assert.equal((await buscar(anterior)).cliente_nome,"Rosa Lima");
+    assert.equal((await buscar(semNono)).cliente_id,null);
+    assert.equal((await row("select chat_abrir($1,'558488887777',null,'5584988887777') as id",[conta])).id,semNono.conversa_id);
+    assert.equal((await buscar(semNono)).cliente_nome,"Paulo Costa");
+    assert.equal((await buscar(semNono)).cliente_confirmado,true);
+    await db.exec(`set role authenticated; update chat_contatos set cliente_id=null where telefone='5584966665555';
+      reset role; update clientes set telefone=telefone where nome='Rosa Lima'; set role service_role`);
+    assert.equal((await buscar(anterior)).cliente_id,null);
+    assert.equal((await conversa()).cliente_id,null);
     await db.exec("set role anon");
     await assert.rejects(db.query("select * from chat_caixa"),/permission denied/);
     await assert.rejects(db.query("select * from chat_mensagens"),/permission denied/);
@@ -133,6 +151,7 @@ test("Kanban cria um disparo por regra e etapa, sem bloquear vendas ou publicar 
     await db.exec((await readFile("supabase/migrations/20261226013934_automacoes_kanban.sql","utf8"))
       .replace("create extension if not exists pg_net with schema extensions;","null;"));
     await db.exec(await readFile("supabase/migrations/20261226014217_aviso_kanban.sql","utf8"));
+    await db.exec(await readFile("supabase/migrations/20261226015520_vinculo_cliente_chat.sql","utf8"));
     await db.exec(`insert into chat_numeros(id,nome,servidor,instancia,aviso_url) values ('${numero}','Atendimento','a','a','https://teste.invalid/kanban');
       insert into pedidos(status) values ('entregue'); set role authenticated;`);
     assert.equal(await valor("select count(id)::int from chat_disparos"),0);
