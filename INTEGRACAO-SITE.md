@@ -28,3 +28,11 @@ A equipe do CRM pode atualizar o único registro de `destaque_site`. Um `produto
 ## Pedidos
 
 Consulte [o contrato do checkout](./INTEGRACAO-CLIENTE-PEDIDO.md). A aba Pedidos acompanha as inserções do site pelo Realtime e consulta a venda completa com a sessão do CRM. Os filtros de mês e busca continuam valendo.
+
+## Métricas do site
+
+Na área [Loja → Métricas do site](https://admin.sigaseucookie.com.br/metricas), clique em **Criar link de campanha**, escolha o canal e o destino e informe o nome da campanha. Para comparar o desempenho de duas publicações, use o mesmo nome de campanha e varie a publicação. O primeiro acesso com medição autorizada inclui a campanha no filtro.
+
+O painel usa `metricas_site` e exige uma conta da equipe. Ele conta navegadores únicos que aceitaram a medição e atribui o pedido à visita em que foi enviado. A conversão divide os compradores com pedido não cancelado pelos visitantes medidos. Pagamentos pendentes podem fazer parte do valor dos pedidos.
+
+O abandono conta visitantes que adicionaram produtos, não enviaram pedido nas visitas filtradas e ficaram pelo menos 30 minutos sem atividade. O total da loja inclui os pedidos sem medição e considera a data de criação de cada pedido. O relatório das visitas considera a data de início de cada visita. Ambos usam o horário de Natal.
