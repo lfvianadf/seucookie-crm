@@ -46,14 +46,19 @@ export function ReceitaCustoModal({
         <ul className="divide-y divide-border">
           {itens.map(item => (
             <li key={item.insumoId} className="py-4">
-              <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
-                <LinkFicha tipo="insumo" id={item.insumoId} className="group inline-flex min-w-0 items-center gap-1.5 wrap-anywhere hover:text-rosa hover:underline">
-                  {item.nome}<ArrowUpRight aria-hidden className="size-3.5 shrink-0 text-neutro-400 group-hover:text-rosa" />
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-semibold">
+                <LinkFicha tipo="insumo" id={item.insumoId} className="group min-w-28 flex-1 text-[15px] leading-snug text-balance wrap-anywhere hover:text-rosa hover:underline">
+                  {item.nome}&nbsp;<ArrowUpRight aria-hidden className="inline size-3.5 text-neutro-400 group-hover:text-rosa" />
                 </LinkFicha>
-                <p className="shrink-0">{formatarMoeda(item.custoNaReceita)}</p>
+                <p className="ml-auto text-right text-base tracking-tight">
+                  <span className="whitespace-nowrap">{item.quantidade.toLocaleString("pt-BR")} {item.unidadeBase}</span>
+                  <span aria-hidden className="mx-1.5 font-normal text-neutro-400">/</span>
+                  <span className="sr-only"> ao custo de </span>
+                  <strong className="text-lg font-bold">{formatarMoeda(item.custoNaReceita)}</strong>
+                </p>
               </div>
               <p className="mt-1 text-[13px] text-neutro-500">
-                {item.quantidade.toLocaleString("pt-BR")} {item.unidadeBase} × {formatarMoeda(item.custoUnitario)}/{UNIDADE_GRANDE[item.unidadeBase]}
+                {formatarMoeda(item.custoUnitario)}/{UNIDADE_GRANDE[item.unidadeBase]}
                 {" · "}{item.custoPorCookie.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 3, maximumFractionDigits: 3 })} por cookie
               </p>
               <div className="my-1.5 flex items-center gap-2">
