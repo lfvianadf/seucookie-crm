@@ -77,7 +77,7 @@ const consultas = {
   insumos: { select: "*", order: "nome", busca: "nome", filtros: [] },
   receitas: { select: "*, receita_insumos(insumo_id, quantidade, insumos(nome, unidade_base))", order: "nome", busca: "nome", filtros: [] },
   producoes: { select: "*, receitas(nome), produtos(nome)", order: "data", busca: null, filtros: ["receita_id", "produto_id"] },
-  pedidos: { select: "*, clientes(nome, telefone, endereco), pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), encomenda_acertos(*), pedido_itens(*, produtos(nome, tipo_produto), pedido_item_composicao(*))", order: "data_pedido", busca: null, filtros: ["cliente_id"] },
+  pedidos: { select: "*, clientes(nome, telefone, endereco), pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), pedido_embalagens_historico(revisao, criado_em), pedido_custos_receita(produto_id,custo_unitario), encomenda_acertos(*), pedido_itens(*, produtos(nome, tipo_produto), pedido_item_composicao(*))", order: "data_pedido", busca: null, filtros: ["cliente_id"] },
   clientes: { select: "id, nome, telefone, endereco", order: "nome", busca: "nome", filtros: [] },
   insumo_lotes: { select: "*, insumos(nome, unidade_base)", order: "data", busca: null, filtros: ["insumo_id"] },
   producao_consumos: { select: "*, insumo_lotes(insumo_id, preco_unitario)", order: "id", busca: null, filtros: ["producao_id", "lote_id"] },
@@ -194,7 +194,7 @@ export function createMcpServer() {
     await verificarProdutoReceita(args.produtoId, args.receitaId);
     return atualizarProducao({ ...args, data: args.data ?? atual.data });
   });
-  tool("cadastrar_pedido", "Cria pedido ou encomenda com cliente e itens, baixando estoque. Preços em reais devem ser consultados/confirmados. Composição da box informa o total de cookies em todas as boxes daquele item.", z.object({
+  tool("cadastrar_pedido", "Cria pedido ou encomenda com cliente e itens, baixando estoque. Preços em reais devem ser consultados/confirmados. Composição da box informa o total de cookies em todas as boxes daquele item. Informe embalagens só quando a equipe confirmar o uso efetivo, pois a baixa é imediata.", z.object({
     clienteNome: nome,
     clienteTelefone: telefone,
     clienteEndereco: texto.optional(), observacoes: texto.optional(),
@@ -370,7 +370,7 @@ export function createMcpServer() {
     if (r.erro) throw new Error(r.erro);
     return { id: r.id, pago: r.pago };
   });
-  tool("consultar_financeiro", "Consulta caixa atual, extrato do período (30 por vez, use o último id em antesDoMovimento), vendas, custos, compras, perdas, lucro, estoque, varejo, encomendas, valores a receber e estimativas. Use mês YYYY-MM ou intervalo ISO (de inclusivo, ate exclusivo). itensVarejo detalha vendas já incluídas, antes de descontos e taxas. Se houver unidadesSemCusto, sinalize que o lucro pode estar superestimado. Não conte estimativa como receita recebida.", z.object({ mes: mes.optional(), de: data.optional(), ate: data.optional(), antesDoMovimento: z.number().int().positive().optional() }).strict(), true, async (args) => {
+  tool("consultar_financeiro", "Consulta caixa atual, extrato do período (30 por vez, use o último id em antesDoMovimento), vendas, custos, compras, perdas, lucro, estoque, varejo, encomendas, valores a receber e estimativas. Use mês YYYY-MM ou intervalo ISO (de inclusivo, ate exclusivo). itensVarejo detalha vendas já incluídas, antes de descontos e taxas. contribuicao usa só pedidos com todos os custos e taxas. Com pendentes, informe a cobertura e o lucro pendente. custoDosVendidos soma os custos registrados. Não conte estimativa como receita recebida.", z.object({ mes: mes.optional(), de: data.optional(), ate: data.optional(), antesDoMovimento: z.number().int().positive().optional() }).strict(), true, async (args) => {
     if (args.mes && (args.de || args.ate)) throw new Error("Informe mês ou intervalo, não os dois.");
     if ((args.de && !args.ate) || (!args.de && args.ate)) throw new Error("Informe início e fim do intervalo.");
     const periodo = args.de && args.ate ? { inicio: new Date(args.de), fim: new Date(args.ate) } : periodoDoMes(args.mes ?? mesCorrente());

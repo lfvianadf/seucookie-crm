@@ -1,5 +1,6 @@
 import { todas } from "@/lib/supabase/todas";
 import { createClient } from "@/lib/supabase/server";
+import { camposCustos, catalogoEmbalagens } from "@/lib/pedido-varejo";
 import { EncomendasLista } from "@/components/encomendas-lista";
 import { NovaEncomendaModal } from "@/components/nova-encomenda-modal";
 import { dataLocal } from "@/lib/competencia";
@@ -12,7 +13,7 @@ export default async function EncomendasPage() {
       todas(supabase
         .from("pedidos")
         .select(
-          "id, status, valor_total, observacoes, pedido_embalagens(insumo_id, nome, quantidade, preco_unitario), data_pedido, data_entrega_prevista, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(quantidade)), encomenda_acertos(id, valor_recebido, data, observacoes, encomenda_acerto_itens(produto_id, qtd_entregue, qtd_sobra, destino_sobra, preco_unitario, produtos(nome)))"
+          `id, status, valor_total, observacoes, ${camposCustos}, data_pedido, data_entrega_prevista, clientes(nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto), pedido_item_composicao(cookie_produto_id, quantidade)), encomenda_acertos(id, valor_recebido, data, observacoes, encomenda_acerto_itens(produto_id, qtd_entregue, qtd_sobra, destino_sobra, preco_unitario, produtos(nome)))`
         )
         .eq("tipo_venda", "encomenda")
         .order("data_pedido", { ascending: false }).order("id")),
@@ -26,8 +27,7 @@ export default async function EncomendasPage() {
         // ao contrário de /pedidos e do site público
         .eq("arquivado", false).in("canal", ["encomenda", "ambos"]).throwOnError(),
       supabase.from("produto_box_itens").select("box_id, cookie_id").throwOnError(),
-      supabase.from("insumos").select("id, nome, estoque_atual, custo_medio_por_unidade")
-        .eq("arquivado", false).eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),
+      catalogoEmbalagens(supabase),
     ]);
 
   const produtosLista = produtos ?? [];

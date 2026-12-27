@@ -31,7 +31,9 @@ Use `definir_recebimento_pedido` para confirmar o pagamento integral de um pedid
 
 `ajustar_saldo_caixa` recebe o total disponível informado pela loja, o motivo e `caixa.revisao` da consulta. Uma nova movimentação invalida a conferência anterior. Não repita o ajuste sem conferir. A abertura é de R$ 0,00 e os registros antigos não geram lançamentos automáticos.
 
-Em `consultar_financeiro`, `itensVarejo` detalha as quantidades e os valores brutos dos itens vendidos. As vendas já incluem esses pedidos pelo valor líquido quando informado. Se houver `unidadesSemCusto`, o custo de receita dessas unidades estava zerado ou ausente no pedido e o lucro pode estar superestimado.
+Em `consultar_financeiro`, `itensVarejo` detalha as quantidades e os valores brutos dos itens vendidos. As vendas já incluem esses pedidos pelo valor líquido quando informado. Em `contribuicao`, o valor e o percentual usam apenas pedidos com todos os custos e taxas conhecidos. O denominador é a receita após descontos, antes das taxas. Com `pendentes`, `custoDosVendidos` é um subtotal dos custos registrados e o lucro do período fica pendente, inclusive nas metas.
+
+A consulta de pedidos inclui os custos gravados e as revisões das embalagens. Sem retiradas e sem revisão, a embalagem não foi informada. Uma revisão sem retiradas confirma “Sem embalagem”. Ao criar pedidos, envie embalagens somente se já foram usadas e confirmadas pela equipe. A sugestão é exclusiva do detalhe no CRM.
 
 Ingredientes e estoque de insumos usam **g/ml/un**. Compras usam **kg/L/un**, com o **valor total pago em reais**. Produção informa número de cookies, não número de receitas. Datas exigem ISO 8601 com fuso. Fotos aceitam JPEG, PNG, WebP ou GIF em base64 puro, até **2 MB**; o conteúdo e o tamanho são validados e não há download de URLs externas.
 
@@ -51,7 +53,7 @@ Use `ativar_automacao` com o ID e `ativa: true` apenas com autorização express
 
 ## Ativação em produção
 
-1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121184233_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita. Aplique `20261226044639_caixa_atual.sql` após inventário, equipe e encomendas e antes da versão com caixa.
+1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121184233_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita. Aplique `20261226044639_caixa_atual.sql` após inventário, equipe e encomendas e antes da versão com caixa. Para o detalhe de pedidos e a margem, aplique `20261227161746_confirmar_embalagens_margem.sql` após essas migrações e antes de publicar o app.
 2. Em **Authentication → OAuth Server**, habilite OAuth. Configure a Site URL como `https://admin.sigaseucookie.com.br` e o Authorization Path como `/oauth/consent`. A tela de consentimento está incluída no código.
 3. Cadastre um cliente OAuth **público**, com PKCE e método de autenticação do token `none`, dedicado ao plugin Seu Cookie. Não reutilize esse cliente para outros aplicativos. Registre exatamente o callback informado pela tela de configuração MCP do ChatGPT/Dot; não use um callback presumido ou curingas. Não é necessário habilitar registro dinâmico de clientes.
 4. Na Vercel, configure as variáveis de servidor:

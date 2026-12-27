@@ -32,10 +32,12 @@ export function progressoDoResultado(
   if (metrica === "manual") return Number(resultado.progresso_manual);
   if (metrica === "cookies") return financeiro.cookiesProduzidos;
   const valor = financeiro[metrica];
+  if (valor == null) return null;
   return emReais(metrica) ? Math.round(valor * 100) / 100 : valor;
 }
 
-export function formatarValor(valor: number, metrica: OkrMetrica) {
+export function formatarValor(valor: number | null, metrica: OkrMetrica) {
+  if (valor == null) return "Pendente";
   return emReais(metrica) ? formatarMoeda(valor) : valor.toLocaleString("pt-BR");
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+import type { CustosPedido, EmbalagemDisponivel } from "@/lib/embalagens";
 
 import { useState, useTransition } from "react";
 import {
@@ -38,7 +38,7 @@ type Item = {
   produto_id: string;
   quantidade: number;
   preco_unitario: number;
-  pedido_item_composicao: { quantidade: number }[];
+  pedido_item_composicao: { cookie_produto_id: string; quantidade: number }[];
   produtos: { nome: string } | null;
 };
 
@@ -58,7 +58,7 @@ type Acerto = {
   encomenda_acerto_itens: AcertoItem[];
 };
 
-export type EncomendaDetalhe = {
+export type EncomendaDetalhe = CustosPedido & {
   id: string;
   status: PedidoStatus;
   valor_total: number;
@@ -66,7 +66,6 @@ export type EncomendaDetalhe = {
   data_pedido: string;
   data_entrega_prevista: string | null;
   clientes: { nome: string; telefone: string; endereco: string | null } | null;
-  pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
   acerto: Acerto | null;
 };
@@ -356,11 +355,7 @@ export function EncomendaDetalheModal({
           )}
         </div>
 
-        {!modoEdicao && <EmbalagensDoPedido key={encomenda.id} pedidoId={encomenda.id}
-          consumos={encomenda.pedido_embalagens} opcoes={embalagens}
-          cancelado={encomenda.status === "cancelado"} fechado={!!encomenda.acerto}
-          cookies={encomenda.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
-            ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
+        {!modoEdicao && <EmbalagensDoPedido key={encomenda.id} pedido={encomenda} opcoes={embalagens} />}
 
         {!modoEdicao ? (
           encomenda.observacoes && (

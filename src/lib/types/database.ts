@@ -244,8 +244,27 @@ export interface Database {
           referencedColumns: ["id"];
         }];
       };
+      pedido_embalagens_historico: {
+        Row: {
+          pedido_id: string;
+          revisao: number;
+          criado_em: string;
+          usuario_id: string;
+          antes: Database["public"]["Tables"]["pedido_embalagens"]["Row"][];
+          depois: Database["public"]["Tables"]["pedido_embalagens"]["Row"][];
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [{
+          foreignKeyName: "pedido_embalagens_historico_pedido_id_fkey";
+          columns: ["pedido_id"];
+          isOneToOne: false;
+          referencedRelation: "pedidos";
+          referencedColumns: ["id"];
+        }];
+      };
       pedido_custos_receita: {
-        Row: { pedido_id: string; produto_id: string; custo_unitario: number; };
+        Row: { pedido_id: string; produto_id: string; custo_unitario: number | null; };
         Insert: never;
         Update: never;
         Relationships: [{
@@ -974,7 +993,7 @@ export interface Database {
         Returns: string;
       };
       definir_embalagens_pedido: {
-        Args: { p_pedido: string; p_embalagens: { insumo_id: string; quantidade: number }[] };
+        Args: { p_pedido: string; p_embalagens: { insumo_id: string; quantidade: number }[]; p_revisao?: number };
         Returns: undefined;
       };
       criar_pedido_com_embalagens: {

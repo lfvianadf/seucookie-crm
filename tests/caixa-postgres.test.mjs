@@ -25,7 +25,7 @@ test("caixa da loja começa zerado e registra somente movimentos efetivos", asyn
       "2026-09-07_pedido_ifood", "2026-09-07b_pedido_ifood_valor_liquido", "20261105221328_crm_mcp_atomic_writes",
       "2026-08-05_financeiro_okrs", "2026-08-10_custos_parcelados", "20261121184221_maquinario_custos",
       "20261121184233_embalagens_pedido", "20261121184730_inventario_insumos",
-      "20261215165030_checkout_site", "20261215174755_estorno_cookies_cancelamento",
+      "20261215165030_checkout_site", "20261215165632_uuid_pedido_site", "20261215174755_estorno_cookies_cancelamento",
     ]) {
       await db.exec(await readFile(dir + file + ".sql", "utf8"));
     }
@@ -49,6 +49,7 @@ test("caixa da loja começa zerado e registra somente movimentos efetivos", asyn
     await status(encomendaAntiga);
     await db.query("insert into encomenda_acertos(pedido_id,valor_recebido) values($1,19)",[encomendaAntiga]);
     await db.exec(await readFile(dir + "20261226044639_caixa_atual.sql", "utf8"));
+    await db.exec(await readFile(dir + "20261227161746_confirmar_embalagens_margem.sql", "utf8"));
     await db.exec("set role authenticated");
     const consulta = (antes = null) => scalar("select resumo_caixa(now()-interval '1 day', now()+interval '1 day',$1)",[antes]);
     const saldo = async (valor) => assert.equal((await consulta()).saldo,valor);
@@ -190,6 +191,43 @@ test("caixa da loja começa zerado e registra somente movimentos efetivos", asyn
       }
       assert.equal(f.saldo,82);
       assert.equal(Math.round((f.entradas-f.saidas+f.ajustes)*100),8200);
+    });
+
+    await t.test("confirmar e corrigir embalagens não gera novas saídas de caixa", async () => {
+      const sacola = await scalar("insert into insumos(nome,unidade_base,categoria) values('Sacola M','un','embalagens') returning id");
+      await db.query("select registrar_entrada_insumo($1,10,15,now())",[sacola]);
+      const id = await pedido();
+      const antes = await consulta();
+      const confirmar = (quantidade, revisao) => db.query("select definir_embalagens_pedido($1,$2,$3)",
+        [id,JSON.stringify([{ insumo_id: sacola, quantidade }]),revisao]);
+      await confirmar(2,0);
+      await confirmar(2,0);
+      await confirmar(1,1);
+      assert.equal(await scalar("select count(*)::int from pedido_embalagens_historico where pedido_id=$1",[id]),2);
+      assert.equal(await scalar("select estoque_atual::int from insumos where id=$1",[sacola]),9);
+      assert.equal((await consulta()).quantidade,antes.quantidade);
+      await saldo(antes.saldo);
+      await status(id,"cancelado");
+      await saldo(antes.saldo);
+      assert.equal(await scalar("select estoque_atual::int from insumos where id=$1",[sacola]),10);
+    });
+
+    await t.test("checkout público continua aceitando combos sem informar ou baixar embalagem", async () => {
+      const caixa = await scalar("insert into produtos(nome,preco,tipo_produto,qtd_cookies_box,disponivel) values ('Combo',20,'box',2,true) returning id");
+      await db.query("insert into produto_box_itens values ($1,$2)", [caixa, produto]);
+      const antes = await consulta();
+      const chave = crypto.randomUUID();
+      const itens = [{ produto: caixa, quantidade: 1, preco_unitario: 20, composicao: [{ produto, quantidade: 2 }] }];
+      const enviar = () => scalar("select criar_pedido_site($1,'Clara','84999999999',$2)",[chave,JSON.stringify(itens)]);
+      await db.exec("reset app.user_id; set role anon");
+      const id = await enviar();
+      assert.equal(await enviar(), id);
+      await assert.rejects(db.query("select definir_embalagens_pedido($1,'[]',0)",[id]), /permission denied/);
+      await db.exec("set app.user_id='00000000-0000-4000-8000-000000000001'; set role authenticated");
+      assert.equal(await scalar("select count(*)::int from pedido_embalagens where pedido_id=$1",[id]),0);
+      assert.equal(await scalar("select count(*)::int from pedido_embalagens_historico where pedido_id=$1",[id]),0);
+      assert.equal(await scalar("select custo_unitario from pedido_custos_receita where pedido_id=$1 and produto_id=$2",[id,produto]),null);
+      assert.equal((await consulta()).quantidade,antes.quantidade);
     });
 
     await t.test("extrato restrito, sem escrita direta nem recebimento pelo site", async () => {

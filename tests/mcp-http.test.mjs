@@ -68,15 +68,16 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       producoes: [{ id: randomUUID(), quantidade_produzida: 20, data: '2026-11-01T12:00:00Z' }],
       pedidos: [{ id: pedidoId, data_pedido: '2026-11-01T12:00:00Z', status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
         pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
-        pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
-        pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9, produtos: { tipo_produto: 'cookie' } }] }],
+        pedido_embalagens_historico: [], pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
+        pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9, produtos: { tipo_produto: 'cookie' }, pedido_item_composicao: [] }] }],
       pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9 }],
       clientes: [{ id: clienteId, nome: 'Pedro', telefone: '85999999999', endereco: 'Rua teste' }],
       insumo_lotes: [{ id: loteId, insumo_id: insumoId, quantidade: 1000, preco_unitario: 0.04, data: '2026-10-10T12:00:00Z' }],
       perdas: [], encomenda_acertos: incluirAcerto ? [{
         pedido_id: pedidoId, data: '2026-11-12T12:00:00Z', valor_recebido: 30,
-        pedidos: { status: 'entregue', pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
-          pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.75 }] },
+        pedidos: { status: 'entregue', valor_total: 40, pedido_itens: [{ produto_id: produtoId, quantidade: 4, pedido_item_composicao: [] }],
+          pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
+          pedido_embalagens_historico: [], pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.75 }] },
         encomenda_acerto_itens: [{ produto_id: produtoId, qtd_entregue: 4, qtd_sobra: 1 }],
       }] : [], encomenda_acerto_itens: [],
       custos_mensais: [{ id: randomUUID(), descricao: 'Aluguel', valor: 80, competencia: '2026-11-01', tipo: 'recorrente', parcelas: null, encerrado_em: null }],
@@ -88,7 +89,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     };
     let rows = fixtures[table] ?? [];
     if (vendaSazonal && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
-      const item = { produto_id: produtoId, quantidade: 1, preco_unitario: 39.9 };
+      const item = { produto_id: produtoId, quantidade: 1, preco_unitario: 39.9, pedido_item_composicao: [] };
       rows = [
         { ...rows[0], valor_total: 199.5, pedido_itens: Array(5).fill(item), pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 0 }], pedido_embalagens: [] },
         { ...rows[0], id: randomUUID(), valor_liquido_recebido: 9 },
@@ -262,6 +263,11 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     ]);
     assert.equal(sazonal.vendas, 208.5);
     assert.equal(sazonal.custoDosVendidos, 4.5);
+    assert.equal(sazonal.pendentes, 1);
+    assert.equal(sazonal.lucro, null);
+    assert.equal(sazonal.contribuicao.pedidos, 1);
+    assert.equal(sazonal.contribuicao.margem, 4.5);
+    assert.equal(sazonal.contribuicao.receita, 10.9);
     vendaSazonal = false;
     incluirAcerto = true;
     const comAcerto = await call('consultar_financeiro', { mes: '2026-11' });
