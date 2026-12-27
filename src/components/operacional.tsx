@@ -25,7 +25,7 @@ export type DadosOperacionais = {
   receitas: (Pick<Tabelas["receitas"]["Row"], "id" | "nome" | "rendimento_cookies"> & {
     receita_insumos: Pick<Tabelas["receita_insumos"]["Row"], "insumo_id" | "receita_id" | "quantidade">[];
   })[];
-  produtos: Pick<Tabelas["produtos"]["Row"], "id" | "nome" | "foto_url" | "receita_id">[];
+  produtos: Pick<Tabelas["produtos"]["Row"], "id" | "nome" | "foto_url" | "receita_id" | "arquivado">[];
   producoes: Tabelas["producoes"]["Row"][];
 };
 
@@ -75,7 +75,7 @@ export function Operacional({ insumos, receitas, produtos, producoes, children }
           )}
           {aba === "insumos" && <InsumoModal trigger={<IconButton aria-label="Novo insumo" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />}
           {aba === "receitas" && <ReceitaModal insumos={insumos} trigger={<IconButton aria-label="Nova receita" tone="primary" size="toque" aria-haspopup="dialog"><Plus /></IconButton>} />}
-          {aba === "producoes" && <ProducaoModal receitas={receitas} produtos={produtos} abrirAoEntrar={params.get("nova") === "1" && !fornada && !insumo} />}
+          {aba === "producoes" && <ProducaoModal receitas={receitas} produtos={produtos.filter(p => !p.arquivado)} abrirAoEntrar={params.get("nova") === "1" && !fornada && !insumo} />}
         </>
       } />
 

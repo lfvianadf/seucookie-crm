@@ -134,6 +134,7 @@ export function ProdutoModal({
 
   const ehBox = tipoProduto === "box";
   const sobDemanda = Boolean(produtoExistente?.codigo_natal);
+  const soNaCaixa = produtoExistente?.codigo_natal?.startsWith("natal-cookie-");
 
   return (
     <>
@@ -147,7 +148,14 @@ export function ProdutoModal({
       >
         <form ref={formRef} onSubmit={handleSubmit}>
           <FieldGroup className="mb-5 sm:grid sm:grid-cols-2 sm:items-start sm:gap-4 sm:space-y-0!">
-            <FotoProduto atual={produtoExistente?.foto_url} />
+            <div>
+              <FotoProduto atual={produtoExistente?.foto_url} />
+              {ehBox && !sobDemanda && canal !== "encomenda" && produtoExistente?.qtd_cookies_box === 4 && (
+                <p className="mt-1.5 text-xs text-neutro-500">
+                  A foto mostra os sabores disponíveis. Ao montar o combo no site, o cliente vê a animação da embalagem.
+                </p>
+              )}
+            </div>
 
             <div>
               <Label htmlFor="nome">Nome</Label>
@@ -291,6 +299,10 @@ export function ProdutoModal({
             {ehBox && !sobDemanda && (
               <div className="sm:col-span-2">
                 <Label>Cookies que podem ir dentro dessa box</Label>
+                {/* Editar a caixa não deve apagar vínculos de sabores arquivados. */}
+                {boxCookieIdsExistentes?.filter(id => !cookiesDisponiveis.some(c => c.id === id)).map(id =>
+                  <input key={id} type="hidden" name="box_cookies" value={id} />
+                )}
                 <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border-strong p-2">
                   {cookiesDisponiveis.length === 0 && (
                     <p className="px-1 py-1 text-xs text-neutro-500">
@@ -340,10 +352,12 @@ export function ProdutoModal({
                     className="h-4 w-4 accent-rosa"
                     disabled={ehBox && !sobDemanda}
                   />
-                  Disponível no site
+                  {soNaCaixa ? "Disponível na caixa natalina" : "Disponível no site"}
                 </label>
                 <p className="mt-1 text-xs text-neutro-500">
-                  {sobDemanda
+                  {soNaCaixa
+                    ? "Este sabor de 50 g faz parte da caixa natalina e não é vendido avulso."
+                    : sobDemanda
                     ? "O cardápio de Natal é feito sob demanda e não desconta o estoque de pronta entrega."
                     : ehBox
                     ? "A box fica disponível enquanto houver estoque de algum sabor selecionado."

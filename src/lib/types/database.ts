@@ -90,6 +90,7 @@ export interface Database {
           descricao: string | null;
           preco: number;
           disponivel: boolean;
+          arquivado: boolean;
           qtd_estoque: number;
           tipo_produto: TipoProduto;
           canal: ProdutoCanal;
@@ -109,6 +110,7 @@ export interface Database {
           descricao?: string | null;
           preco: number;
           disponivel?: boolean;
+          arquivado?: boolean;
           qtd_estoque?: number;
           tipo_produto?: TipoProduto;
           canal?: ProdutoCanal;
@@ -871,6 +873,10 @@ export interface Database {
       };
     };
     Functions: {
+      gerenciar_cardapio: {
+        Args: { p_ids: string[]; p_acao: "arquivar" | "restaurar" | "excluir"; p_arquivados: boolean };
+        Returns: undefined;
+      };
       chat_registrar_abordagem: {
         Args: { p_chave: string; p_referencia: string; p_motivo: Oportunidade["motivo"]; p_conversa: string; p_numero: string; p_id: string; p_cliente: string | null; p_faltam: number | null };
         Returns: boolean;

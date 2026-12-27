@@ -5,12 +5,12 @@ import { pathToFileURL } from "node:url";
 
 const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(process.env.PGLITE_MODULE).href : "@electric-sql/pglite");
 
-test("checkout público salva o pedido completo uma vez e protege clientes e estoque", async () => {
+test("checkout público salva o pedido completo uma vez e protege clientes e estoque", async t => {
   const db = new PGlite();
   const scalar = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
   try {
     await db.exec(`create role anon; create role authenticated; create schema auth;
-      create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
+      create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('app.usuario',true),'')::uuid $$;
       create function auth.role() returns text language sql as $$ select current_user::text $$;
       grant usage on schema auth to anon, authenticated;`);
     await db.exec((await readFile("supabase/schema.sql", "utf8")).replace('create extension if not exists "pgcrypto";', ""));
@@ -29,6 +29,11 @@ test("checkout público salva o pedido completo uma vez e protege clientes e est
     await migrar("20261215165632_uuid_pedido_site");
     await migrar("20261215170522_catalogo_natal_site");
     await migrar("20261215174755_estorno_cookies_cancelamento");
+    const usuario = crypto.randomUUID();
+    await db.exec(`create table chat_equipe(usuario_id uuid primary key);
+      insert into chat_equipe values ('${usuario}');
+      grant select on chat_equipe to authenticated;`);
+    await migrar("20261227032454_arquivamento_cardapio");
     await db.exec("grant update, delete on pedidos, pedido_itens, pedido_item_composicao, produtos to authenticated");
 
     const cookie = await scalar("insert into produtos(nome, preco, acrescimo_box, qtd_estoque) values ('Cookie', 10.90, 1.99, 9) returning id");
@@ -115,6 +120,65 @@ test("checkout público salva o pedido completo uma vez e protege clientes e est
     assert.equal(await scalar("select disponivel from produtos where id=$1", [cookie]), false);
     await status("cancelado");
     assert.equal(await scalar("select disponivel from produtos where id=$1", [cookie]), true);
+    await t.test("seleção do cardápio é atômica e preserva pedidos, estoque e composição", async () => {
+      const alterar = (ids, acao, arquivados = false) =>
+        db.query("select gerenciar_cardapio($1, $2, $3)", [ids, acao, arquivados]);
+      const ler = id => scalar("select json_build_array(arquivado,disponivel) from produtos where id=$1", [id]);
+      const sabor = await scalar("select id from produtos where codigo_natal='natal-cookie-0'");
+
+      await db.exec("set role anon");
+      await assert.rejects(alterar([cookie], "arquivar"), { code: "42501" });
+      await db.exec(`set role authenticated; set app.usuario = '${crypto.randomUUID()}'`);
+      await assert.rejects(alterar([cookie], "arquivar"), { code: "42501" });
+      await db.exec(`set app.usuario = '${usuario}'`);
+      await assert.rejects(alterar([], "excluir"), { code: "22023" });
+      await assert.rejects(alterar([cookie], "outra"), { code: "22023" });
+      await assert.rejects(alterar([repasse, cookie], "excluir"), { code: "23503" });
+      assert.equal(await scalar("select count(*)::int from produtos where id=$1", [repasse]), 1);
+      await assert.rejects(alterar([cookie, crypto.randomUUID()], "arquivar"), { code: "P0002" });
+      assert.deepEqual(await ler(cookie), [false, true]);
+
+      const visivel = () => scalar("select exists(select from produtos where id=$1)", [cookie]);
+      await db.query("update produtos set disponivel=false where id=$1", [cookie]);
+      await db.exec("set role anon; set app.usuario = ''");
+      assert.equal(await visivel(), false);
+      await assert.rejects(enviar([avulso]));
+      await db.exec("set role authenticated");
+      await db.query("update produtos set disponivel=true where id=$1", [cookie]);
+      await db.exec("set role anon");
+      assert.equal(await visivel(), true);
+      await db.exec(`set role authenticated; set app.usuario = '${usuario}'`);
+
+      await alterar([cookie, sabor], "arquivar");
+      assert.deepEqual(await ler(cookie), [true, false]);
+      assert.deepEqual(await ler(caixa), [false, false]);
+      assert.deepEqual(await ler(sabor), [true, false]);
+      assert.equal(await estoque(), 9);
+      await assert.rejects(alterar([cookie, repasse], "excluir"), { code: "P0002" });
+      await assert.rejects(db.query("insert into pedido_itens(pedido_id,produto_id,quantidade,preco_unitario) values ($1,$2,1,10)", [pedido, cookie]), /saiu do cardápio/);
+      await status("novo");
+      await status("cancelado");
+      assert.equal(await estoque(), 9);
+      assert.deepEqual(await ler(cookie), [true, false]);
+      await db.exec("set role anon; set app.usuario = ''");
+      assert.equal(await visivel(), false);
+      await assert.rejects(enviar([avulso]));
+      await assert.rejects(enviar([natal]));
+
+      await db.exec(`set role authenticated; set app.usuario = '${usuario}'`);
+      await alterar([cookie, sabor], "restaurar", true);
+      assert.deepEqual(await ler(cookie), [false, false]);
+      assert.deepEqual(await ler(caixa), [false, true]);
+      await assert.rejects(db.query("insert into pedido_itens(pedido_id,produto_id,quantidade,preco_unitario) values ($1,$2,1,0)", [pedido, sabor]), /saiu do cardápio/);
+      await alterar([caixa], "arquivar");
+      assert.deepEqual(await ler(caixa), [true, false]);
+      await alterar([caixa], "restaurar", true);
+      assert.deepEqual(await ler(caixa), [false, true]);
+      assert.equal(await scalar("select count(*)::int from produto_box_itens where box_id=$1", [caixa]), 1);
+      await alterar([caixa, repasse], "excluir");
+      assert.equal(await scalar("select count(*)::int from produtos where id in ($1,$2)", [caixa, repasse]), 0);
+      assert.equal(await scalar("select count(*)::int from pedidos where id=$1", [pedido]), 1);
+    });
     await db.query("delete from pedidos where id=$1", [pedido]);
     assert.equal(await estoque(), 9);
     assert.equal(await scalar("select sum(qtd_estoque)::int from produtos where codigo_natal is not null"), 0);

@@ -7,7 +7,7 @@ export default async function LayoutOperacional({ children }: { children: React.
   const [{ data: insumos }, { data: receitas }, { data: produtos }, producoes] = await Promise.all([
     db.from("insumos").select("id,nome,unidade_base,categoria,estoque_atual,custo_medio_por_unidade,arquivado").order("nome").throwOnError(),
     db.from("receitas").select("id,nome,rendimento_cookies,receita_insumos(receita_id,insumo_id,quantidade)").order("nome").throwOnError(),
-    db.from("produtos").select("id,nome,receita_id,foto_url").order("nome").throwOnError(),
+    db.from("produtos").select("id,nome,receita_id,foto_url,arquivado").order("nome").throwOnError(),
     todas(db.from("producoes").select("id,produto_id,receita_id,data,quantidade_produzida").order("data", { ascending: false }).order("id")),
   ]);
 

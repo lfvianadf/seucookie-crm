@@ -7,6 +7,24 @@ import type { TipoProduto, ProdutoCanal } from "@/lib/types/database";
 
 const FOTOS_BUCKET = "seucookie";
 
+export async function gerenciarCardapio(ids: string[], acao: "arquivar" | "restaurar" | "excluir", arquivados: boolean) {
+  if (!z.array(z.uuid()).min(1).safeParse(ids).success || new Set(ids).size !== ids.length ||
+      !z.enum(["arquivar", "restaurar", "excluir"]).safeParse(acao).success || typeof arquivados !== "boolean") {
+    return { erro: "Confira a seleção de produtos." };
+  }
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return { erro: "Entre novamente no CRM para alterar o cardápio." };
+
+  const { error } = await db.rpc("gerenciar_cardapio", { p_ids: ids, p_acao: acao, p_arquivados: arquivados });
+  if (error?.code === "23503") return { erro: "Nenhum produto foi excluído. Há itens com histórico de vendas, produção ou perdas. Você pode mantê-los arquivados." };
+  if (error?.code === "42501") return { erro: "Apenas a equipe pode alterar o cardápio." };
+  if (error && error.code !== "P0002") return { erro: "Não foi possível alterar o cardápio. Tente novamente." };
+  for (const pagina of ["/produtos", "/pedidos", "/encomendas", "/chat", "/"]) revalidatePath(pagina);
+  revalidatePath("/insumos", "layout");
+  return { erro: error ? "O cardápio mudou. Confira os produtos e selecione novamente." : null };
+}
+
 export async function salvarDestaqueSite(produtoId: string | null, anterior: string | null) {
   const id = z.uuid().nullable();
   if (!id.safeParse(produtoId).success || !id.safeParse(anterior).success) {
@@ -100,6 +118,7 @@ async function sincronizarBoxItens(
   const { data: cookies } = await supabase
     .from("produtos")
     .select("qtd_estoque")
+    .eq("arquivado", false)
     .in("id", cookieIds).throwOnError();
 
   const somaEstoque = (cookies ?? []).reduce((s, c) => s + c.qtd_estoque, 0);
@@ -248,7 +267,8 @@ export async function atualizarProduto(id: string, formData: FormData) {
 export async function alternarDisponibilidade(id: string, disponivel: boolean) {
   const supabase = await createClient();
   const { data: produto } = await supabase.from("produtos").select("canal").eq("id", id).single().throwOnError();
-  await supabase.from("produtos").update({ disponivel: produto.canal === "encomenda" ? false : disponivel }).eq("id", id).throwOnError();
+  await supabase.from("produtos").update({ disponivel: produto.canal === "encomenda" ? false : disponivel })
+    .eq("id", id).eq("arquivado", false).select("id").single().throwOnError();
   revalidatePath("/produtos");
 }
 

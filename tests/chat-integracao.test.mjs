@@ -443,7 +443,8 @@ test("o rascunho da equipe respeita fontes ativas, minimiza dados e não usa ped
     pedido_itens:[{quantidade:1,produtos:{nome:"Cookie"},pedido_item_composicao:[]}],observacoes:"Privado"};
   const contato = {...conversa};
   const { enviar, chamadas, registros, dados, credenciais } = ambiente(t,{
-    produtos,produto_box_itens,pedidos:[pedido], chat_agente:[{...agente}], chat_caixa:[contato],
+    produtos:[...produtos.map(p => ({...p,arquivado:false})), {...produtos[0],id:"d",nome:"Fora do cardápio",arquivado:true}],
+    produto_box_itens,pedidos:[pedido], chat_agente:[{...agente}], chat_caixa:[contato],
     chat_mensagens:[{conversa_id:conversa.id,saida:false,tipo:"texto",texto:"Meu contato 84999998888 e teste@example.com"}],
     chat_bases:[{titulo:"Menu",fonte:"cardapio",ativa:true,conteudo:"Consulte os sabores."},
       {titulo:"Pedidos",fonte:"pedidos",ativa:true,conteudo:"Use os últimos pedidos."},
@@ -460,6 +461,7 @@ test("o rascunho da equipe respeita fontes ativas, minimiza dados e não usa ped
   assert.doesNotMatch(body.instructions,/Pausada/);
   assert.doesNotMatch(body.input,/84999998888|teste@example|Privado/);
   const vitrine = JSON.parse(body.input).cardapio;
+  assert.equal(vitrine.length,2);
   assert.equal(vitrine[0].nome,"Chocolate");
   assert.equal(vitrine[1].disponivel,false);
   assert.equal(vitrine[0].id,undefined);
@@ -754,7 +756,7 @@ test("o aviso da fila não expõe a chave nem aceita instruções para alterar o
   assert.equal(chamadas.length,1);
 });
 
-const linhaVenda = { id:id(), nome:"Nutella", disponivel:true,preco:10.9,acrescimo_box:0,qtd_estoque:5,tipo_produto:"cookie",canal:"varejo" };
+const linhaVenda = { id:id(), nome:"Nutella", arquivado:false,disponivel:true,preco:10.9,acrescimo_box:0,qtd_estoque:5,tipo_produto:"cookie",canal:"varejo" };
 const montarPedido = {pagamento:"pix",nome:"Marina",recebimento:"retirada",itens:[{nome:"Nutella",quantidade:2,sabores:[]}]};
 
 test("resumo calcula grupos de caixas, soma avulsos, exige nome e nunca usa preço do modelo", () => {

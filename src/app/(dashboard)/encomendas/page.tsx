@@ -24,7 +24,7 @@ export default async function EncomendasPage() {
         // produto de encomenda tem disponivel=false sempre (não pode vazar
         // no site) — por isso o filtro aqui é por canal, não por disponivel,
         // ao contrário de /pedidos e do site público
-        .in("canal", ["encomenda", "ambos"]).throwOnError(),
+        .eq("arquivado", false).in("canal", ["encomenda", "ambos"]).throwOnError(),
       supabase.from("produto_box_itens").select("box_id, cookie_id").throwOnError(),
       supabase.from("insumos").select("id, nome, estoque_atual, custo_medio_por_unidade")
         .eq("arquivado", false).eq("categoria", "embalagens").eq("unidade_base", "un").order("nome").throwOnError(),

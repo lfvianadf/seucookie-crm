@@ -61,6 +61,7 @@ export default async function DashboardPage({
     supabase
       .from("produtos")
       .select("id, nome, qtd_estoque, tipo_produto")
+      .eq("arquivado", false)
       .eq("tipo_produto", "cookie")
       .is("codigo_natal", null)
       .order("qtd_estoque", { ascending: true }).throwOnError(),

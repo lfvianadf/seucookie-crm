@@ -17,10 +17,10 @@ export default async function ProdutosPage() {
   ]);
 
   const receitas = fichas.map(({ id, nome }) => ({ id, nome }));
-  const cookies = produtos.filter(p => p.tipo_produto === "cookie" && !p.codigo_natal)
+  const cookies = produtos.filter(p => p.tipo_produto === "cookie" && !p.codigo_natal && !p.arquivado)
     .map(({ id, nome }) => ({ id, nome }));
   const custos = new Map(fichas.map(r => [r.id, calcularCustoReceita(r, r.receita_insumos, insumos).custoPorCookie]));
-  const estoque = new Map(produtos.map(p => [p.id, p.qtd_estoque]));
+  const estoque = new Map(produtos.filter(p => !p.arquivado).map(p => [p.id, p.qtd_estoque]));
   const catalogo = produtos.map(p => {
     const ids = boxItens.filter(i => i.box_id === p.id).map(i => i.cookie_id);
     const saldo = p.tipo_produto === "box" ? ids.reduce((s, id) => s + (estoque.get(id) ?? 0), 0) : p.qtd_estoque;

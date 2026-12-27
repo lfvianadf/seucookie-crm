@@ -11,6 +11,7 @@ export async function catalogoVarejo(supabase: SupabaseClient<Database>) {
       .select(
         "id, nome, preco, capitulo, tipo_produto, qtd_cookies_box, acrescimo_box"
       )
+      .eq("arquivado", false)
       .eq("disponivel", true)
       .is("codigo_natal", null)
       // canal já garante que produto de encomenda não aparece aqui, mesmo

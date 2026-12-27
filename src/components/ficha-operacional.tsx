@@ -211,7 +211,7 @@ export function FichaOperacional({ insumoId, fornadaId, insumos, fichas, fornada
         <ConfirmDeleteButton size="toque" itemName={`${fornada.quantidade_produzida} × ${fornada.produtos?.nome ?? "cookies"}`}
           label="produção" onConfirm={async () => { await excluirProducao(fornada.id); fechar(); }} />
         <ProducaoModal key={`${fornada.id}-${fornada.data}-${fornada.quantidade_produzida}-${fornada.produto_id}-${fornada.receita_id}`}
-          receitas={fichas} produtos={produtos} producaoExistente={fornada}
+          receitas={fichas} produtos={produtos.filter(p => !p.arquivado || p.id === fornada.produto_id)} producaoExistente={fornada}
           trigger={<IconButton aria-label="Editar produção" tone="secondary" size="toque" aria-haspopup="dialog"><Pencil /></IconButton>} />
       </div>
     </Modal>

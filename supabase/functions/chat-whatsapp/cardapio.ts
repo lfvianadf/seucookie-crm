@@ -41,7 +41,7 @@ export function registrarCardapio(server: McpServer, obterBanco: () => Promise<S
     const sinal = AbortSignal.timeout(6000);
     const [{ data: produtos }, { data: composicoes }] = await Promise.all([
       db.from("produtos").select("id,nome,descricao,preco,tipo_produto,qtd_estoque,qtd_cookies_box,acrescimo_box,disponivel,codigo_natal,canal")
-        .is("codigo_natal", null).in("canal", ["varejo", "ambos"]).order("numero_receita").abortSignal(sinal).throwOnError(),
+        .eq("arquivado", false).is("codigo_natal", null).in("canal", ["varejo", "ambos"]).order("numero_receita").abortSignal(sinal).throwOnError(),
       db.from("produto_box_itens").select("box_id,cookie_id").abortSignal(sinal).throwOnError(),
     ]);
     const dados = { link: linkCardapio, produtos: cardapio(produtos, composicoes) };

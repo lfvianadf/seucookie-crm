@@ -169,7 +169,9 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal(menu.structuredContent.produtos[0].disponivel, true);
     assert.equal(menu.structuredContent.produtos[0].estoque, 17);
     assert.ok(!JSON.stringify(menu.structuredContent).includes(receitaId));
-    assert.ok(requests.some(r => r.url.startsWith('/rest/v1/produtos') && new URL(r.url, 'https://teste.invalid').searchParams.get('codigo_natal') === 'is.null'));
+    const filtros = new URL(requests.find(r => r.url.startsWith('/rest/v1/produtos')).url, 'https://teste.invalid').searchParams;
+    assert.equal(filtros.get('codigo_natal'), 'is.null');
+    assert.equal(filtros.get('arquivado'), 'eq.false');
     const [ra, rb] = await Promise.all([a.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } }), b.callTool({ name: 'consultar', arguments: { entidade: 'insumos' } })]);
     assert.equal(JSON.parse(ra.content[0].text).registros[0].nome,userA);
     assert.equal(JSON.parse(rb.content[0].text).registros[0].nome,userB);
