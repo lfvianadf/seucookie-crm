@@ -243,15 +243,17 @@ export async function excluirPedido(id: string) {
 }
 
 
-export async function salvarEmbalagensPedido(pedidoId: string, embalagens: { insumo_id: string; quantidade: number }[]) {
+export async function salvarEmbalagensPedido(pedidoId: string, embalagens: { insumo_id: string; quantidade: number }[], revisao: number) {
+  if (!Number.isSafeInteger(revisao) || revisao < 0) return { erro: "Atualize a ficha do pedido." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("definir_embalagens_pedido", {
-    p_pedido: pedidoId, p_embalagens: embalagens,
+    p_pedido: pedidoId, p_embalagens: embalagens, p_revisao: revisao,
   });
   if (error) return { erro: error.message };
   revalidatePath("/pedidos");
   revalidatePath("/encomendas");
   revalidatePath("/financeiro");
+  revalidatePath("/okrs");
   revalidatePath("/insumos", "layout");
   return { erro: null };
 }

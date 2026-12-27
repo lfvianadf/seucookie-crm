@@ -21,13 +21,13 @@ export async function carregarMetas(referencia: string) {
   const objetivos = data.map((okr) => {
     const resultados = okr.okr_resultados.map((r) => {
       const atual = progressoDoResultado(r, resumo);
-      const percentual = Math.max(0, Math.min(100, atual / r.alvo * 100));
+      const percentual = atual == null ? null : Math.max(0, Math.min(100, atual / r.alvo * 100));
       return { ...r, atual, percentual };
     });
     // Um resultado acima do alvo não pode compensar outro incompleto.
-    const percentual = resultados.length
-      ? resultados.reduce((s, r) => s + r.percentual, 0) / resultados.length
-      : 0;
+    const percentuais = resultados.map(r => r.percentual).filter(v => v != null);
+    const percentual = percentuais.length !== resultados.length ? null
+      : resultados.length ? percentuais.reduce((s, valor) => s + valor, 0) / resultados.length : 0;
     return { ...okr, okr_resultados: resultados, percentual };
   });
   return { objetivos, meses, resumo, periodo };

@@ -24,7 +24,7 @@ export default async function OkrsPage({ searchParams }: {
   const anual = anoValido(referencia);
   const rotulo = rotuloMeta(referencia);
   const { objetivos, meses, resumo, periodo } = await carregarMetas(referencia);
-  const atingidas = objetivos.filter(o => o.percentual >= 100).length;
+  const atingidas = objetivos.filter(o => o.percentual != null && o.percentual >= 100).length;
   const hoje = new Date(dataLocal(new Date()) + "T00:00:00-03:00");
   const restantes = Math.ceil((+periodo.fim - +hoje) / 86_400_000);
   const prazo = hoje < periodo.inicio ? "Período futuro" : restantes <= 0 ? "Período encerrado"
@@ -79,10 +79,10 @@ export default async function OkrsPage({ searchParams }: {
       <div className="grid items-start gap-4 lg:grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))]">
         {objetivos.map(okr => (
           <article key={okr.id} className="min-w-0 overflow-hidden rounded-[1.25rem] border border-border bg-white shadow-sm">
-            <header className={`flex items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6 ${okr.percentual >= 100 ? "bg-salvia-bg" : ""}`}>
+            <header className={`flex items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6 ${okr.percentual != null && okr.percentual >= 100 ? "bg-salvia-bg" : ""}`}>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold tracking-[-0.025em] wrap-anywhere">{okr.objetivo}</h3>
-                {okr.percentual >= 100
+                {okr.percentual == null ? <Badge tone="atencao">Apuração pendente</Badge> : okr.percentual >= 100
                   ? <Badge tone="salvia"><Check className="size-3.5" />Meta atingida</Badge>
                   : okr.okr_resultados.length > 1 && <Badge>{Math.floor(okr.percentual)}% no total</Badge>}
               </div>
@@ -95,9 +95,9 @@ export default async function OkrsPage({ searchParams }: {
             <ul className="divide-y divide-border">
               {okr.okr_resultados.map(r => {
                 const nome = METRICA_LABEL[r.metrica];
-                const atingiu = r.atual >= r.alvo;
+                const atingiu = r.atual != null && r.atual >= r.alvo;
                 const valores = anual && r.metrica !== "manual" ? meses.map(m => progressoDoResultado(r, m)) : [];
-                const maximo = Math.max(1, ...valores.map(Math.abs));
+                const maximo = Math.max(1, ...valores.filter(v => v != null).map(Math.abs));
                 return (
                   <li key={r.id} className="p-4 sm:px-6 sm:py-5">
                     {r.descricao !== okr.objetivo && <p className="mb-2 font-medium wrap-anywhere">{r.descricao}</p>}
@@ -108,13 +108,14 @@ export default async function OkrsPage({ searchParams }: {
                           : <strong className="text-[28px] font-bold tracking-[-0.04em] sm:text-[32px]">{formatarValor(r.atual, r.metrica)}</strong>}
                         <span className="text-sm text-neutro-500">de {formatarValor(r.alvo, r.metrica)}</span>
                       </div>
-                      <span className={atingiu ? "font-bold text-salvia-text" : "font-bold text-rosa"}>{Math.floor(r.percentual)}%</span>
+                      {r.percentual != null && <span className={atingiu ? "font-bold text-salvia-text" : "font-bold text-rosa"}>{Math.floor(r.percentual)}%</span>}
                     </div>
-                    <div role="progressbar" aria-label={r.descricao} aria-valuenow={Math.floor(r.percentual)} className="my-4 h-3 overflow-hidden rounded-full bg-berinjela-100">
+                    {r.percentual != null && <div role="progressbar" aria-label={r.descricao} aria-valuenow={Math.floor(r.percentual)} className="my-4 h-3 overflow-hidden rounded-full bg-berinjela-100">
                       <div className={"barra-meta h-full rounded-full " + (atingiu ? "bg-salvia" : "bg-rosa")} style={{ width: r.percentual + "%" }} />
-                    </div>
+                    </div>}
                     <div className="flex flex-wrap justify-between gap-2 text-sm">
-                      <p className="font-semibold">{atingiu ? "Alvo alcançado" : (restantes <= 0 ? "Faltaram " : "Faltam ") + formatarValor(r.alvo - r.atual, r.metrica)}</p>
+                      {r.atual == null ? <Link href={financeiro} className="font-semibold text-rosa hover:underline">Conferir pedidos pendentes no Financeiro</Link>
+                        : <p className="font-semibold">{atingiu ? "Alvo alcançado" : (restantes <= 0 ? "Faltaram " : "Faltam ") + formatarValor(r.alvo - r.atual, r.metrica)}</p>}
                       <span className="text-neutro-500">{r.metrica === "manual" ? nome : "Vínculo automático · " + nome}</span>
                     </div>
                     <details className="mt-2 text-[13px] leading-relaxed text-neutro-500">
@@ -132,7 +133,7 @@ export default async function OkrsPage({ searchParams }: {
                               <dt className="w-7 capitalize">{rotuloMes(mes).slice(0, 3)}</dt>
                               <dd className="flex flex-1 items-center gap-3">
                                 <span className="h-1.5 flex-1 rounded-full bg-neutro-100">
-                                  <span className={"block h-full rounded-full " + (valores[i] < 0 ? "bg-erro" : "bg-salvia")} style={{ width: Math.abs(valores[i]) / maximo * 100 + "%" }} />
+                                  {valores[i] != null && <span className={"block h-full rounded-full " + (valores[i] < 0 ? "bg-erro" : "bg-salvia")} style={{ width: Math.abs(valores[i]) / maximo * 100 + "%" }} />}
                                 </span>
                                 {formatarValor(valores[i], r.metrica)}
                               </dd>

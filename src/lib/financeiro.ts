@@ -1,23 +1,14 @@
 import { todas } from "@/lib/supabase/todas";
 import { createClient } from "@/lib/supabase/server";
-import { custoEmbalagens } from "@/lib/embalagens";
+import { calcularMargemPedido, custoItem, resumirMargens, type MargemPedido } from "@/lib/margem-pedido";
 import { instanteProducao, mesDe, mesesInterceptados, parcelaNoPeriodo, type Periodo } from "@/lib/competencia";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 import { temAcertoRegistrado } from "@/lib/encomenda";
 import type { TipoCusto } from "@/lib/types/database";
 
-export type ResumoCanal = {
-  vendas: number;
-  custoDosVendidos: number;
-  /** vendas − custoDosVendidos, em R$ — mesma coisa que margemBruta, só que em valor */
-  lucroBruto: number;
-  margemBruta: number;
-  pedidos: number;
-};
+export type ResumoCanal = ReturnType<typeof resumirMargens>;
 
-export type ResumoFinanceiro = {
-  /** varejo.vendas + encomenda.vendas — mantido pra não quebrar OKRs */
-  vendas: number;
+export type ResumoFinanceiro = ResumoCanal & {
   varejo: ResumoCanal;
   /** Preço registrado em cada item, antes de descontos e taxas do pedido. */
   itensVarejo: {
@@ -47,11 +38,8 @@ export type ResumoFinanceiro = {
   faturamentoEstimado: number;
   encomendasAbertas: number;
   /** faturamentoEstimado − custo estimado dos itens dessas encomendas − custos fixos do período */
-  lucroEstimado: number;
-  pedidos: number;
+  lucroEstimado: number | null;
   cookiesProduzidos: number;
-  /** custo de receita dos produtos vendidos no mês (varejo + encomenda) */
-  custoDosVendidos: number;
   /** dinheiro que saiu comprando insumo no mês (lotes lançados) */
   comprasDeInsumo: number;
   custosFixos: number;
@@ -59,7 +47,7 @@ export type ResumoFinanceiro = {
   perdas: number;
   cookiesPerdidos: number;
   /** vendas − custo dos vendidos − custos fixos − perdas */
-  lucro: number;
+  lucro: number | null;
   /**
    * Estoque parado de cookies, AGORA — não é do mês selecionado como o
    * resto. O que está na prateleira é o que está, independente de qual mês
@@ -72,7 +60,6 @@ export type ResumoFinanceiro = {
     /** quanto entra se vender tudo pelo preço de tabela */
     venda: number;
   };
-  margemBruta: number;
   custos: {
     id: string;
     mes: string;
@@ -110,8 +97,8 @@ export async function producoesNoPeriodo(supabase: Awaited<ReturnType<typeof cre
  * Números do período.
  *
  * Duas visões de custo, que respondem perguntas diferentes e por isso não se
- * somam: `custoDosVendidos` é a margem real de cada venda (custo de receita
- * do que saiu), enquanto `comprasDeInsumo` é o caixa (o que você gastou
+ * somam. `custoDosVendidos` reúne os custos registrados de cookies e embalagens,
+ * enquanto `comprasDeInsumo` é o caixa (o que você gastou
  * repondo estoque). Um mês em que você estoca muito tem compras altas sem
  * que a margem tenha piorado.
  *
@@ -122,6 +109,8 @@ export async function carregarFinanceiro(periodo: Periodo) {
   const supabase = await createClient();
   const { inicio, fim } = periodo;
 
+  const custosPedido = "pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario), pedido_embalagens_historico(revisao)";
+  const itensPedido = "pedido_itens(produto_id, quantidade, preco_unitario, pedido_item_composicao(cookie_produto_id, quantidade))";
   const [
     pedidos, acertosDoMes, pendentes, producoes, lotes, perdasDoMes,
     custosMensais, produtos, receitas, receitaInsumos, insumos,
@@ -131,7 +120,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase
       .from("pedidos")
       .select(
-        "id, data_pedido, valor_total, valor_liquido_recebido, status, tipo_venda, pedido_itens(produto_id, quantidade, preco_unitario), pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)"
+        `id, data_pedido, origem, valor_total, valor_liquido_recebido, status, tipo_venda, ${itensPedido}, ${custosPedido}`
       )
       .eq("tipo_venda", "varejo")
       .neq("status", "cancelado")
@@ -140,7 +129,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase
       .from("encomenda_acertos")
       .select(
-        "id, data, valor_recebido, pedido_id, pedidos!inner(status, pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)), encomenda_acerto_itens(produto_id, qtd_entregue, qtd_sobra)"
+        `id, data, valor_recebido, pedido_id, pedidos!inner(status, valor_total, ${itensPedido}, ${custosPedido}), encomenda_acerto_itens(produto_id, qtd_entregue, qtd_sobra)`
       )
       .neq("pedidos.status", "cancelado")
       .gte("data", inicio.toISOString())
@@ -151,7 +140,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase
       .from("pedidos")
       .select(
-        "id, valor_total, status, encomenda_acertos(id), pedido_itens(produto_id, quantidade), pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario)"
+        `id, valor_total, status, encomenda_acertos(id), ${itensPedido}, ${custosPedido}`
       )
       .eq("tipo_venda", "encomenda")
       .neq("status", "cancelado").order("id")),
@@ -176,15 +165,15 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase.from("insumos").select("*").order("id")),
   ]);
   const meses = new Map(mesesInterceptados(periodo).map(({ mes }) =>
-    [mes, { mes, vendas: 0, pedidos: 0, cookiesProduzidos: 0, lucro: 0 }]
+    [mes, { mes, vendas: 0, pedidos: 0, cookiesProduzidos: 0, lucro: 0 as number | null }]
   ));
 
-  function somarVenda(data: string, valor: number, custo: number) {
+  function somarVenda(data: string, { vendas, margem }: MargemPedido) {
     const linha = meses.get(mesDe(data));
     if (!linha) return;
-    linha.vendas += valor;
+    linha.vendas += vendas;
     linha.pedidos++;
-    linha.lucro += valor - custo;
+    linha.lucro = linha.lucro == null || margem == null ? null : linha.lucro + margem;
   }
 
   let cookiesProduzidos = 0;
@@ -215,85 +204,38 @@ export async function carregarFinanceiro(periodo: Periodo) {
     custoPorProduto.set(produto.id, custoPorCookie);
   }
 
-  function custoDoPedido(pedido: (typeof pedidos)[number] | (typeof pendentes)[number]) {
-    const custos = new Map(pedido.pedido_custos_receita.map((c) => [c.produto_id, c.custo_unitario]));
-    return pedido.pedido_itens.reduce(
-      (s, item) => s + (custos.get(item.produto_id) ?? 0) * item.quantidade,
-      custoEmbalagens(pedido.pedido_embalagens)
-    );
-  }
-
-  function montarResumoCanal(lista: typeof pedidos): ResumoCanal {
-    // iFood cobra comissão/taxa — quando o valor líquido de fato recebido
-    // está registrado, ele conta em vez do valor cheio do pedido
-    let canalVendas = 0;
-    let canalCusto = 0;
-    for (const pedido of lista) {
-      const valor = Number(pedido.valor_liquido_recebido ?? pedido.valor_total);
-      const custo = custoDoPedido(pedido);
-      somarVenda(pedido.data_pedido, valor, custo);
-      canalVendas += valor;
-      canalCusto += custo;
-    }
-    return {
-      vendas: canalVendas,
-      custoDosVendidos: canalCusto,
-      lucroBruto: canalVendas - canalCusto,
-      margemBruta:
-        canalVendas > 0 ? ((canalVendas - canalCusto) / canalVendas) * 100 : 0,
-      pedidos: lista.length,
-    };
-  }
-
-  const varejo = montarResumoCanal(pedidos);
+  const varejoDoMes = pedidos.map(p => ({
+    id: p.id, data: p.data_pedido, encomenda: false, ...calcularMargemPedido(p),
+  }));
+  // Só o que foi vendido entra no acerto. A sobra descartada já aparece nas perdas.
+  const encomendasDoMes = acertosDoMes.flatMap(a => !a.pedidos || a.pedidos.status === "cancelado" ? [] : [{
+    id: a.pedido_id, data: a.data, encomenda: true, ...calcularMargemPedido(a.pedidos, a),
+  }]);
+  const margens = [...varejoDoMes, ...encomendasDoMes].sort((a, b) => b.data.localeCompare(a.data));
+  for (const pedido of margens) somarVenda(pedido.data, pedido);
+  const varejo = resumirMargens(varejoDoMes);
+  const encomenda = resumirMargens(encomendasDoMes);
+  const total = resumirMargens(margens);
 
   // A mesma caixa pode ocupar várias linhas do pedido, uma para cada combinação.
   // O preço e o custo são os da venda, inclusive para produtos fora do cardápio.
   const nomes = new Map(produtos.map(p => [p.id, p.nome]));
   const porProduto = new Map<string, ResumoFinanceiro["itensVarejo"][number]>();
   for (const pedido of pedidos) {
-    const comCusto = new Set(pedido.pedido_custos_receita.filter(c => c.custo_unitario > 0).map(c => c.produto_id));
-    for (const { produto_id, quantidade, preco_unitario } of pedido.pedido_itens) {
+    const custos = new Map(pedido.pedido_custos_receita.map(c => [c.produto_id, c.custo_unitario]));
+    for (const item of pedido.pedido_itens) {
+      const { produto_id, quantidade, preco_unitario } = item;
       const linha = porProduto.get(produto_id) ?? {
         produtoId: produto_id, nome: nomes.get(produto_id) ?? "Produto", quantidade: 0, valorBruto: 0, unidadesSemCusto: 0,
       };
       linha.quantidade += quantidade;
       linha.valorBruto += quantidade * Math.round(preco_unitario * 100);
-      if (!comCusto.has(produto_id)) linha.unidadesSemCusto += quantidade;
+      if (custoItem(item, custos) == null) linha.unidadesSemCusto += quantidade;
       porProduto.set(produto_id, linha);
     }
   }
   const itensVarejo = Array.from(porProduto.values(), item => ({ ...item, valorBruto: item.valorBruto / 100 }))
     .sort((a, b) => b.valorBruto - a.valorBruto || a.nome.localeCompare(b.nome, "pt-BR"));
-
-  // Encomenda vem dos ACERTOS do mês, não dos pedidos criados no mês — é a
-  // competência do dinheiro. Custo usa (entregue - sobra): a sobra que
-  // voltou ao estoque não é custo de venda, e a que virou perda já entra em
-  // `perdas` separadamente — somar aqui contaria o prejuízo duas vezes.
-  const acertosLista = acertosDoMes.filter((a) => a.pedidos?.status !== "cancelado");
-  const encomenda: ResumoCanal = {
-    vendas: acertosLista.reduce((s, a) => s + Number(a.valor_recebido), 0),
-    custoDosVendidos: acertosLista.reduce((soma, acerto) => {
-      const custos = new Map(acerto.pedidos?.pedido_custos_receita.map((c) => [c.produto_id, c.custo_unitario]));
-      const custoAcerto = acerto.encomenda_acerto_itens.reduce(
-        (s, item) =>
-          s +
-          (custos.get(item.produto_id) ?? 0) *
-            Math.max(item.qtd_entregue - item.qtd_sobra, 0),
-        custoEmbalagens(acerto.pedidos?.pedido_embalagens ?? [])
-      );
-      somarVenda(acerto.data, Number(acerto.valor_recebido), custoAcerto);
-      return soma + custoAcerto;
-    }, 0),
-    lucroBruto: 0, // preenchido abaixo, depois de vendas/custo calculados
-    margemBruta: 0,
-    pedidos: acertosLista.length,
-  };
-  encomenda.lucroBruto = encomenda.vendas - encomenda.custoDosVendidos;
-  encomenda.margemBruta =
-    encomenda.vendas > 0
-      ? ((encomenda.vendas - encomenda.custoDosVendidos) / encomenda.vendas) * 100
-      : 0;
 
   // todas as encomendas não canceladas sem acerto ainda — programada,
   // atrasada ou entregue. temAcertoRegistrado trata o embed vindo como
@@ -312,20 +254,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
     pedidos: pendentesSemAcerto.length,
   };
 
-  const vendas = varejo.vendas + encomenda.vendas;
-  const custoDosVendidos = varejo.custoDosVendidos + encomenda.custoDosVendidos;
-
-  // faturamento estimado: vendas já reconhecidas + TODA encomenda em aberto
-  // (programada, atrasada ou entregue), pelo valor cheio do pedido — visão
-  // geral de pipeline, não só o que já foi entregue
-  const valorEncomendasSemAcerto = encomendasSemAcerto.reduce(
-    (s, p) => s + Number(p.valor_total),
-    0
-  );
-  const custoEncomendasSemAcerto = encomendasSemAcerto.reduce(
-    (s, p) => s + custoDoPedido(p),
-    0
-  );
+  const abertas = resumirMargens(encomendasSemAcerto.map(p => calcularMargemPedido(p)));
 
   // um custo recorrente pode contribuir com pedaços de mais de uma parcela
   // se o período cruzar a virada do mês — cada pedaço rateado vira uma linha
@@ -350,7 +279,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
   for (const custo of custos) {
     custosFixos += custo.valor;
     const linha = meses.get(custo.mes);
-    if (linha) linha.lucro -= custo.valor;
+    if (linha?.lucro != null) linha.lucro -= custo.valor;
   }
 
   // usa o custo congelado na perda, não o custo de receita de hoje — a perda
@@ -362,17 +291,12 @@ export async function carregarFinanceiro(periodo: Periodo) {
     perdas += custo;
     cookiesPerdidos += perda.quantidade;
     const linha = meses.get(mesDe(perda.data));
-    if (linha) linha.lucro -= custo;
+    if (linha?.lucro != null) linha.lucro -= custo;
   }
 
-  const lucro = vendas - custoDosVendidos - custosFixos - perdas;
-
-  const faturamentoEstimado = vendas + valorEncomendasSemAcerto;
-  const lucroEstimado =
-    faturamentoEstimado -
-    (custoDosVendidos + custoEncomendasSemAcerto) -
-    custosFixos -
-    perdas;
+  const lucro = total.lucroBruto == null ? null : total.lucroBruto - custosFixos - perdas;
+  const faturamentoEstimado = total.vendas + abertas.vendas;
+  const lucroEstimado = lucro == null || abertas.lucroBruto == null ? null : lucro + abertas.lucroBruto;
 
   // Só cookies: a box não tem estoque próprio, ela é composta na hora do
   // pedido a partir dos cookies. Somá-la contaria o mesmo cookie duas vezes.
@@ -393,7 +317,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
   );
 
   const resumo: ResumoFinanceiro = {
-    vendas,
+    ...total,
     itensVarejo,
     encomendasAbertas: encomendasSemAcerto.length,
     varejo,
@@ -401,20 +325,18 @@ export async function carregarFinanceiro(periodo: Periodo) {
     aReceber,
     faturamentoEstimado,
     lucroEstimado,
-    pedidos: varejo.pedidos + encomenda.pedidos,
     cookiesProduzidos,
-    custoDosVendidos,
     comprasDeInsumo,
     custosFixos,
     perdas,
     cookiesPerdidos,
     lucro,
     estoque,
-    margemBruta: vendas > 0 ? ((vendas - custoDosVendidos) / vendas) * 100 : 0,
     custos,
   };
   return {
     resumo,
+    margens,
     meses: Array.from(meses.values()),
     perdas: perdasDoMes.sort((a, b) => b.data.localeCompare(a.data)),
     produtos: cookiesEmEstoque.filter(p => !p.codigo_natal).map(({ id, nome, qtd_estoque }) => ({ id, nome, qtd_estoque })),

@@ -8,7 +8,7 @@ import {
   buscarClientesPorNome,
 } from "@/lib/actions/clientes";
 import { SelecionarEmbalagens } from "@/components/embalagens-pedido";
-import { listaEmbalagens, type EmbalagemDisponivel } from "@/lib/embalagens";
+import { listaEmbalagens, preverEmbalagens, type EmbalagemDisponivel } from "@/lib/embalagens";
 import { formatarMoeda, observacoesAtendimento } from "@/lib/formatacao";
 import { CondicoesPedido } from "./condicoes-pedido";
 import { Label, Input, Textarea } from "@/components/ui/field";
@@ -251,6 +251,8 @@ export function NovoPedidoForm({
   );
   const totalCaixas = caixas.reduce((soma, c) => soma + c.preco, 0);
   const total = totalCookies + totalCaixas;
+  const usadas = listaEmbalagens(quantidadesEmbalagens);
+  const { custo, pendencia } = preverEmbalagens(usadas, embalagens);
 
   function handleSubmit() {
     setErro(null);
@@ -269,6 +271,10 @@ export function NovoPedidoForm({
     }
     if (itensCarrinho.length === 0 && caixas.length === 0) {
       setErro("Adicione ao menos um item ao pedido.");
+      return;
+    }
+    if (pendencia) {
+      setErro(pendencia.nome + " · " + pendencia.aviso + ". Confira as embalagens.");
       return;
     }
 
@@ -292,7 +298,7 @@ export function NovoPedidoForm({
     startTransition(async () => {
       try {
         const resultado = await enviarPedidoFormulario({
-          embalagens: listaEmbalagens(quantidadesEmbalagens),
+          embalagens: usadas,
           clienteNome: nomeCliente.trim(),
           clienteTelefone: telefone.trim(),
           clienteEndereco: enderecoCliente.trim() || undefined,
@@ -680,9 +686,8 @@ export function NovoPedidoForm({
             </summary>
             <div className="mt-3">
               <SelecionarEmbalagens opcoes={embalagens} quantidades={quantidadesEmbalagens} onChange={setQuantidadesEmbalagens} />
-              <p className="mt-2 text-xs text-neutro-500">Custo estimado de {formatarMoeda(embalagens.reduce(
-                (soma, e) => soma + (quantidadesEmbalagens[e.id] ?? 0) * e.custo_medio_por_unidade, 0
-              ))}. A baixa usa o preço dos lotes consumidos.</p>
+              {pendencia ? <p className="mt-2 text-sm text-atencao-text">{pendencia.nome} · {pendencia.aviso}</p>
+                : custo != null && <p className="mt-2 text-xs text-neutro-500">Custo estimado pelos lotes disponíveis em {formatarMoeda(custo)}.</p>}
             </div>
           </details>
           <div className="mb-4">
@@ -716,6 +721,7 @@ export function NovoPedidoForm({
             className="w-full"
           >
             {tipoVenda === "encomenda" ? "Criar encomenda" : "Criar pedido"}
+            {usadas.length > 0 && " e confirmar embalagens"}
           </Button>
         </div>
       </div>

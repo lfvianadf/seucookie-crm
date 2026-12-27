@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Boxes, ChevronDown, Pencil, Plus, ReceiptText, Repeat, ShoppingCart, TriangleAlert, Wrench } from "lucide-react";
 import { carregarFinanceiro, type ResumoFinanceiro } from "@/lib/financeiro";
-import { datasDoPeriodo, mesAtual, periodoDasDatas, periodoDoMes, rotuloMes } from "@/lib/competencia";
+import { datasDoPeriodo, mesAtual, mesDe, periodoDasDatas, periodoDoMes, rotuloMes } from "@/lib/competencia";
 import { excluirPerda } from "@/lib/actions/perdas";
 import { PerdaModal } from "@/components/perda-modal";
 import { excluirCustoMensal } from "@/lib/actions/financeiro";
@@ -17,6 +17,14 @@ import { formatarMoeda as reais } from "@/lib/formatacao";
 const painel = "min-w-0 rounded-[1.25rem] border border-border bg-white shadow-sm";
 const titulo = "text-lg font-bold tracking-[-0.03em] text-berinjela";
 
+function dinheiro(valor: number | null) {
+  return valor == null ? "Pendente" : reais(valor);
+}
+
+function percentual(valor: number | null) {
+  return valor == null ? "—" : valor.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+}
+
 function parcela(custo: ResumoFinanceiro["custos"][number]) {
   const rateio = custo.fracaoDias < 1 ? " · " + (custo.fracaoDias * 100).toFixed(1).replace(".", ",") + "% de " + reais(custo.valorIntegral) : "";
   const numero = custo.tipo === "parcelado" ? " · Parcela " + custo.parcela?.numero + "/" + custo.parcela?.total : "";
@@ -31,14 +39,14 @@ export default async function FinanceiroPage({ searchParams }: {
   const periodo = selecionado ?? periodoDoMes(mesAtual());
   const datas = datasDoPeriodo(periodo);
   const mes = datas.inicio.slice(0, 7);
-  const [{ resumo: f, perdas, produtos }, caixa] = await Promise.all([
+  const [{ resumo: f, margens, perdas, produtos }, caixa] = await Promise.all([
     carregarFinanceiro(periodo), consultarCaixa(periodo).catch(() => null),
   ]);
   const pagos = new Map(caixa?.pagamentos.map(p => [p.custo_id + p.competencia.slice(0, 7), p]));
   function pagamento(c: ResumoFinanceiro["custos"][number]) {
     return caixa && <PagamentoCusto id={c.id} descricao={c.descricao} valorIntegral={c.valorIntegral} mes={c.mes} pago={pagos.get(c.id + c.mes)} />;
   }
-  const custoZerado = f.itensVarejo.some(item => item.unidadesSemCusto > 0);
+  const custoPendente = f.itensVarejo.some(item => item.unidadesSemCusto > 0);
   const custos = new Map<string, typeof f.custos>();
   for (const c of f.custos) {
     const grupo = custos.get(c.id);
@@ -49,9 +57,10 @@ export default async function FinanceiroPage({ searchParams }: {
   const canais = [
     ["Pedidos", f.varejo.pedidos, f.encomenda.pedidos],
     ["Vendas", reais(f.varejo.vendas), reais(f.encomenda.vendas)],
-    ["Custo dos itens", reais(f.varejo.custoDosVendidos), reais(f.encomenda.custoDosVendidos)],
-    ["Lucro bruto", reais(f.varejo.lucroBruto), reais(f.encomenda.lucroBruto)],
-    ["Margem bruta", f.varejo.margemBruta.toFixed(1).replace(".", ",") + "%", f.encomenda.margemBruta.toFixed(1).replace(".", ",") + "%"],
+    ["Custos registrados", dinheiro(f.varejo.custoDosVendidos), dinheiro(f.encomenda.custoDosVendidos)],
+    ["Apurados", f.varejo.contribuicao.pedidos, f.encomenda.contribuicao.pedidos],
+    ["Contribuição", dinheiro(f.varejo.contribuicao.margem), dinheiro(f.encomenda.contribuicao.margem)],
+    ["Margem", percentual(f.varejo.contribuicao.percentual), percentual(f.encomenda.contribuicao.percentual)],
   ];
   return (
     <div className="mx-auto max-w-6xl">
@@ -76,21 +85,23 @@ export default async function FinanceiroPage({ searchParams }: {
       <div className="grid gap-4 lg:grid-cols-[1fr_1.12fr]">
         <section className={painel + " flex flex-col overflow-hidden"}>
           <div className="bg-berinjela px-5 py-5 text-white sm:px-6 sm:py-6">
-            <h2 className="text-sm font-semibold text-white/85">{f.lucro < 0 ? "Prejuízo" : "Lucro"}{custoZerado && " parcial"} do período</h2>
-            <strong className="mt-1 block text-3xl font-bold tracking-[-0.045em] wrap-anywhere sm:text-4xl">{reais(f.lucro)}</strong>
-            <p className="mt-2 text-[13px] text-white/85">{f.pedidos} {f.pedidos === 1 ? "pedido" : "pedidos"} · Margem bruta de {f.margemBruta.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</p>
+            <h2 className="text-sm font-semibold text-white/85">{f.lucro == null ? "Resultado" : f.lucro < 0 ? "Prejuízo" : "Lucro"} do período</h2>
+            <strong className="mt-1 block text-3xl font-bold tracking-[-0.045em] wrap-anywhere sm:text-4xl">{dinheiro(f.lucro)}</strong>
+            <p className="mt-2 text-[13px] text-white/85">
+              {f.pendentes ? `${f.pendentes} de ${f.pedidos} com custos ou taxas pendentes` : f.pedidos + (f.pedidos === 1 ? " pedido" : " pedidos")}
+            </p>
           </div>
           <div className="flex flex-1 flex-col px-5 py-2 sm:px-6">
             <dl className="flex flex-1 flex-col divide-y divide-border text-sm">
               {([
                 ["Vendas", f.vendas],
-                ["Produtos e embalagens", -f.custoDosVendidos],
+                ["Produtos e embalagens" + (f.pendentes ? " · parcial" : ""), f.custoDosVendidos == null ? null : -f.custoDosVendidos],
                 ["Custos lançados", -f.custosFixos],
                 ["Perdas", -f.perdas],
               ] as const).map(([nome, valor]) => (
                 <div key={nome} className="flex flex-1 flex-wrap items-center justify-between gap-2 py-2.5">
                   <dt className="text-neutro-700">{nome}</dt>
-                  <dd className={valor > 0 ? "font-bold text-salvia-text" : "font-semibold"}>{reais(valor || 0)}</dd>
+                  <dd className={valor != null && valor > 0 ? "font-bold text-salvia-text" : "font-semibold"}>{dinheiro(valor === 0 ? 0 : valor)}</dd>
                 </div>
               ))}
             </dl>
@@ -125,21 +136,60 @@ export default async function FinanceiroPage({ searchParams }: {
             </tbody>
           </table>
           <p className="mt-3 text-[13px] leading-relaxed text-neutro-500">
-            Varejo pela data do pedido e valor líquido quando informado. Encomendas pela data e pelo valor do acerto. Cancelamentos ficam de fora.
+            Vendas pelo líquido do pedido ou pelo acerto da encomenda. A margem considera apenas pedidos apurados. Cancelamentos ficam de fora.
           </p>
         </section>
       </div>
 
+      {margens.length > 0 && (
+        <details className={painel + " group mt-5"}>
+          <summary className="flex list-none flex-wrap items-center gap-3 rounded-2xl p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1 basis-52">
+              <span className={titulo}>Margem de contribuição</span>
+              <span className="mt-1 block text-[13px] text-neutro-500">
+                {f.contribuicao.pedidos} de {f.pedidos} com custos completos · Ver por pedido
+              </span>
+            </span>
+            <strong className="text-lg">{dinheiro(f.contribuicao.margem)}
+              {f.contribuicao.percentual != null && " · " + percentual(f.contribuicao.percentual)}
+            </strong>
+            <ChevronDown aria-hidden className="size-5 shrink-0 text-neutro-500 transition-transform group-open:rotate-180" />
+          </summary>
+          <p className="border-t border-border px-4 py-3 text-[13px] leading-5 text-neutro-700 sm:px-5">
+            Da receita após descontos, saem os cookies, as embalagens confirmadas e as taxas conhecidas.
+            O percentual usa a receita dos pedidos apurados. A compra das embalagens já entrou no caixa.
+          </p>
+          <ul className="max-h-[55dvh] divide-y divide-border overflow-y-auto border-t border-border">
+            {margens.map(p => (
+              <li key={p.id}>
+                <Link prefetch={false} href={p.encomenda ? "/encomendas?encomenda=" + p.id : "/pedidos?mes=" + mesDe(p.data) + "&pedido=" + p.id}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm transition-colors hover:bg-berinjela-50 focus-visible:-outline-offset-2 sm:px-5">
+                  <span className="min-w-0 flex-1 basis-64">
+                    <span className="font-semibold">{p.encomenda ? "Encomenda" : "Pedido"} #{p.id.slice(0, 8)} · {new Date(p.data).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" })}</span>
+                    <span className="mt-1 block text-xs leading-5 text-neutro-700">
+                      Receita {reais(p.receita)} · Cookies {dinheiro(p.cookies)} · Embalagens {p.informada ? dinheiro(p.embalagens) : "Não informada"} · Taxas {dinheiro(p.taxas)}
+                    </span>
+                  </span>
+                  <span className={"inline-flex items-center gap-1 font-semibold " + (p.margem == null ? "text-atencao-text" : "text-berinjela")}>
+                    {dinheiro(p.margem)}{p.percentual != null && " · " + percentual(p.percentual)} <ArrowUpRight aria-hidden className="size-4" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {f.itensVarejo.length > 0 && (
-        <details className={painel + " group mt-5"} open={custoZerado && f.itensVarejo.length <= 6}>
+        <details className={painel + " group mt-5"} open={custoPendente && f.itensVarejo.length <= 6}>
           <summary className="flex list-none items-center justify-between gap-3 rounded-2xl px-4 py-4 sm:px-5 [&::-webkit-details-marker]:hidden">
             <span>
               <span className={titulo}>Produtos vendidos no varejo</span>
               <span className="ml-2 text-[13px] font-medium text-neutro-500">{f.itensVarejo.length}</span>
-              {custoZerado && (
+              {custoPendente && (
                 <span className="mt-1 flex items-start gap-1.5 text-[13px] leading-5 text-atencao-text">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-                  Há itens com custo de receita zerado. O lucro pode estar acima do real.
+                  Há itens sem custo de receita confirmado.
                 </span>
               )}
             </span>
@@ -152,7 +202,7 @@ export default async function FinanceiroPage({ searchParams }: {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold wrap-anywhere">{item.nome}</p>
                   {item.unidadesSemCusto > 0 && <p className="mt-0.5 text-xs text-atencao-text">
-                    Custo zerado{item.unidadesSemCusto < item.quantidade && ` em ${item.unidadesSemCusto} un.`}
+                    Custo pendente{item.unidadesSemCusto < item.quantidade && ` em ${item.unidadesSemCusto} un.`}
                   </p>}
                 </div>
                 <span className="shrink-0 font-semibold">{reais(item.valorBruto)}</span>
@@ -268,7 +318,7 @@ export default async function FinanceiroPage({ searchParams }: {
           {f.aReceber.pedidos > 0 && <p className="mt-2 text-sm">A receber pelas entregas sem acerto ({f.aReceber.pedidos}) · <strong>{reais(f.aReceber.valor)}</strong></p>}
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer py-2 font-medium">Ver projeção com todas as encomendas em aberto</summary>
-            <p>Vendas estimadas de {reais(f.faturamentoEstimado)} · Lucro estimado de {reais(f.lucroEstimado)}</p>
+            <p>Vendas estimadas de {reais(f.faturamentoEstimado)} · Lucro estimado {dinheiro(f.lucroEstimado)}</p>
             <p className="mt-2 text-xs">Inclui o resultado selecionado e todas as encomendas sem acerto, de qualquer data, pelo valor integral. A projeção fica fora das metas.</p>
           </details>
         </section>

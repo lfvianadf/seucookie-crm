@@ -1,6 +1,6 @@
 "use client";
 
-import type { ConsumoEmbalagem, EmbalagemDisponivel } from "@/lib/embalagens";
+import type { CustosPedido, EmbalagemDisponivel } from "@/lib/embalagens";
 
 import { useState, useTransition } from "react";
 import { CreditCard, Wallet, Phone, MapPin, Pencil, X, AlertCircle } from "lucide-react";
@@ -26,21 +26,22 @@ import {
   STATUS_SELECT_CLASSES,
 } from "@/lib/pedido-status";
 import { ORIGEM_LABEL, ORIGEM_TONE } from "@/lib/pedido-origem";
-import type { PedidoOrigem, PedidoStatus, TipoProduto } from "@/lib/types/database";
+import type { PedidoOrigem, PedidoStatus, ProdutoCanal, TipoProduto } from "@/lib/types/database";
 
 type Item = {
   id: string;
   produto_id: string;
   quantidade: number;
   preco_unitario: number;
-  produtos: { nome: string; tipo_produto: TipoProduto } | null;
+  produtos: { nome: string; tipo_produto: TipoProduto; canal?: ProdutoCanal; codigo_natal?: string | null } | null;
   pedido_item_composicao: {
+    cookie_produto_id: string;
     quantidade: number;
     produtos: { nome: string } | null;
   }[];
 };
 
-export type Pedido = {
+export type Pedido = CustosPedido & {
   id: string;
   status: PedidoStatus;
   origem: PedidoOrigem;
@@ -52,7 +53,6 @@ export type Pedido = {
   data_pedido: string;
   updated_at: string;
   clientes: { id: string; nome: string; telefone: string; endereco: string | null } | null;
-  pedido_embalagens: ConsumoEmbalagem[];
   pedido_itens: Item[];
 };
 
@@ -413,12 +413,8 @@ export function PedidoDetalheModal({
             )}
           </div>
 
-          {!modoEdicao && <EmbalagensDoPedido key={pedido.id} pedidoId={pedido.id}
-            aoSalvar={emAtendimento ? () => onUpdated(pedido) : undefined}
-            consumos={pedido.pedido_embalagens} opcoes={embalagens}
-            cancelado={pedido.status === "cancelado"} fechado={false}
-            cookies={pedido.pedido_itens.reduce((soma, item) => soma + (item.pedido_item_composicao.length
-              ? item.pedido_item_composicao.reduce((n, c) => n + c.quantidade, 0) : item.quantidade), 0)} />}
+          {!modoEdicao && <EmbalagensDoPedido key={pedido.id} pedido={pedido} opcoes={embalagens}
+            aoSalvar={emAtendimento ? () => onUpdated(pedido) : undefined} />}
 
           {!modoEdicao ? (
             observacoes && (
