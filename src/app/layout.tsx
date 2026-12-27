@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
@@ -9,10 +9,13 @@ const fonte = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Seu Cookie — CRM",
-  icons: { icon: "/logo-mascote.png" },
+  title: "Seu Cookie CRM",
+  applicationName: "Seu Cookie CRM",
+  appleWebApp: { capable: true, title: "Seu Cookie" },
   description: "Gestão de pedidos, cardápio e insumos da Seu Cookie",
 };
+
+export const viewport: Viewport = { themeColor: "#f7f7f5" };
 
 export default function RootLayout({
   children,
