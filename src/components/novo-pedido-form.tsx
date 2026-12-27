@@ -7,8 +7,8 @@ import {
   buscarClientePorTelefone,
   buscarClientesPorNome,
 } from "@/lib/actions/clientes";
-import { SelecionarEmbalagens } from "@/components/embalagens-pedido";
-import { listaEmbalagens, preverEmbalagens, type EmbalagemDisponivel } from "@/lib/embalagens";
+import { SelecionarEmbalagens } from "@/components/selecionar-embalagens";
+import { preverEmbalagens, type EmbalagemDisponivel, type LinhaEmbalagem } from "@/lib/embalagens";
 import { formatarMoeda, observacoesAtendimento } from "@/lib/formatacao";
 import { CondicoesPedido } from "./condicoes-pedido";
 import { Label, Input, Textarea } from "@/components/ui/field";
@@ -77,7 +77,7 @@ export function NovoPedidoForm({
   const [pagamento, escolherPagamento] = useState("");
   const [valorLiquidoRecebido, setValorLiquidoRecebido] = useState("");
   const [carrinho, setCarrinho] = useState<Record<string, number>>({});
-  const [quantidadesEmbalagens, setQuantidadesEmbalagens] = useState<Record<string, number>>({});
+  const [usadas, setUsadas] = useState<LinhaEmbalagem[]>([]);
   const [caixas, setCaixas] = useState<CaixaCarrinho[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -251,8 +251,7 @@ export function NovoPedidoForm({
   );
   const totalCaixas = caixas.reduce((soma, c) => soma + c.preco, 0);
   const total = totalCookies + totalCaixas;
-  const usadas = listaEmbalagens(quantidadesEmbalagens);
-  const { custo, pendencia } = preverEmbalagens(usadas, embalagens);
+  const { previsoes, custo, pendencia } = preverEmbalagens(usadas, embalagens);
 
   function handleSubmit() {
     setErro(null);
@@ -680,16 +679,21 @@ export function NovoPedidoForm({
             ))}
           </ul>
 
-          <details className="mb-4 rounded-lg border border-border p-3">
-            <summary className="cursor-pointer text-sm font-medium text-berinjela">
-              Embalagens do pedido ({Object.values(quantidadesEmbalagens).reduce((s, q) => s + q, 0)})
-            </summary>
-            <div className="mt-3">
-              <SelecionarEmbalagens opcoes={embalagens} quantidades={quantidadesEmbalagens} onChange={setQuantidadesEmbalagens} />
-              {pendencia ? <p className="mt-2 text-sm text-atencao-text">{pendencia.nome} · {pendencia.aviso}</p>
-                : custo != null && <p className="mt-2 text-xs text-neutro-500">Custo estimado pelos lotes disponíveis em {formatarMoeda(custo)}.</p>}
-            </div>
-          </details>
+          <section aria-label="Embalagens do pedido" className="mb-4 border-y border-border py-2">
+            <SelecionarEmbalagens opcoes={embalagens} usadas={usadas} onChange={setUsadas} disabled={isPending} />
+            {usadas.length > 0 && <>
+              <ul className="space-y-1 text-sm text-neutro-700">
+                {usadas.map((linha, i) => <li key={linha.insumo_id} className="flex gap-2">
+                  <span className="shrink-0 font-semibold">{linha.quantidade}×</span>
+                  <span className="wrap-anywhere">{previsoes[i].nome}</span>
+                </li>)}
+              </ul>
+              {pendencia ? <p className="my-2 text-sm text-atencao-text">{pendencia.nome} · {pendencia.aviso}</p>
+                : custo != null && <p className="my-2 flex flex-wrap justify-between gap-x-2 text-xs text-neutro-500">
+                  Custo estimado <strong>{formatarMoeda(custo)}</strong>
+                </p>}
+            </>}
+          </section>
           <div className="mb-4">
             <Label htmlFor="pedido-observacoes">Observações (opcional)</Label>
             <Textarea

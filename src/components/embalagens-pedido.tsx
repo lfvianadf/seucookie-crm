@@ -17,30 +17,6 @@ import {
 import { calcularMargemPedido, custoEmbalagens } from "@/lib/margem-pedido";
 import { formatarMoeda } from "@/lib/formatacao";
 
-export function SelecionarEmbalagens({ opcoes, quantidades, onChange }: {
-  opcoes: EmbalagemDisponivel[];
-  quantidades: Record<string, number>;
-  onChange: (quantidades: Record<string, number>) => void;
-}) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="sr-only">Quantidades por tipo de embalagem</legend>
-      {opcoes.length > 0 && <p className="text-xs text-neutro-500">Ao criar o pedido, você confirma a baixa dos itens preenchidos. Para decidir depois, deixe em branco.</p>}
-      {opcoes.length ? opcoes.map((opcao) => (
-        <label key={opcao.id} className="flex items-center justify-between gap-2 text-sm text-berinjela">
-          <span>{opcao.nome}<small className="block text-xs text-neutro-500">{opcao.estoque_atual} un. em estoque</small></span>
-          <Input type="number" min={0} step={1} inputMode="numeric" placeholder="0"
-            className="max-w-20" value={quantidades[opcao.id] || ""}
-            onChange={(e) => {
-              const qtd = Number(e.target.value);
-              if (Number.isSafeInteger(qtd) && qtd >= 0) onChange({ ...quantidades, [opcao.id]: qtd });
-            }} />
-        </label>
-      )) : <p className="text-xs text-neutro-500">Cadastre um insumo na categoria Embalagens com unidade “un”.</p>}
-    </fieldset>
-  );
-}
-
 function dinheiro(valor: number | null) {
   return valor == null ? "Pendente" : formatarMoeda(valor);
 }
