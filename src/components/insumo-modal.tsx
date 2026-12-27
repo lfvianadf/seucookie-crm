@@ -137,8 +137,8 @@ export function InsumoModal({
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-neutro-500">
-                  Calculados a partir das entradas de compra que ainda têm
-                  saldo. Para alterar, registre uma entrada.
+                  A média usa os lotes com saldo. Se o estoque zerar, a próxima
+                  compra define o novo custo médio.
                 </p>
               </div>
             )}

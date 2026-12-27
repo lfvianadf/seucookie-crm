@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { calcularCustoReceita } from "../src/lib/receita-custo.ts";
 
 const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(process.env.PGLITE_MODULE).href : "@electric-sql/pglite");
 
-test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômicos", async () => {
+test("custos de receitas e embalagens, FIFO, histórico, correção e estorno atômicos", async (t) => {
   const db = new PGlite();
   const scalar = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
   try {
@@ -139,6 +140,52 @@ test("embalagens de vários tipos, FIFO, histórico, correção e estorno atômi
       [[6,3,"Contagem física"],[3,5,"Contagem física"],[1,0,"Contagem física"],[0,2,"Contagem física"]]);
     assert.equal(await scalar("select count(*)::int from perdas"), 0);
     assert.equal(await scalar("select has_function_privilege('anon','ajustar_inventario_insumo(uuid,numeric,text,numeric)','execute')"), false);
+
+    await t.test("a receita mantém o custo sem estoque e a produção continua exigindo saldo", async () => {
+      const farinha = await scalar("insert into insumos(nome,unidade_base) values('Farinha','g') returning id");
+      const ovo = await scalar("insert into insumos(nome,unidade_base) values('Ovo','un') returning id");
+      await db.query("update receitas set rendimento_cookies=10 where id=$1", [receita]);
+      await db.query("insert into receita_insumos(receita_id,insumo_id,quantidade) values ($1,$2,500),($1,$3,2)", [receita, farinha, ovo]);
+      await entrada(farinha, 1, 10, "2026-11-01");
+      await entrada(ovo, 24, 12, "2026-11-01");
+      const produzir = (n) => scalar("select registrar_producao($1,$2,$3)", [receita, produto, n]);
+      const media = (id) => scalar("select custo_medio_por_unidade::float8 from insumos where id=$1", [id]);
+      await produzir(20);
+      assert.equal(await media(farinha), 0);
+      await db.exec(await readFile(dir + "20261227025513_custo_receita_sem_estoque.sql", "utf8"));
+      assert.equal(await estoque(farinha), 0);
+      assert.equal(await media(farinha), 10);
+      assert.equal(await media(ovo), 0.5);
+      const ficha = calcularCustoReceita({ id: receita, rendimento_cookies: 10 },
+        (await db.query("select * from receita_insumos where receita_id=$1", [receita])).rows,
+        (await db.query("select * from insumos")).rows);
+      assert.equal(ficha.custoReceita, 6);
+      assert.equal(ficha.custoPorCookie, 0.6);
+      assert.equal(ficha.cookiesPossiveis, 0);
+      assert.equal(ficha.gargaloInsumoId, farinha);
+      assert.equal(await scalar("select custo_receita_produto_crm($1)::float8", [produto]), ficha.custoPorCookie);
+      await assert.rejects(produzir(10), /Estoque insuficiente de Farinha/);
+      assert.equal(await estoque(ovo), 20);
+
+      await entrada(farinha, 1, 20, "2026-11-02");
+      assert.equal(await media(farinha), 20);
+      await produzir(20);
+      assert.equal(await estoque(farinha), 0);
+      assert.equal(await media(farinha), 20);
+      assert.equal(await scalar("select custo_receita_produto_crm($1)::float8", [produto]), 1.1);
+
+      await entrada(farinha, 1, 10, "2026-11-03");
+      await entrada(farinha, 3, 60, "2026-11-04");
+      assert.equal(await media(farinha), 17.5);
+      await produzir(80);
+      assert.equal(await media(farinha), 17.5);
+      assert.equal(await estoque(ovo), 0);
+      assert.equal(await media(ovo), 0.5);
+      await entrada(ovo, 2, 0, "2026-11-05");
+      assert.equal(await media(ovo), 0);
+      assert.equal(await scalar("select custo_unitario::float8 from pedido_custos_receita where pedido_id=$1", [antigo]), 2);
+      assert.equal(await scalar("select has_function_privilege('authenticated','sincronizar_insumo_por_lotes(uuid)','execute')"), false);
+    });
   } finally {
     await db.close();
   }

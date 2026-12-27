@@ -86,7 +86,7 @@ function Historico({ insumo }: { insumo: Insumo }) {
     <>
       <section>
         <h3 className="text-base font-bold tracking-tight">Entradas de compra</h3>
-        <p className="mt-1 text-[13px] leading-relaxed text-neutro-500">O custo médio considera os lotes com saldo. O consumo começa pelo mais antigo.</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-neutro-500">O consumo começa pelo lote mais antigo. Quando o estoque zera, a receita mantém o último custo médio.</p>
         {lotes.length ? (
           <ul className="mt-3 divide-y divide-border rounded-2xl border border-border">
             {lotes.map(lote => (

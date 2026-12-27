@@ -64,7 +64,9 @@ export function ReceitaCustoModal({
               </div>
               <p className={`flex items-center gap-1.5 text-xs ${item.ehGargalo ? "font-medium text-atencao-text" : "text-neutro-500"}`}>
                 {item.ehGargalo && <AlertTriangle className="size-3.5 shrink-0" />}
-                {item.estoqueAtual.toLocaleString("pt-BR")} {item.unidadeBase} em estoque · rende {Math.max(0, Math.floor(item.receitasPossiveis * rendimento))} cookies
+                {item.estoqueAtual === 0 && item.custoUnitario > 0
+                  ? "Sem estoque · último custo médio"
+                  : `${item.estoqueAtual.toLocaleString("pt-BR")} ${item.unidadeBase} em estoque · rende ${Math.max(0, Math.floor(item.receitasPossiveis * rendimento))} cookies`}
                 {item.ehGargalo && " · limita a produção"}
               </p>
             </li>
