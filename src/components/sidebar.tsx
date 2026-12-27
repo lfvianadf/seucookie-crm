@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   LayoutDashboard,
+  ChartNoAxesCombined,
   Cookie,
   ClipboardList,
   MessagesSquare,
@@ -47,6 +48,7 @@ const SECOES = [
     titulo: "Loja",
     links: [
       { href: "/produtos", label: "Cardápio", icon: Cookie },
+      { href: "/metricas", label: "Métricas do site", icon: ChartNoAxesCombined },
       { href: "/insumos", label: "Operacional", icon: Factory },
     ],
   },

@@ -66,6 +66,42 @@ export type ResumoCaixa = {
   pagamentos: CustoPago[];
 };
 
+type TotaisVisita = {
+  visitantes: number;
+  cliques: number;
+  carrinhos: number;
+  pedidos: number;
+  valor: number;
+};
+
+type CanalSite = TotaisVisita & {
+  origem: string;
+  meio: string;
+  campanha: string;
+  conteudo: string;
+  visitas: number;
+  interacoes: number;
+  compradores: number;
+  cancelados: number;
+};
+
+export type MetricasSite = TotaisVisita & {
+  visitas: number;
+  paginas: number;
+  interacoes: number;
+  abandonos: number;
+  ativos: number;
+  checkout: number;
+  compradores: number;
+  cancelados: number;
+  campanhas: string[];
+  canais: CanalSite[];
+  acoes: { alvo: string; cliques: number; visitantes: number }[];
+  produtos: { nome: string; adicoes: number; visitantes: number }[];
+  dias: (TotaisVisita & { dia: string })[];
+  loja: { pedidos: number; entregues: number; cancelados: number; valor: number };
+};
+
 export interface Database {
   public: {
     Tables: ChatTabelas & {
@@ -873,6 +909,10 @@ export interface Database {
       };
     };
     Functions: {
+      metricas_site: {
+        Args: { p_inicio: string; p_fim: string; p_campanha: string | null };
+        Returns: MetricasSite;
+      };
       gerenciar_cardapio: {
         Args: { p_ids: string[]; p_acao: "arquivar" | "restaurar" | "excluir"; p_arquivados: boolean };
         Returns: undefined;

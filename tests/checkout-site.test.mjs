@@ -182,6 +182,89 @@ test("checkout público salva o pedido completo uma vez e protege clientes e est
     await db.query("delete from pedidos where id=$1", [pedido]);
     assert.equal(await estoque(), 9);
     assert.equal(await scalar("select sum(qtd_estoque)::int from produtos where codigo_natal is not null"), 0);
+
+    await t.test("métricas só da equipe, com deduplicação, abandono, atribuição e cancelamento", async () => {
+      await db.exec("reset role; set app.usuario = ''");
+      await migrar("20261227051445_metricas_site");
+      await db.query("update produtos set disponivel=true where id=$1", [cookie]);
+      const hoje = "(now() at time zone 'America/Fortaleza')::date";
+      const resumo = (campanha = null) => scalar(`select metricas_site(${hoje}-1,${hoje},$1)`, [campanha]);
+      const loja = (campanha = "natal") => ({
+        id: crypto.randomUUID(), visitante: crypto.randomUUID(), campanha, origem: "instagram", meio: "paid_social", conteudo: "stories",
+      });
+      const visita = loja();
+      const evento = (tipo, alvo, produto) => ({ id: crypto.randomUUID(), tipo, alvo, produto });
+      const pagina = () => evento("pagina", "loja");
+      const adicionar = () => evento("adicao", undefined, cookie);
+      const gravar = (v, ...ev) => scalar("select registrar_eventos_site($1,$2)", [v, JSON.stringify(ev)]);
+      const chave = crypto.randomUUID();
+      const pedidoMedido = (v, id = chave, item = avulso) => scalar(
+        "select criar_pedido_site_medido($1,'Cliente','84900000000',$2,$3)", [id, JSON.stringify([item]), v],
+      );
+      await db.exec("set role anon");
+      await assert.rejects(resumo(), { code: "42501" });
+      await assert.rejects(db.query("select * from metricas.visitas"), { code: "42501" });
+      await assert.rejects(db.query("select * from metricas.eventos"), { code: "42501" });
+      await gravar(loja(), evento("pedido"));
+      await gravar(loja(), evento("clique","texto livre"));
+      await gravar(loja(), ...Array.from({ length: 21 }, pagina));
+      await gravar(loja(), evento("adicao", undefined, "84900000000"));
+      const lote = [pagina(), evento("clique","adicionar"), adicionar(), evento("checkout")];
+      await gravar(visita, ...lote);
+      await gravar(visita, ...lote);
+      await gravar({ ...visita, visitante: crypto.randomUUID() }, pagina());
+      await gravar({ ...visita, id: crypto.randomUUID() }, evento("pagina", "conheca"));
+      const inativa = loja();
+      await gravar(inativa, pagina(), adicionar());
+      await gravar(loja("nova"), pagina(), evento("rolagem"), adicionar(), adicionar());
+      await gravar(loja("84900000000"), pagina());
+      await assert.rejects(pedidoMedido(visita, crypto.randomUUID(), { ...avulso, preco_unitario: 0 }));
+      const confirmado = await pedidoMedido(visita);
+      assert.equal(await pedidoMedido(loja("outra")), confirmado);
+      assert.ok(await pedidoMedido({ id: "inválido" }, crypto.randomUUID()));
+      await db.exec("reset role");
+      await db.query("update metricas.visitas set ultima=now()-interval '32 minutes' where id=$1", [inativa.id]);
+      await db.exec("set role anon");
+      await gravar(inativa, pagina());
+      await db.exec(`set role authenticated; set app.usuario = '${crypto.randomUUID()}'`);
+      await assert.rejects(resumo(), { code: "42501" });
+      await db.exec(`set app.usuario = '${usuario}'`);
+      await assert.rejects(gravar(loja(),pagina()), { code: "42501" });
+      await assert.rejects(db.query("select * from metricas.eventos"), { code: "42501" });
+      await assert.rejects(db.query("select metricas_site(current_date-366,current_date)"), { code: "22023" });
+      const r = await resumo();
+      assert.equal(r.visitantes, 4);
+      assert.equal(r.visitas, 5);
+      assert.equal(r.paginas, 5);
+      assert.equal(r.interacoes, 3);
+      assert.equal(r.carrinhos, 3);
+      assert.equal(r.abandonos, 1);
+      assert.equal(r.ativos, 1);
+      assert.equal(r.checkout, 1);
+      assert.equal(r.compradores, 1);
+      assert.equal(r.pedidos, 1);
+      assert.equal(r.valor, 21.8);
+      assert.ok(r.loja.pedidos > r.pedidos);
+      assert.deepEqual(r.campanhas, ["natal","nova"]);
+      assert.deepEqual(r.produtos, [{ nome: "Cookie", adicoes: 4, visitantes: 3 }]);
+      assert.deepEqual(r.acoes, [{ alvo: "adicionar", cliques: 1, visitantes: 1 }]);
+      assert.equal(JSON.stringify(r).includes(visita.visitante), false);
+      assert.equal(JSON.stringify(r).includes("84900000000"), false);
+      const filtrado = await resumo("natal");
+      assert.equal(filtrado.visitantes, 2);
+      assert.equal(filtrado.ativos, 0);
+      assert.equal(filtrado.canais[0].pedidos, 1);
+      assert.equal(filtrado.canais[0].origem, "instagram");
+      assert.equal(filtrado.canais[0].conteudo, "stories");
+      assert.equal((await resumo("outra")).visitantes, 0);
+      await db.query("update pedidos set status='cancelado' where id=$1", [confirmado]);
+      const depois = await resumo();
+      assert.equal(depois.compradores, 0);
+      assert.equal(depois.cancelados, 1);
+      assert.equal(depois.pedidos, 0);
+      assert.equal(depois.abandonos, 1);
+      assert.equal(depois.valor, 0);
+    });
   } finally {
     await db.close();
   }
