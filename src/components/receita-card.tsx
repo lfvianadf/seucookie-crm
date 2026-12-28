@@ -4,29 +4,25 @@ import Image from "next/image";
 import { useState, useTransition } from "react";
 import { AlertCircle, ArrowUpRight, BookOpen, Cookie, Copy, Pencil, Trash2 } from "lucide-react";
 import { ReceitaModal } from "@/components/receita-modal";
-import { ReceitaCustoModal } from "@/components/receita-custo-modal";
+import { ReceitaCustoModal, ResumoCustos } from "@/components/receita-custo-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Busca } from "@/components/ui/busca";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
-import { calcularCustoPrecificacao, type ItemCusto } from "@/lib/receita-custo";
+import type { CustoReceita } from "@/lib/receita-custo";
 import { duplicarReceita, excluirReceita, type IngredienteReceita } from "@/lib/actions/receitas";
-import type { UnidadeBase, CategoriaInsumo } from "@/lib/types/database";
-import { formatarMoeda, textoParaBusca } from "@/lib/formatacao";
+import type { DadosOperacionais } from "./operacional";
+import { textoParaBusca } from "@/lib/formatacao";
 
-type Insumo = { id: string; nome: string; unidade_base: UnidadeBase; categoria: CategoriaInsumo };
-type Receita = {
+type Insumo = DadosOperacionais["insumos"][number];
+type Receita = CustoReceita & {
   id: string;
   nome: string;
   foto: string | null;
   rendimento_cookies: number;
-  custoReceita: number;
-  custoPorCookie: number;
-  cookiesPossiveis: number;
   itens: IngredienteReceita[];
-  detalhamento: ItemCusto[];
 };
 
 export function ReceitasLista({ receitas, insumos }: { receitas: Receita[]; insumos: Insumo[] }) {
@@ -70,10 +66,8 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
   const [modal, setModal] = useState<"ficha" | "editar" | "excluir" | null>(null);
   const [duplicando, iniciar] = useTransition();
   const toast = useToast();
-  const { id, nome, foto, rendimento_cookies, custoReceita, custoPorCookie, cookiesPossiveis, detalhamento } = receita;
+  const { id, nome, foto, rendimento_cookies, cookiesPossiveis, detalhamento } = receita;
   const limite = detalhamento.find(i => i.ehGargalo);
-  const referencia = calcularCustoPrecificacao(custoPorCookie, detalhamento, receita.itens.length);
-  const custoPrecificacao = referencia === null ? "Pendente" : formatarMoeda(referencia);
 
   function duplicar() {
     iniciar(async () => {
@@ -91,8 +85,7 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
   return (
     <article className="min-w-0">
       <ReceitaCustoModal open={modal === "ficha"} onOpenChange={aberto => setModal(aberto ? "ficha" : null)}
-        nome={nome} rendimento={rendimento_cookies} custoReceita={custoReceita} custoPorCookie={custoPorCookie}
-        custoPrecificacao={custoPrecificacao} cookiesPossiveis={cookiesPossiveis} itens={detalhamento}
+        nome={nome} rendimento={rendimento_cookies} custos={receita}
         acoes={
           <>
             <IconButton aria-label={`Excluir ${nome}`} title="Excluir" tone="destructive" size="toque" className="mr-auto"
@@ -112,23 +105,10 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
           </span>
           <ArrowUpRight aria-hidden className="size-4 shrink-0 text-neutro-400 transition-colors group-hover:text-rosa" />
         </span>
-        <span className="mt-5 grid w-full gap-y-2 text-[13px] text-neutro-500 sm:grid-cols-[1fr_2fr] sm:items-end">
-          <span className="flex items-center justify-between gap-2 sm:block sm:pr-3">
-            Por cookie
-            <strong className="block text-lg font-semibold tracking-tight text-berinjela sm:mt-1">{formatarMoeda(custoPorCookie)}</strong>
-          </span>
-          <span className="flex items-center justify-between gap-2 sm:block sm:border-l sm:border-border sm:pl-4">
-            Custo de precificação (+10%)
-            <strong className="block text-lg font-semibold tracking-tight text-berinjela sm:mt-1">{custoPrecificacao}</strong>
-          </span>
-          <span className="flex items-center justify-between gap-2 sm:col-span-2">
-            Por receita
-            <strong className="text-lg font-semibold tracking-tight text-berinjela">{formatarMoeda(custoReceita)}</strong>
-          </span>
-        </span>
+        <span className="mt-4 w-full"><ResumoCustos custos={receita} /></span>
         <span className="mt-4 flex w-full items-center gap-2 border-t border-border pt-3 text-[13px]">
           {cookiesPossiveis > 0 ? (
-            <span className="text-salvia-text">Estoque para <strong>{cookiesPossiveis} {cookiesPossiveis === 1 ? "cookie" : "cookies"}</strong></span>
+            <span className="text-salvia-text">Base para <strong>{cookiesPossiveis} {cookiesPossiveis === 1 ? "cookie" : "cookies"}</strong></span>
           ) : (
             <span className="flex items-center gap-1.5 text-erro-text wrap-anywhere">
               <AlertCircle className="size-4 shrink-0" />{limite ? "Falta " + limite.nome : "Sem ingredientes disponíveis"}

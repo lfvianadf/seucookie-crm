@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import type { EtapaReceita } from "@/lib/types/database";
 
-export type IngredienteReceita = { insumo_id: string; quantidade: number };
+export type IngredienteReceita = { insumo_id: string; quantidade: number; etapa?: EtapaReceita };
 
 export async function criarReceita(params: {
   nome: string;
@@ -51,47 +52,18 @@ export async function atualizarReceita(params: {
 export async function duplicarReceita(id: string) {
   const supabase = await createClient();
 
-  const { data: original, error } = await supabase
+  const { data, error } = await supabase
     .from("receitas")
-    .select("nome, rendimento_cookies")
+    .select("nome, rendimento_cookies, receita_insumos(insumo_id, quantidade, etapa)")
     .eq("id", id)
     .single();
-
   if (error) throw new Error(error.message);
 
-  const { data: itens, error: itensError } = await supabase
-    .from("receita_insumos")
-    .select("insumo_id, quantidade")
-    .eq("receita_id", id);
-
-  if (itensError) throw new Error(itensError.message);
-
-  const { data: copia, error: copiaError } = await supabase
-    .from("receitas")
-    .insert({
-      nome: `${original.nome} (cópia)`,
-      rendimento_cookies: original.rendimento_cookies,
-    })
-    .select("id")
-    .single();
-
-  if (copiaError) throw new Error(copiaError.message);
-
-  if (itens && itens.length > 0) {
-    const { error: copiaItensError } = await supabase
-      .from("receita_insumos")
-      .insert(
-        itens.map((item) => ({
-          receita_id: copia.id,
-          insumo_id: item.insumo_id,
-          quantidade: item.quantidade,
-        }))
-      );
-
-    if (copiaItensError) throw new Error(copiaItensError.message);
-  }
-
-  revalidatePath("/insumos", "layout");
+  await criarReceita({
+    nome: `${data.nome} (cópia)`,
+    rendimento_cookies: data.rendimento_cookies,
+    itens: data.receita_insumos,
+  });
 }
 
 export async function excluirReceita(id: string) {

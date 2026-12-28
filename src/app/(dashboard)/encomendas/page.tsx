@@ -1,6 +1,6 @@
 import { todas } from "@/lib/supabase/todas";
 import { createClient } from "@/lib/supabase/server";
-import { camposCustos, catalogoEmbalagens } from "@/lib/pedido-varejo";
+import { camposCustos, catalogoEmbalagens, catalogoFinalizacoes } from "@/lib/pedido-varejo";
 import { EncomendasLista } from "@/components/encomendas-lista";
 import { NovaEncomendaModal } from "@/components/nova-encomenda-modal";
 import { dataLocal } from "@/lib/competencia";
@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 
 export default async function EncomendasPage() {
   const supabase = await createClient();
-  const [encomendas, { data: produtos }, { data: boxItens }, { data: embalagens }] =
+  const [encomendas, { data: produtos }, { data: boxItens }, { data: embalagens }, finalizacoes] =
     await Promise.all([
       todas(supabase
         .from("pedidos")
@@ -28,6 +28,7 @@ export default async function EncomendasPage() {
         .eq("arquivado", false).in("canal", ["encomenda", "ambos"]).throwOnError(),
       supabase.from("produto_box_itens").select("box_id, cookie_id").throwOnError(),
       catalogoEmbalagens(supabase),
+      catalogoFinalizacoes(supabase),
     ]);
 
   const produtosLista = produtos ?? [];
@@ -56,7 +57,8 @@ export default async function EncomendasPage() {
         }
       />
 
-      <EncomendasLista encomendasIniciais={encomendas} hoje={dataLocal(new Date())} embalagens={embalagens} produtos={produtosLista} />
+      <EncomendasLista encomendasIniciais={encomendas} hoje={dataLocal(new Date())}
+        embalagens={embalagens} finalizacoes={finalizacoes} produtos={produtosLista} />
     </div>
   );
 }

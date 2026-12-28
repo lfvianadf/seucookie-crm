@@ -41,7 +41,7 @@ export async function registrarPerda(params: {
 
   if (produtoError) throw new Error(produtoError.message);
 
-  let custoUnitario = 0;
+  let custoUnitario: number | null = null;
   if (produto.receita_id) {
     const [{ data: receita }, { data: receitaInsumos }, { data: insumos }] =
       await Promise.all([
@@ -50,7 +50,7 @@ export async function registrarPerda(params: {
           .select("id, rendimento_cookies")
           .eq("id", produto.receita_id)
           .single(),
-        supabase.from("receita_insumos").select("*"),
+        supabase.from("receita_insumos").select("*").eq("receita_id", produto.receita_id),
         supabase.from("insumos").select("*"),
       ]);
 
@@ -62,6 +62,8 @@ export async function registrarPerda(params: {
       ).custoPorCookie;
     }
   }
+
+  if (custoUnitario == null) throw new Error("Custo da base pendente. Confira a receita e os custos dos insumos.");
 
   const { data: perda, error } = await supabase
     .from("perdas")

@@ -11,7 +11,7 @@ import { dataLocal, instanteProducao, periodoDasDatas } from "@/lib/competencia"
 import { registrarProducao, atualizarProducao } from "@/lib/actions/producao";
 
 type Receita = { id: string; nome: string; rendimento_cookies: number };
-type Produto = { id: string; nome: string; receita_id: string | null };
+type Produto = { id: string; nome: string; receita_id: string | null; tipo_produto: string };
 
 type ProducaoExistente = {
   id: string;
@@ -60,7 +60,7 @@ export function ProducaoModal({
 
   function selecionarReceita(id: string) {
     setReceitaId(id);
-    const produtoLigado = produtos.find((p) => p.receita_id === id);
+    const produtoLigado = produtos.find((p) => p.tipo_produto === "cookie" && p.receita_id === id);
     setProdutoId(produtoLigado?.id ?? "");
   }
 
@@ -140,7 +140,7 @@ export function ProducaoModal({
         description={
           producaoExistente
             ? "Ao salvar, o estoque da fornada antiga é estornado e o novo é aplicado."
-            : "Baixa o estoque dos insumos automaticamente, proporcional à receita."
+            : "Baixa os insumos da base, incluindo o recheio. Confirme as finalizações no pedido."
         }
       >
         <FieldGroup className="mb-6">
@@ -169,7 +169,7 @@ export function ProducaoModal({
               onChange={(e) => setProdutoId(e.target.value)}
             >
               <option value="">Selecione</option>
-              {produtos.map((produto) => (
+              {produtos.filter(p => p.tipo_produto === "cookie" && p.receita_id === receitaId).map((produto) => (
                 <option key={produto.id} value={produto.id}>
                   {produto.nome}
                 </option>

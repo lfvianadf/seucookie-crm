@@ -1,4 +1,4 @@
-import type { ProdutoCanal, TipoProduto } from "@/lib/types/database";
+import type { Database, ProdutoCanal, TipoProduto } from "@/lib/types/database";
 
 export type EmbalagemDisponivel = {
   id: string;
@@ -22,10 +22,13 @@ export type RevisaoEmbalagens = {
   depois: ConsumoEmbalagem[];
 };
 
+type Tabelas = Database["public"]["Tables"];
 export type CustosPedido = {
-  pedido_custos_receita: { produto_id: string; custo_unitario: number | null }[];
+  pedido_custos_receita: Omit<Tabelas["pedido_custos_receita"]["Row"], "pedido_id">[];
   pedido_embalagens: ConsumoEmbalagem[];
   pedido_embalagens_historico: RevisaoEmbalagens[];
+  pedido_finalizacoes: Pick<Tabelas["pedido_finalizacoes"]["Row"], "id" | "insumo_id" | "nome" | "unidade_base" | "quantidade" | "preco_unitario">[];
+  pedido_finalizacoes_historico: Pick<Tabelas["pedido_finalizacoes_historico"]["Row"], "revisao" | "criado_em" | "depois">[];
 };
 
 export type LinhaEmbalagem = {

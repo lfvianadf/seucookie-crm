@@ -1,6 +1,7 @@
 "use client";
 
 import type { CustosPedido, EmbalagemDisponivel } from "@/lib/embalagens";
+import type { FinalizacaoDisponivel } from "@/lib/finalizacoes";
 
 import { useState, useTransition } from "react";
 import {
@@ -13,8 +14,9 @@ import {
   X,
   AlertCircle,
 } from "lucide-react";
-import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
+import { CustosDoPedido } from "@/components/embalagens-pedido";
 import { AcertoModal } from "@/components/acerto-modal";
+import { Confirmacao } from "@/components/confirmacao";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +27,7 @@ import { useToast } from "@/components/ui/toast";
 import { atualizarPedido, atualizarStatusPedido, excluirPedido } from "@/lib/actions/pedidos";
 import { formatarTelefone } from "@/lib/telefone";
 import { formatarMoeda as reais } from "@/lib/formatacao";
+import { calcularMargemPedido } from "@/lib/margem-pedido";
 import { diaDoFormulario } from "@/lib/competencia";
 import { STATUS_LABEL, STATUS_ORDEM, STATUS_TONE } from "@/lib/pedido-status";
 import type {
@@ -88,14 +91,17 @@ export function EncomendaDetalheModal({
   encomenda,
   produtos,
   embalagens,
+  finalizacoes,
   onClose,
 }: {
   encomenda: EncomendaDetalhe;
   embalagens: EmbalagemDisponivel[];
+  finalizacoes: FinalizacaoDisponivel[];
   produtos: Produto[];
   onClose: () => void;
 }) {
   const [modoEdicao, setModoEdicao] = useState(false);
+  const [cancelando, cancelar] = useState(false);
   const [itensEdicao, setItensEdicao] = useState<ItemEdicao[]>([]);
   const [observacoesEdicao, setObservacoesEdicao] = useState("");
   const [dataEntregaEdicao, setDataEntregaEdicao] = useState("");
@@ -103,6 +109,8 @@ export function EncomendaDetalheModal({
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
+  const usouFinalizacao = encomenda.pedido_finalizacoes.length > 0;
+  const { legado, finalizacaoInformada } = calcularMargemPedido(encomenda, encomenda.acerto);
 
   const totalEntregue = encomenda.pedido_itens.reduce(
     (s, i) => s + i.quantidade,
@@ -233,12 +241,20 @@ export function EncomendaDetalheModal({
               <IconButton aria-label="Editar encomenda" size="toque" title="Editar" disabled={isPending} onClick={iniciarEdicao}>
                 <Pencil className="size-4" />
               </IconButton>
-              <ConfirmDeleteButton itemName={`a encomenda de ${encomenda.clientes?.nome ?? "cliente"}`} size="toque"
+              {!usouFinalizacao ? <ConfirmDeleteButton itemName={`a encomenda de ${encomenda.clientes?.nome ?? "cliente"}`} size="toque"
                 onConfirm={async () => { await excluirPedido(encomenda.id); onClose(); }} />
+                : encomenda.status !== "cancelado" && <Button variant="destructive" size="sm" disabled={isPending}
+                  onClick={() => cancelar(true)}>Cancelar encomenda</Button>}
+              {cancelando && <Confirmacao fechar={() => cancelar(false)} acao={{
+                titulo: "Cancelar a encomenda?",
+                texto: "Os cookies e as embalagens voltam ao estoque. As finalizações já usadas continuam baixadas.",
+                botao: "Cancelar encomenda", destrutiva: true, confirmar: () => mover("cancelado"),
+              }} />}
             </>
           )}
           {!modoEdicao && !encomenda.acerto && encomenda.status === "entregue" && (
             <AcertoModal pedidoId={encomenda.id} clienteNome={encomenda.clientes?.nome ?? "cliente"} itens={encomenda.pedido_itens}
+              finalizacao={usouFinalizacao ? "usada" : !legado && !finalizacaoInformada ? "pendente" : null}
               trigger={<Button disabled={isPending} size="sm">Registrar acerto</Button>} />
           )}
         </div>
@@ -309,9 +325,10 @@ export function EncomendaDetalheModal({
                           type="number"
                           aria-label={`Quantidade de ${item.produtos?.nome ?? "produto"}`}
                           min={1}
+                          max={legado ? encomenda.pedido_itens.find(i => i.id === item.id)?.quantidade : undefined}
                           value={item.quantidade}
                           onChange={(e) =>
-                            alterarQuantidade(item.key, Number(e.target.value))
+                            !e.target.validity.rangeOverflow && alterarQuantidade(item.key, Number(e.target.value))
                           }
                           className="min-h-11 w-20 rounded-xl border border-border-strong px-2 py-1 text-sm outline-none focus:border-rosa"
                         />
@@ -329,7 +346,8 @@ export function EncomendaDetalheModal({
                 </ul>
               )}
 
-              <div className="flex flex-wrap gap-2">
+              {legado ? <p className="text-sm text-neutro-700">Este pedido usa a ficha anterior. Registre unidades adicionais em um novo pedido.</p>
+              : <div className="flex flex-wrap gap-2">
                 <Select
                   aria-label="Produto a adicionar"
                   value={produtoParaAdicionar}
@@ -350,12 +368,12 @@ export function EncomendaDetalheModal({
                 <Button type="button" variant="secondary" onClick={adicionarItem}>
                   Adicionar
                 </Button>
-              </div>
+              </div>}
             </div>
           )}
         </div>
 
-        {!modoEdicao && <EmbalagensDoPedido key={encomenda.id} pedido={encomenda} opcoes={embalagens} />}
+        {!modoEdicao && <CustosDoPedido key={encomenda.id} pedido={encomenda} opcoes={embalagens} finalizacoes={finalizacoes} />}
 
         {!modoEdicao ? (
           encomenda.observacoes && (

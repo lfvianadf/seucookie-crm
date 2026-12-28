@@ -54,7 +54,7 @@ export default async function PedidosPage({
         }
       />
 
-      <PedidosKanban key={fila} fila={fila} mes={mes} pedidosIniciais={pedidos} embalagens={catalogo.embalagens} produtos={catalogo.produtos} />
+      <PedidosKanban key={fila} fila={fila} mes={mes} pedidosIniciais={pedidos} {...catalogo} />
     </div>
   );
 }

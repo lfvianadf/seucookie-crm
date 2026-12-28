@@ -1,6 +1,7 @@
 "use client";
 
 import type { EmbalagemDisponivel } from "@/lib/embalagens";
+import type { FinalizacaoDisponivel } from "@/lib/finalizacoes";
 
 import type { Pedido } from "./pedido-detalhe-modal";
 import { useEffect, useState, useTransition } from "react";
@@ -53,11 +54,13 @@ export function PedidosKanban({
   pedidosIniciais,
   produtos,
   embalagens,
+  finalizacoes,
 }: {
   mes: string;
   fila?: PedidoStatus | "pagamento";
   pedidosIniciais: Pedido[];
   embalagens: EmbalagemDisponivel[];
+  finalizacoes: FinalizacaoDisponivel[];
   produtos: Produto[];
 }) {
   const router = useRouter();
@@ -310,6 +313,7 @@ export function PedidosKanban({
       {confirmacao && <Confirmacao acao={confirmacao} fechar={() => confirmar(null)} />}
       {selecionado && <PedidoDetalheModal key={selecionado.id}
         embalagens={embalagens}
+        finalizacoes={finalizacoes}
         pedido={selecionado}
         produtos={produtos}
         onStatusChange={moverPedido}

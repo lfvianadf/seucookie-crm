@@ -16,6 +16,7 @@ import { formatarMoeda, textoParaBusca } from "@/lib/formatacao";
 import { normalizarTelefone } from "@/lib/telefone";
 import { resumirEncomendas, situacaoEncomenda, SITUACAO_ENCOMENDA_LABEL, SITUACAO_ENCOMENDA_TONE, type SituacaoEncomenda } from "@/lib/encomenda";
 import type { EmbalagemDisponivel } from "@/lib/embalagens";
+import type { FinalizacaoDisponivel } from "@/lib/finalizacoes";
 import type { TipoProduto } from "@/lib/types/database";
 
 const EncomendaDetalheModal = dynamic(() => import("./encomenda-detalhe-modal").then(m => m.EncomendaDetalheModal), { ssr: false });
@@ -33,9 +34,10 @@ const opcoes = {
 const colunas = "grid items-center gap-x-3 grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_7rem_10rem_7.5rem_1.25rem] xl:grid-cols-[minmax(0,1fr)_9rem_11rem_9rem_1.25rem]";
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
-export function EncomendasLista({ encomendasIniciais, produtos, embalagens, hoje }: {
+export function EncomendasLista({ encomendasIniciais, produtos, embalagens, finalizacoes, hoje }: {
   encomendasIniciais: Encomenda[];
   embalagens: EmbalagemDisponivel[];
+  finalizacoes: FinalizacaoDisponivel[];
   produtos: { id: string; nome: string; preco: number; tipo_produto: TipoProduto }[];
   hoje: string;
 }) {
@@ -185,7 +187,7 @@ export function EncomendasLista({ encomendasIniciais, produtos, embalagens, hoje
         } />
       )}
       {selecionada && <EncomendaDetalheModal key={selecionada.id} encomenda={selecionada}
-        embalagens={embalagens} produtos={produtos} onClose={() => selecionar()} />}
+        embalagens={embalagens} finalizacoes={finalizacoes} produtos={produtos} onClose={() => selecionar()} />}
     </>
   );
 }

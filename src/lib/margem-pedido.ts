@@ -1,4 +1,4 @@
-import type { ConsumoEmbalagem } from "./embalagens";
+import type { ConsumoEmbalagem, CustosPedido } from "./embalagens";
 import type { PedidoOrigem } from "./types/database";
 
 type Item = {
@@ -12,7 +12,9 @@ type Venda = {
   valor_liquido_recebido?: number | null;
   origem?: PedidoOrigem;
   pedido_itens: Item[];
-  pedido_custos_receita: { produto_id: string; custo_unitario: number | null }[];
+  pedido_custos_receita: CustosPedido["pedido_custos_receita"];
+  pedido_finalizacoes: Pick<ConsumoEmbalagem, "quantidade" | "preco_unitario">[];
+  pedido_finalizacoes_historico: { revisao: number }[];
   pedido_embalagens: Pick<ConsumoEmbalagem, "quantidade" | "preco_unitario">[];
   pedido_embalagens_historico: { revisao: number }[];
 };
@@ -78,6 +80,10 @@ function custoCookies(pedido: Venda, acerto?: AcertoMargem | null) {
   return arredondar(total);
 }
 
+export function pedidoLegado(custos: Venda["pedido_custos_receita"]) {
+  return !custos.length || custos.some(c => c.sugestoes_finalizacao == null);
+}
+
 export function calcularMargemPedido(pedido: Venda, acerto?: AcertoMargem | null, previaEmbalagens?: number | null) {
   // valor_total já traz os descontos. O líquido do iFood já desconta a comissão.
   const receita = acerto?.valor_recebido ?? pedido.valor_total;
@@ -89,10 +95,14 @@ export function calcularMargemPedido(pedido: Venda, acerto?: AcertoMargem | null
   const embalagens = previaEmbalagens !== undefined
     ? previaEmbalagens === null ? null : arredondar(previaEmbalagens)
     : informada ? custoEmbalagens(pedido.pedido_embalagens) : null;
-  const margem = cookies == null || embalagens == null || taxas == null
-    ? null : arredondar(vendas - cookies - embalagens);
+  // O custo congelado antes do corte já podia incluir a cobertura.
+  const legado = pedidoLegado(pedido.pedido_custos_receita);
+  const finalizacaoInformada = !legado && pedido.pedido_finalizacoes_historico.length > 0;
+  const finalizacoes = finalizacaoInformada ? custoEmbalagens(pedido.pedido_finalizacoes) : null;
+  const margem = cookies == null || embalagens == null || taxas == null || (!legado && finalizacoes == null)
+    ? null : arredondar(vendas - cookies - embalagens - (finalizacoes ?? 0));
   const percentual = margem != null && receita > 0 ? margem / receita * 100 : null;
-  return { receita, vendas, taxas, cookies, embalagens, informada, margem, percentual };
+  return { receita, vendas, taxas, cookies, embalagens, informada, legado, finalizacaoInformada, finalizacoes, margem, percentual };
 }
 
 export type MargemPedido = ReturnType<typeof calcularMargemPedido>;
@@ -101,7 +111,7 @@ export function resumirMargens(lista: MargemPedido[]) {
   const completas = lista.filter((p): p is MargemPedido & { margem: number } => p.margem != null);
   const pendentes = lista.length - completas.length;
   const vendas = arredondar(lista.reduce((s, p) => s + p.vendas, 0));
-  const custos = lista.flatMap(p => [p.cookies, p.embalagens]).filter(v => v != null);
+  const custos = lista.flatMap(p => [p.cookies, p.embalagens, p.finalizacoes]).filter(v => v != null);
   const custoDosVendidos = custos.length || !lista.length ? arredondar(custos.reduce((s, v) => s + v, 0)) : null;
   const receitaApurada = arredondar(completas.reduce((s, p) => s + p.receita, 0));
   const margem = completas.length || !lista.length ? arredondar(completas.reduce((s, p) => s + p.margem, 0)) : null;

@@ -136,3 +136,33 @@ test("não informada, sem embalagem e custo incompleto têm resultados distintos
   assert.equal(total.contribuicao.percentual, confirmado.percentual);
   assert.equal(resumirMargens([antigo]).contribuicao.margem, null);
 });
+
+test("a etapa confirmada soma o FIFO só uma vez, inclusive no acerto e na composição", () => {
+  const atual = { ...pedido, valor_total: 80, origem: "ifood", valor_liquido_recebido: 72, pedido_itens: [combo],
+    pedido_custos_receita: [
+      { produto_id: "box", custo_unitario: 99, sugestoes_finalizacao: [] },
+      { produto_id: "cookie", custo_unitario: 3, sugestoes_finalizacao: [{ quantidade: 10 }] },
+    ],
+    pedido_embalagens: [{ quantidade: 2, preco_unitario: 1 }],
+    pedido_finalizacoes_historico: [], pedido_finalizacoes: [],
+  };
+  const pendente = calcularMargemPedido(atual);
+  assert.equal(pendente.finalizacoes, null);
+  assert.equal(pendente.margem, null);
+  const sem = { ...atual, pedido_finalizacoes_historico: [{ revisao: 1 }] };
+  assert.equal(calcularMargemPedido(sem).margem, 46);
+  const confirmado = { ...sem, pedido_finalizacoes: [
+    { quantidade: 2, preco_unitario: 1 }, { quantidade: 0.75, preco_unitario: 2 },
+  ] };
+  const margem = calcularMargemPedido(confirmado);
+  assert.equal(margem.cookies, 24);
+  assert.equal(margem.finalizacoes, 3.5);
+  assert.equal(margem.taxas, 8);
+  assert.equal(margem.margem, 42.5);
+  assert.equal(resumirMargens([margem]).custoDosVendidos, 29.5);
+  const acerto = { valor_recebido: 24, encomenda_acerto_itens: [{ produto_id: "cookie", qtd_entregue: 4, qtd_sobra: 1 }] };
+  assert.equal(calcularMargemPedido({ ...confirmado, pedido_itens: [cookie(4)] }, acerto).margem, 9.5);
+  const antigo = { ...confirmado, pedido_custos_receita: [{ produto_id: "cookie", custo_unitario: 4, sugestoes_finalizacao: null }] };
+  assert.equal(calcularMargemPedido(antigo).margem, 38);
+  assert.equal(calcularMargemPedido({ ...confirmado, pedido_finalizacoes: [{ quantidade: 1, preco_unitario: 0 }] }).margem, null);
+});

@@ -37,9 +37,26 @@ export const STATUS_SELECT_CLASSES: Record<BadgeTone, string> = {
 };
 
 export function confirmarMudanca(
-  pedido: { status: PedidoStatus; pagamento_recebido: boolean | null; valor_total: number; valor_liquido_recebido: number | null },
+  pedido: {
+    status: PedidoStatus;
+    pagamento_recebido: boolean | null;
+    valor_total: number;
+    valor_liquido_recebido: number | null;
+    pedido_finalizacoes: unknown[];
+  },
   status: PedidoStatus,
 ) {
+  if (status === "cancelado" && pedido.pedido_finalizacoes.length) {
+    const estorno = pedido.pagamento_recebido && pedido.status === "entregue"
+      ? formatarMoeda(pedido.valor_liquido_recebido ?? pedido.valor_total) + " serão estornados do caixa. "
+      : pedido.pagamento_recebido ? "O pagamento será desmarcado. " : "";
+    return {
+      titulo: "Cancelar este pedido?",
+      texto: estorno + "Os cookies e as embalagens voltam ao estoque. As finalizações já usadas continuam baixadas.",
+      botao: "Cancelar pedido",
+      destrutiva: true,
+    };
+  }
   if (!pedido.pagamento_recebido || (pedido.status !== "entregue" && status !== "cancelado")) return;
   const valor = formatarMoeda(pedido.valor_liquido_recebido ?? pedido.valor_total);
   return {

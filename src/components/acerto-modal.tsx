@@ -21,11 +21,13 @@ export function AcertoModal({
   pedidoId,
   clienteNome,
   itens,
+  finalizacao,
   trigger,
 }: {
   pedidoId: string;
   clienteNome: string;
   itens: ItemEncomenda[];
+  finalizacao: "pendente" | "usada" | null;
   trigger: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -115,6 +117,11 @@ export function AcertoModal({
         maxWidth="max-w-lg"
       >
         <FieldGroup className="mb-6">
+          {finalizacao && <p className="text-sm text-atencao-text">
+            {finalizacao === "pendente"
+              ? "Confira as finalizações antes de fechar. O acerto bloqueia a edição e a margem ficará pendente."
+              : "A devolução de cookies mantém a baixa das finalizações já usadas."}
+          </p>}
           <div className="space-y-3">
             {itens.map((item) => {
               const sobra = Number(sobras[item.produto_id] ?? 0) || 0;

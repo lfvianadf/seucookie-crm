@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Package, X } from "lucide-react";
+import { Package, X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { useState, useTransition } from "react";
 import { Input, Select } from "@/components/ui/field";
@@ -8,39 +8,28 @@ import { useToast } from "@/components/ui/toast";
 import { salvarEmbalagensPedido } from "@/lib/actions/pedidos";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HistoricoConsumos, ListaConfirmada } from "@/components/consumos-confirmados";
+import { FinalizacoesDoPedido } from "@/components/finalizacoes-pedido";
+import type { FinalizacaoDisponivel } from "@/lib/finalizacoes";
 import type { Pedido } from "@/components/pedido-detalhe-modal";
 import type { EncomendaDetalhe } from "@/components/encomenda-detalhe-modal";
 import {
   agruparEmbalagens, preverEmbalagens, sugerirEmbalagens, trocarEmbalagem,
-  type ConsumoEmbalagem, type EmbalagemDisponivel, type LinhaEmbalagem,
+  type EmbalagemDisponivel, type LinhaEmbalagem,
 } from "@/lib/embalagens";
-import { calcularMargemPedido, custoEmbalagens } from "@/lib/margem-pedido";
+import { calcularMargemPedido } from "@/lib/margem-pedido";
 import { formatarMoeda } from "@/lib/formatacao";
 
 function dinheiro(valor: number | null) {
   return valor == null ? "Pendente" : formatarMoeda(valor);
 }
 
-function ListaConfirmada({ consumos }: { consumos: ConsumoEmbalagem[] }) {
-  if (!consumos.length) return <p className="text-sm">Sem embalagem</p>;
-  return (
-    <ul className="space-y-1 text-sm text-neutro-700">
-      {agruparEmbalagens(consumos).map(({ insumo_id, quantidade }) => {
-        const itens = consumos.filter(c => c.insumo_id === insumo_id);
-        return <li key={insumo_id} className="flex justify-between gap-2">
-          <span className="wrap-anywhere">{quantidade} × {itens[0].nome}</span>
-          <span className="shrink-0">{dinheiro(custoEmbalagens(itens))}</span>
-        </li>;
-      })}
-    </ul>
-  );
-}
-
 type Edicao = { linhas: LinhaEmbalagem[]; sem: boolean; revisao: number };
 
-export function EmbalagensDoPedido({ pedido, opcoes, aoSalvar }: {
+export function CustosDoPedido({ pedido, opcoes, finalizacoes, aoSalvar }: {
   pedido: Pedido | EncomendaDetalhe;
   opcoes: EmbalagemDisponivel[];
+  finalizacoes: FinalizacaoDisponivel[];
   aoSalvar?: () => void;
 }) {
   const [edicao, editar] = useState<Edicao | null>(null);
@@ -62,9 +51,9 @@ export function EmbalagensDoPedido({ pedido, opcoes, aoSalvar }: {
   const { linhas, sem } = edicao ?? inicial;
   const disponiveis = opcoes.filter(o => !linhas.some(l => l.insumo_id === o.id));
   const { previsoes, custo, pendencia } = preverEmbalagens(linhas, opcoes, consumos);
-  const resumo = calcularMargemPedido(pedido, acerto, emEdicao ? (sem ? 0 : custo) : undefined);
-  const podeConfirmar = sem || (custo != null && !pendencia);
   const temPrevia = emEdicao && (sem || linhas.length > 0);
+  const resumo = calcularMargemPedido(pedido, acerto, temPrevia ? (sem ? 0 : custo) : undefined);
+  const podeConfirmar = sem || (custo != null && !pendencia);
 
   function alterar(novas: LinhaEmbalagem[], semEmbalagem = false) {
     setErro("");
@@ -87,7 +76,9 @@ export function EmbalagensDoPedido({ pedido, opcoes, aoSalvar }: {
     });
   }
 
-  return (
+  return <>
+    <FinalizacoesDoPedido pedido={pedido} opcoes={finalizacoes} aoSalvar={aoSalvar}
+      legado={resumo.legado} informada={resumo.finalizacaoInformada} editavel={editavel} />
     <section aria-label="Embalagens e margem" className="space-y-3 border-t border-border pt-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="mr-auto flex items-center gap-2 text-base font-bold tracking-tight">
@@ -168,12 +159,13 @@ export function EmbalagensDoPedido({ pedido, opcoes, aoSalvar }: {
       {!cancelado && <div className="rounded-xl bg-berinjela-50 p-4 text-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-semibold">Margem de contribuição</h3>
-          {(temPrevia || acerto === null) && <Badge tone="atencao">Prévia</Badge>}
+          {(temPrevia || acerto === null) && <Badge tone="atencao">{temPrevia ? "Prévia de embalagens" : "Prévia"}</Badge>}
         </div>
         <dl className="space-y-1.5 text-neutro-700">
           {[
             [acerto ? "Receita do acerto" : "Receita após descontos", dinheiro(resumo.receita)],
-            ["Custo dos cookies", dinheiro(resumo.cookies)],
+            [resumo.legado ? "Custo dos cookies" : "Base dos cookies", dinheiro(resumo.cookies)],
+            ["Finalizações", resumo.legado ? "Sem separação" : resumo.finalizacaoInformada ? dinheiro(resumo.finalizacoes) : "Não informadas"],
             ["Embalagens", !informada && !temPrevia ? "Não informada" : dinheiro(resumo.embalagens)],
             ["Taxas conhecidas", dinheiro(resumo.taxas)],
           ].map(([nome, valor]) => (
@@ -201,17 +193,7 @@ export function EmbalagensDoPedido({ pedido, opcoes, aoSalvar }: {
           </Button>
         </div>
       </>}
-      {historico.length > 0 && <details className="group text-sm">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-rosa [&::-webkit-details-marker]:hidden">
-          Histórico de embalagens ({historico.length}) <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
-        </summary>
-        <ol className="divide-y divide-border">
-          {historico.map(h => <li key={h.revisao} className="space-y-1 py-2">
-            <p className="text-xs font-semibold text-neutro-500">{h.revisao === 1 ? "Confirmação" : "Correção"} · {new Date(h.criado_em).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}</p>
-            <ListaConfirmada consumos={h.depois} />
-          </li>)}
-        </ol>
-      </details>}
+      <HistoricoConsumos historico={historico} />
     </section>
-  );
+  </>;
 }

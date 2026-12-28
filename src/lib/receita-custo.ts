@@ -1,49 +1,33 @@
-import type { UnidadeBase } from "@/lib/types/database";
+import type { CategoriaInsumo, EtapaReceita, UnidadeBase } from "@/lib/types/database";
+
+export function etapaPadrao(categoria?: CategoriaInsumo): EtapaReceita {
+  return categoria === "topping" ? "finalizacao" : "producao";
+}
 
 type Insumo = {
   id: string;
   nome: string;
   unidade_base: UnidadeBase;
+  categoria?: CategoriaInsumo;
+  arquivado?: boolean;
   custo_medio_por_unidade: number;
   estoque_atual: number;
 };
 
-export type ItemCusto = {
-  insumoId: string;
-  nome: string;
-  unidadeBase: UnidadeBase;
-  quantidade: number;
-  custoUnitario: number;
-  custoNaReceita: number;
-  custoPorCookie: number;
-  fatiaDoCusto: number;
-  estoqueAtual: number;
-  receitasPossiveis: number;
-  ehGargalo: boolean;
-};
-
 type ReceitaInsumo = {
-  receita_id: string;
+  receita_id?: string;
   insumo_id: string;
   quantidade: number;
+  etapa?: EtapaReceita;
 };
 
 type Receita = {
-  id: string;
+  id?: string;
   rendimento_cookies: number;
 };
 
-// custo_medio_por_unidade é sempre por kg/L/un — normaliza de volta pra
-// g/ml/un antes de multiplicar pela quantidade da receita (que é em g/ml/un).
-function custoPorGramaOuMl(insumo: Insumo) {
-  const fator = insumo.unidade_base === "un" ? 1 : 1000;
-  return Number(insumo.custo_medio_por_unidade) / fator;
-}
-
-export function calcularCustoPrecificacao(custoPorCookie: number, detalhamento: ItemCusto[], totalInsumos: number) {
-  if (!Number.isFinite(custoPorCookie) || custoPorCookie <= 0) return null;
-  if (detalhamento.length !== totalInsumos || detalhamento.some(i => i.custoNaReceita <= 0)) return null;
-  return custoPorCookie * 1.10;
+export function calcularCustoPrecificacao(custo: number | null) {
+  return custo != null && Number.isFinite(custo) && custo > 0 ? custo * 1.10 : null;
 }
 
 export function calcularCustoReceita(
@@ -51,74 +35,51 @@ export function calcularCustoReceita(
   receitaInsumos: ReceitaInsumo[],
   insumos: Insumo[]
 ) {
-  const itensReceita = receitaInsumos.filter(
-    (ri) => ri.receita_id === receita.id
-  );
-
-  const custoReceita = itensReceita.reduce((soma, ri) => {
-    const insumo = insumos.find((i) => i.id === ri.insumo_id);
-    if (!insumo) return soma;
-    return soma + ri.quantidade * custoPorGramaOuMl(insumo);
-  }, 0);
-
-  const custoPorCookie =
-    receita.rendimento_cookies > 0 ? custoReceita / receita.rendimento_cookies : 0;
-
-  let gargaloRazao = Infinity;
-  let gargaloInsumoId: string | null = null;
-  for (const ri of itensReceita) {
-    const insumo = insumos.find((i) => i.id === ri.insumo_id);
-    if (!insumo || ri.quantidade <= 0) continue;
-    const razao = Number(insumo.estoque_atual) / ri.quantidade;
-    if (razao < gargaloRazao) {
-      gargaloRazao = razao;
-      gargaloInsumoId = insumo.id;
-    }
-  }
-
-  const cookiesPossiveis =
-    itensReceita.length > 0 && Number.isFinite(gargaloRazao)
-      ? Math.max(0, Math.floor(gargaloRazao * receita.rendimento_cookies))
-      : 0;
-
-  // detalhamento linha a linha, pro modal que abre o custo do cookie.
-  // Fica aqui junto do cálculo pra que o total e as partes nunca sejam
-  // computados por caminhos diferentes e passem a discordar.
-  const detalhamento: ItemCusto[] = itensReceita.flatMap((ri) => {
-    const insumo = insumos.find((i) => i.id === ri.insumo_id);
-    if (!insumo) return [];
-
-    const custoNaReceita = ri.quantidade * custoPorGramaOuMl(insumo);
-
-    return [
-      {
-        insumoId: insumo.id,
-        nome: insumo.nome,
-        unidadeBase: insumo.unidade_base,
-        quantidade: ri.quantidade,
-        custoUnitario: Number(insumo.custo_medio_por_unidade),
-        custoNaReceita,
-        custoPorCookie:
-          receita.rendimento_cookies > 0
-            ? custoNaReceita / receita.rendimento_cookies
-            : 0,
-        fatiaDoCusto: custoReceita > 0 ? custoNaReceita / custoReceita : 0,
-        estoqueAtual: Number(insumo.estoque_atual),
-        receitasPossiveis:
-          ri.quantidade > 0 ? Number(insumo.estoque_atual) / ri.quantidade : 0,
-        ehGargalo: insumo.id === gargaloInsumoId,
-      },
-    ];
+  const rendimento = receita.rendimento_cookies;
+  const itens = receitaInsumos.filter(ri => ri.receita_id === receita.id).map(ri => {
+    const insumo = insumos.find(i => i.id === ri.insumo_id);
+    const etapa = ri.etapa ?? etapaPadrao(insumo?.categoria);
+    const quantidade = Number(ri.quantidade);
+    // A média é por kg/L/un e a ficha usa g/ml/un.
+    const medio = Number(insumo?.custo_medio_por_unidade);
+    const custoUnitario = medio > 0 && Number.isFinite(medio) ? medio : null;
+    const custo = quantidade * medio / (insumo?.unidade_base === "un" ? 1 : 1000);
+    const custoNaReceita = Number.isFinite(custo) && custo > 0 ? custo : null;
+    const estoqueAtual = Number(insumo?.estoque_atual ?? 0);
+    const receitasPossiveis = !insumo || insumo.arquivado || !(quantidade > 0) ? 0 : estoqueAtual / quantidade;
+    return {
+      insumoId: ri.insumo_id, nome: insumo?.nome ?? "Insumo indisponível", unidadeBase: insumo?.unidade_base,
+      etapa, quantidade, custoUnitario, custoNaReceita, estoqueAtual, receitasPossiveis,
+      custoPorCookie: custoNaReceita != null && rendimento > 0 ? custoNaReceita / rendimento : null,
+    };
   });
 
-  // o que mais pesa no custo primeiro — é a informação que muda decisão
-  detalhamento.sort((a, b) => b.custoNaReceita - a.custoNaReceita);
+  function custos(linhas: typeof itens) {
+    const custoReceita = linhas.length && linhas.every(i => i.custoNaReceita != null)
+      ? linhas.reduce((s, i) => s + i.custoNaReceita!, 0) : null;
+    const custoPorCookie = custoReceita != null && rendimento > 0 ? custoReceita / rendimento : null;
+    return { custoReceita, custoPorCookie };
+  }
+
+  const producao = itens.filter(i => i.etapa === "producao");
+  const finalizacoes = itens.filter(i => i.etapa === "finalizacao");
+  const base = custos(producao);
+  const finalizacao = finalizacoes.length ? custos(finalizacoes) : null;
+  const total = producao.length ? custos(itens) : base;
+  const gargalo = producao.reduce<typeof itens[number] | null>(
+    (limite, i) => !limite || i.receitasPossiveis < limite.receitasPossiveis ? i : limite, null
+  );
+  const detalhamento = itens.map(i => ({
+    ...i, ehGargalo: i === gargalo,
+    fatiaDoCusto: total.custoReceita && i.custoNaReceita ? i.custoNaReceita / total.custoReceita : null,
+  })).sort((a, b) => (b.custoNaReceita ?? 0) - (a.custoNaReceita ?? 0));
 
   return {
-    custoReceita,
-    custoPorCookie,
-    cookiesPossiveis,
-    gargaloInsumoId,
+    ...base, finalizacao, total,
+    cookiesPossiveis: gargalo ? Math.max(0, Math.floor(gargalo.receitasPossiveis * rendimento)) : 0,
+    gargaloInsumoId: gargalo?.insumoId ?? null,
     detalhamento,
   };
 }
+
+export type CustoReceita = ReturnType<typeof calcularCustoReceita>;

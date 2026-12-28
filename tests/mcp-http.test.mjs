@@ -13,7 +13,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const insumoId = randomUUID(), pedidoId = randomUUID(), itemId = randomUUID(), clienteId = randomUUID(), notaId = randomUUID(), notaItemId = randomUUID(), okrId = randomUUID(), resultadoId = randomUUID(), loteId = randomUUID();
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
-  let incluirAcerto = false, anoCheio = false, vendaSazonal = false;
+  let legado = false, incluirAcerto = false, anoCheio = false, vendaSazonal = false;
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -70,6 +70,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
         pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
         pedido_embalagens_historico: [], pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
         pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9, produtos: { tipo_produto: 'cookie' }, pedido_item_composicao: [] }] }],
+      pedido_custos_receita: legado ? [{ produto_id: produtoId, sugestoes_finalizacao: null }] : [],
       pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9 }],
       clientes: [{ id: clienteId, nome: 'Pedro', telefone: '85999999999', endereco: 'Rua teste' }],
       insumo_lotes: [{ id: loteId, insumo_id: insumoId, quantidade: 1000, preco_unitario: 0.04, data: '2026-10-10T12:00:00Z' }],
@@ -225,6 +226,11 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal(requests.find((r) => r.method === 'PATCH' && r.url.includes('/clientes')).body.telefone, '85999999999');
     await call('editar_lote_insumo', { loteId, quantidade: 2, valorPago: 80 });
     assert.equal(requests.find((r) => r.url.includes('/rpc/editar_lote_insumo')).body.p_data, '2026-10-10T12:00:00Z');
+    legado = true;
+    const antesDeEditar = requests.length;
+    await reject('atualizar_pedido', { pedidoId, itens: [{ id: itemId, produto_id: produtoId, quantidade: 2, preco_unitario: 10.9 }] });
+    assert.ok(requests.slice(antesDeEditar).every(r => r.method === 'GET'));
+    legado = false;
     await call('atualizar_pedido', { pedidoId, itens: [{ id: itemId, produto_id: produtoId, quantidade: 2, preco_unitario: 10.9 }] });
     assert.equal(requests.find((r) => r.method === 'PATCH' && r.body?.valor_total).body.valor_total, 21.8);
     await reject('atualizar_pedido', { pedidoId, itens: [{ id: randomUUID(), produto_id: produtoId, quantidade: 1, preco_unitario: 10.9 }] });
@@ -299,6 +305,13 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_anual && r.body.p_competencia === '2027-01-01'));
     assert.equal((await call('consultar_okrs', { mes: '2026-11' })).objetivos[0].okr_resultados[0].atual, 10.9);
     assert.equal((await call('consultar_custo_receita', { receitaId })).custoPorCookie, 4);
+    const ingredientes = [
+      { insumo_id: insumoId, etapa: 'producao', quantidade: 165 },
+      { insumo_id: insumoId, etapa: 'finalizacao', quantidade: 2.75 },
+    ];
+    await call('atualizar_receita', { id: receitaId, nome: 'Massa', rendimento_cookies: 11, itens: ingredientes });
+    assert.deepEqual(requests.find(r => r.url.includes('/rpc/salvar_receita_crm')).body.p_itens, ingredientes);
+    await reject('cadastrar_receita', { nome: 'Massa', rendimento_cookies: 11, itens: [{ ...ingredientes[0], etapa: 'checkout' }] });
     assert.equal((await call('consultar_dashboard', { mes: '2026-11' })).cookiesProduzidos, 20);
     failTable = 'insumos'; await reject('consultar_financeiro', { mes: '2026-11' }); failTable = '';
     const imagem = await call('gerar_cartao_fidelidade', { clienteId });

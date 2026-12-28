@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { temAcertoRegistrado } from "@/lib/encomenda";
 import { encontrarOuCriarCliente } from "@/lib/actions/clientes";
@@ -141,6 +142,13 @@ export async function atualizarPedido(params: {
     if (!atual || atual.produto_id !== item.produto_id) throw new Error("O item não pertence ao pedido ou teve seu produto alterado.");
   }
 
+  // A edição grava o cabeçalho antes das linhas. Rejeite a mistura antes da primeira escrita.
+  if (itens.some(item => !item.id || item.quantidade > (itensAtuais?.find(i => i.id === item.id)?.quantidade ?? 0))) {
+    const { data: anteriores } = await supabase.from("pedido_custos_receita").select("produto_id")
+      .eq("pedido_id", pedidoId).is("sugestoes_finalizacao", null).limit(1).throwOnError();
+    if (anteriores.length) throw new Error("Registre as unidades adicionais em um novo pedido.");
+  }
+
   const valorTotal = itens.reduce(
     (soma, item) => soma + item.quantidade * item.preco_unitario,
     0
@@ -242,6 +250,31 @@ export async function excluirPedido(id: string) {
   revalidatePath("/insumos", "layout");
 }
 
+function revalidarConsumos() {
+  revalidatePath("/pedidos");
+  revalidatePath("/encomendas");
+  revalidatePath("/financeiro");
+  revalidatePath("/okrs");
+  revalidatePath("/insumos", "layout");
+}
+
+export async function salvarFinalizacoesPedido(pedidoId: string, finalizacoes: { insumo_id: string; quantidade: number }[], revisao: number) {
+  const itens = z.array(z.object({
+    insumo_id: z.uuid(),
+    quantidade: z.number().positive().max(999_999_999.999).refine(q => Number(q.toFixed(3)) === q),
+  })).max(100).safeParse(finalizacoes);
+  if (!z.uuid().safeParse(pedidoId).success || !itens.success || !Number.isSafeInteger(revisao) || revisao < 0) {
+    return { erro: "Confira o pedido, os insumos e as quantidades." };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("definir_finalizacoes_pedido", {
+    p_pedido: pedidoId, p_finalizacoes: itens.data, p_revisao: revisao,
+  });
+  if (error) return { erro: error.message };
+  revalidatePath("/produtos");
+  revalidarConsumos();
+  return { erro: null };
+}
 
 export async function salvarEmbalagensPedido(pedidoId: string, embalagens: { insumo_id: string; quantidade: number }[], revisao: number) {
   if (!Number.isSafeInteger(revisao) || revisao < 0) return { erro: "Atualize a ficha do pedido." };
@@ -250,11 +283,7 @@ export async function salvarEmbalagensPedido(pedidoId: string, embalagens: { ins
     p_pedido: pedidoId, p_embalagens: embalagens, p_revisao: revisao,
   });
   if (error) return { erro: error.message };
-  revalidatePath("/pedidos");
-  revalidatePath("/encomendas");
-  revalidatePath("/financeiro");
-  revalidatePath("/okrs");
-  revalidatePath("/insumos", "layout");
+  revalidarConsumos();
   return { erro: null };
 }
 

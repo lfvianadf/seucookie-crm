@@ -23,9 +23,9 @@ type Tabelas = Database["public"]["Tables"];
 export type DadosOperacionais = {
   insumos: Pick<Tabelas["insumos"]["Row"], "id" | "nome" | "categoria" | "unidade_base" | "arquivado" | "custo_medio_por_unidade" | "estoque_atual">[];
   receitas: (Pick<Tabelas["receitas"]["Row"], "id" | "nome" | "rendimento_cookies"> & {
-    receita_insumos: Pick<Tabelas["receita_insumos"]["Row"], "insumo_id" | "receita_id" | "quantidade">[];
+    receita_insumos: Pick<Tabelas["receita_insumos"]["Row"], "insumo_id" | "receita_id" | "quantidade" | "etapa">[];
   })[];
-  produtos: Pick<Tabelas["produtos"]["Row"], "id" | "nome" | "foto_url" | "receita_id" | "arquivado">[];
+  produtos: Pick<Tabelas["produtos"]["Row"], "id" | "nome" | "foto_url" | "receita_id" | "arquivado" | "tipo_produto">[];
   producoes: Tabelas["producoes"]["Row"][];
 };
 
@@ -48,7 +48,7 @@ export function Operacional({ insumos, receitas, produtos, producoes, children }
   const fichas = useMemo(() => receitas.map(({ receita_insumos, ...r }) => ({
     ...r, ...calcularCustoReceita(r, receita_insumos, insumos),
     foto: produtos.find(p => p.receita_id === r.id && p.foto_url)?.foto_url ?? null,
-    itens: receita_insumos.map(({ insumo_id, quantidade }) => ({ insumo_id, quantidade })),
+    itens: receita_insumos.map(({ insumo_id, quantidade, etapa }) => ({ insumo_id, quantidade, etapa })),
   })), [insumos, produtos, receitas]);
   const fornadas = useMemo(() => {
     const porReceita = new Map(receitas.map(r => [r.id, r]));

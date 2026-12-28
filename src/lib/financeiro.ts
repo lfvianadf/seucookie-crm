@@ -56,7 +56,7 @@ export type ResumoFinanceiro = ResumoCanal & {
   estoque: {
     cookies: number;
     /** quanto custou produzir o que está parado */
-    custo: number;
+    custo: number | null;
     /** quanto entra se vender tudo pelo preço de tabela */
     venda: number;
   };
@@ -97,7 +97,7 @@ export async function producoesNoPeriodo(supabase: Awaited<ReturnType<typeof cre
  * Números do período.
  *
  * Duas visões de custo, que respondem perguntas diferentes e por isso não se
- * somam. `custoDosVendidos` reúne os custos registrados de cookies e embalagens,
+ * somam. `custoDosVendidos` reúne os custos registrados de bases, finalizações e embalagens,
  * enquanto `comprasDeInsumo` é o caixa (o que você gastou
  * repondo estoque). Um mês em que você estoca muito tem compras altas sem
  * que a margem tenha piorado.
@@ -109,7 +109,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
   const supabase = await createClient();
   const { inicio, fim } = periodo;
 
-  const custosPedido = "pedido_custos_receita(produto_id, custo_unitario), pedido_embalagens(quantidade, preco_unitario), pedido_embalagens_historico(revisao)";
+  const custosPedido = "pedido_custos_receita(produto_id, custo_unitario, sugestoes_finalizacao), pedido_finalizacoes(quantidade, preco_unitario), pedido_finalizacoes_historico(revisao), pedido_embalagens(quantidade, preco_unitario), pedido_embalagens_historico(revisao)";
   const itensPedido = "pedido_itens(produto_id, quantidade, preco_unitario, pedido_item_composicao(cookie_produto_id, quantidade))";
   const [
     pedidos, acertosDoMes, pendentes, producoes, lotes, perdasDoMes,
@@ -161,7 +161,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
       .from("produtos")
       .select("id, nome, codigo_natal, receita_id, preco, qtd_estoque, tipo_produto").order("nome").order("id")),
     todas(supabase.from("receitas").select("id, rendimento_cookies").order("id")),
-    todas(supabase.from("receita_insumos").select("*").order("receita_id").order("insumo_id")),
+    todas(supabase.from("receita_insumos").select("*").order("receita_id").order("id")),
     todas(supabase.from("insumos").select("*").order("id")),
   ]);
   const meses = new Map(mesesInterceptados(periodo).map(({ mes }) =>
@@ -201,7 +201,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
       receitaInsumos,
       insumos
     );
-    custoPorProduto.set(produto.id, custoPorCookie);
+    if (custoPorCookie != null) custoPorProduto.set(produto.id, custoPorCookie);
   }
 
   const varejoDoMes = pedidos.map(p => ({
@@ -304,12 +304,13 @@ export async function carregarFinanceiro(periodo: Periodo) {
     (p) => p.tipo_produto === "cookie"
   );
 
-  const estoque = cookiesEmEstoque.reduce(
+  const estoque = cookiesEmEstoque.reduce<ResumoFinanceiro["estoque"]>(
     (acc, p) => {
       const qtd = Number(p.qtd_estoque) || 0;
+      const custo = qtd ? custoPorProduto.get(p.id) : 0;
       return {
         cookies: acc.cookies + qtd,
-        custo: acc.custo + (custoPorProduto.get(p.id) ?? 0) * qtd,
+        custo: acc.custo == null || custo == null ? null : acc.custo + custo * qtd,
         venda: acc.venda + Number(p.preco) * qtd,
       };
     },

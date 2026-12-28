@@ -16,6 +16,15 @@ export type ProdutoCanal = "varejo" | "encomenda" | "ambos";
 
 export type UnidadeBase = "g" | "ml" | "un";
 
+export type EtapaReceita = "producao" | "finalizacao";
+
+export type SugestaoFinalizacao = {
+  insumo_id: string;
+  nome: string;
+  unidade_base: UnidadeBase;
+  quantidade: number;
+};
+
 export type CategoriaInsumo =
   | "secos"
   | "molhados"
@@ -263,8 +272,39 @@ export interface Database {
           referencedColumns: ["id"];
         }];
       };
+      pedido_finalizacoes: {
+        Row: { id: number; pedido_id: string; lote_id: string; insumo_id: string; nome: string; unidade_base: UnidadeBase; quantidade: number; preco_unitario: number; };
+        Insert: never;
+        Update: never;
+        Relationships: [{
+          foreignKeyName: "pedido_finalizacoes_pedido_id_fkey";
+          columns: ["pedido_id"];
+          isOneToOne: false;
+          referencedRelation: "pedidos";
+          referencedColumns: ["id"];
+        }];
+      };
+      pedido_finalizacoes_historico: {
+        Row: {
+          pedido_id: string;
+          revisao: number;
+          criado_em: string;
+          usuario_id: string;
+          antes: Database["public"]["Tables"]["pedido_finalizacoes"]["Row"][];
+          depois: Database["public"]["Tables"]["pedido_finalizacoes"]["Row"][];
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [{
+          foreignKeyName: "pedido_finalizacoes_historico_pedido_id_fkey";
+          columns: ["pedido_id"];
+          isOneToOne: false;
+          referencedRelation: "pedidos";
+          referencedColumns: ["id"];
+        }];
+      };
       pedido_custos_receita: {
-        Row: { pedido_id: string; produto_id: string; custo_unitario: number | null; };
+        Row: { pedido_id: string; produto_id: string; custo_unitario: number | null; sugestoes_finalizacao: SugestaoFinalizacao[] | null };
         Insert: never;
         Update: never;
         Relationships: [{
@@ -686,12 +726,14 @@ export interface Database {
           producao_id: string;
           lote_id: string;
           quantidade: number;
+          preco_unitario: number | null;
         };
         Insert: {
           id?: string;
           producao_id: string;
           lote_id: string;
           quantidade: number;
+          preco_unitario?: number | null;
         };
         Update: Partial<
           Database["public"]["Tables"]["producao_consumos"]["Insert"]
@@ -761,12 +803,14 @@ export interface Database {
           receita_id: string;
           insumo_id: string;
           quantidade: number;
+          etapa: EtapaReceita;
         };
         Insert: {
           id?: string;
           receita_id: string;
           insumo_id: string;
           quantidade: number;
+          etapa?: EtapaReceita;
         };
         Update: Partial<
           Database["public"]["Tables"]["receita_insumos"]["Insert"]
@@ -989,8 +1033,12 @@ export interface Database {
         Returns: string;
       };
       salvar_receita_crm: {
-        Args: { p_id: string | null; p_nome: string; p_rendimento: number; p_itens: { insumo_id: string; quantidade: number }[] };
+        Args: { p_id: string | null; p_nome: string; p_rendimento: number; p_itens: { insumo_id: string; quantidade: number; etapa?: EtapaReceita }[] };
         Returns: string;
+      };
+      definir_finalizacoes_pedido: {
+        Args: { p_pedido: string; p_finalizacoes: { insumo_id: string; quantidade: number }[]; p_revisao: number };
+        Returns: undefined;
       };
       definir_embalagens_pedido: {
         Args: { p_pedido: string; p_embalagens: { insumo_id: string; quantidade: number }[]; p_revisao?: number };

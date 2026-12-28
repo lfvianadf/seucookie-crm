@@ -1,11 +1,13 @@
 "use client";
 
 import type { CustosPedido, EmbalagemDisponivel } from "@/lib/embalagens";
+import type { FinalizacaoDisponivel } from "@/lib/finalizacoes";
 
 import { useState, useTransition } from "react";
 import { CreditCard, Wallet, Phone, MapPin, Pencil, X, AlertCircle } from "lucide-react";
 import { CondicoesPedido } from "./condicoes-pedido";
-import { EmbalagensDoPedido } from "@/components/embalagens-pedido";
+import { pedidoLegado } from "@/lib/margem-pedido";
+import { CustosDoPedido } from "@/components/embalagens-pedido";
 import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import { definirRecebimentoPedido } from "@/lib/actions/caixa";
 import { Confirmacao } from "@/components/confirmacao";
@@ -67,6 +69,7 @@ export function PedidoDetalheModal({
   pedido,
   produtos,
   embalagens,
+  finalizacoes,
   onClose,
   onStatusChange,
   onDeleted,
@@ -76,6 +79,7 @@ export function PedidoDetalheModal({
 }: {
   pedido: Pedido | null;
   embalagens: EmbalagemDisponivel[];
+  finalizacoes: FinalizacaoDisponivel[];
   produtos: Produto[];
   onClose: () => void;
   onStatusChange: (id: string, status: PedidoStatus) => void;
@@ -94,6 +98,7 @@ export function PedidoDetalheModal({
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
 
+  const legado = pedido && pedidoLegado(pedido.pedido_custos_receita);
   const instrucao = pedido && instrucaoOriginal(pedido);
   const observacoes = instrucao ? pedido?.observacoes?.replace(/^WhatsApp · .+$/m, "").trim() : pedido?.observacoes;
   const combinar = pedido && (pedido.origem === "site" || pedido.origem === "whatsapp")
@@ -268,7 +273,7 @@ export function PedidoDetalheModal({
                 <IconButton aria-label="Editar pedido" title="Editar" onClick={iniciarEdicao}>
                   <Pencil className="h-4 w-4" strokeWidth={1.75} />
                 </IconButton>
-                {onDeleted && <ConfirmDeleteButton
+                {onDeleted && !pedido.pedido_finalizacoes.length && <ConfirmDeleteButton
                   label={pedido.pagamento_recebido && pedido.status === "entregue" ? "o pedido e estornar o recebimento do caixa" : undefined}
                   itemName={`o pedido de ${pedido.clientes?.nome ?? "cliente"}`}
                   onConfirm={async () => {
@@ -352,9 +357,10 @@ export function PedidoDetalheModal({
                                 type="number"
                                 aria-label={`Quantidade de ${item.produtos?.nome ?? "produto"}`}
                                 min={1}
+                                max={legado ? pedido.pedido_itens.find(i => i.id === item.id)?.quantidade : undefined}
                                 value={item.quantidade}
                                 onChange={(e) =>
-                                  alterarQuantidade(item.key, Number(e.target.value))
+                                  !e.target.validity.rangeOverflow && alterarQuantidade(item.key, Number(e.target.value))
                                 }
                                 className="min-h-11 w-20 rounded-xl border border-border-strong px-2 py-1 text-sm outline-none focus:border-rosa"
                               />
@@ -382,7 +388,8 @@ export function PedidoDetalheModal({
                   </ul>
                 )}
 
-                <div className="flex flex-wrap gap-2">
+                {legado ? <p className="text-sm text-neutro-700">Este pedido usa a ficha anterior. Registre unidades adicionais em um novo pedido.</p>
+                : <div className="flex flex-wrap gap-2">
                   <Select
                     aria-label="Produto a adicionar"
                     value={produtoParaAdicionar}
@@ -408,12 +415,12 @@ export function PedidoDetalheModal({
                   <Button type="button" variant="secondary" onClick={adicionarItem}>
                     Adicionar
                   </Button>
-                </div>
+                </div>}
               </div>
             )}
           </div>
 
-          {!modoEdicao && <EmbalagensDoPedido key={pedido.id} pedido={pedido} opcoes={embalagens}
+          {!modoEdicao && <CustosDoPedido key={pedido.id} pedido={pedido} opcoes={embalagens} finalizacoes={finalizacoes}
             aoSalvar={emAtendimento ? () => onUpdated(pedido) : undefined} />}
 
           {!modoEdicao ? (

@@ -95,7 +95,7 @@ export default async function FinanceiroPage({ searchParams }: {
             <dl className="flex flex-1 flex-col divide-y divide-border text-sm">
               {([
                 ["Vendas", f.vendas],
-                ["Produtos e embalagens" + (f.pendentes ? " · parcial" : ""), f.custoDosVendidos == null ? null : -f.custoDosVendidos],
+                ["Produtos, finalizações e embalagens" + (f.pendentes ? " · parcial" : ""), f.custoDosVendidos == null ? null : -f.custoDosVendidos],
                 ["Custos lançados", -f.custosFixos],
                 ["Perdas", -f.perdas],
               ] as const).map(([nome, valor]) => (
@@ -156,8 +156,8 @@ export default async function FinanceiroPage({ searchParams }: {
             <ChevronDown aria-hidden className="size-5 shrink-0 text-neutro-500 transition-transform group-open:rotate-180" />
           </summary>
           <p className="border-t border-border px-4 py-3 text-[13px] leading-5 text-neutro-700 sm:px-5">
-            Da receita após descontos, saem os cookies, as embalagens confirmadas e as taxas conhecidas.
-            O percentual usa a receita dos pedidos apurados. A compra das embalagens já entrou no caixa.
+            Da receita após descontos, saem a base dos cookies, as finalizações e embalagens confirmadas e as taxas conhecidas.
+            O percentual usa a receita dos pedidos apurados. As compras de insumos já entraram no caixa.
           </p>
           <ul className="max-h-[55dvh] divide-y divide-border overflow-y-auto border-t border-border">
             {margens.map(p => (
@@ -167,7 +167,8 @@ export default async function FinanceiroPage({ searchParams }: {
                   <span className="min-w-0 flex-1 basis-64">
                     <span className="font-semibold">{p.encomenda ? "Encomenda" : "Pedido"} #{p.id.slice(0, 8)} · {new Date(p.data).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" })}</span>
                     <span className="mt-1 block text-xs leading-5 text-neutro-700">
-                      Receita {reais(p.receita)} · Cookies {dinheiro(p.cookies)} · Embalagens {p.informada ? dinheiro(p.embalagens) : "Não informada"} · Taxas {dinheiro(p.taxas)}
+                      Receita {reais(p.receita)} · {p.legado ? "Cookies (ficha anterior)" : "Base"} {dinheiro(p.cookies)}
+                      {!p.legado && <> · Finalizações {p.finalizacaoInformada ? dinheiro(p.finalizacoes) : "Não informadas"}</>} · Embalagens {p.informada ? dinheiro(p.embalagens) : "Não informada"} · Taxas {dinheiro(p.taxas)}
                     </span>
                   </span>
                   <span className={"inline-flex items-center gap-1 font-semibold " + (p.margem == null ? "text-atencao-text" : "text-berinjela")}>
@@ -307,7 +308,7 @@ export default async function FinanceiroPage({ searchParams }: {
         <section className={painel + " p-5"}>
           <h2 className={titulo + " flex items-center gap-2"}><Boxes className="size-4" />Estoque de hoje</h2>
           <p className="mt-3 text-xl font-semibold">{f.estoque.cookies} cookies</p>
-          <p className="mt-2 text-sm text-neutro-500">Custo de {reais(f.estoque.custo)} · Venda potencial de {reais(f.estoque.venda)}</p>
+          <p className="mt-2 text-sm text-neutro-500">Custo da base {dinheiro(f.estoque.custo)} · Venda potencial de {reais(f.estoque.venda)}</p>
         </section>
       </div>
       {f.encomendasAbertas > 0 && (
