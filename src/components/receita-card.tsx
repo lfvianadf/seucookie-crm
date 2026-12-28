@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState, useTransition } from "react";
 import { AlertCircle, ArrowUpRight, BookOpen, Cookie, Copy, Pencil, Trash2 } from "lucide-react";
 import { ReceitaModal } from "@/components/receita-modal";
-import { ReceitaCustoModal, ResumoCustos } from "@/components/receita-custo-modal";
+import { CustoGeral, ReceitaCustoModal } from "@/components/receita-custo-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Busca } from "@/components/ui/busca";
 import { Button } from "@/components/ui/button";
@@ -106,8 +106,8 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
           </span>
           <ArrowUpRight aria-hidden className="size-4 shrink-0 text-neutro-400 transition-colors group-hover:text-rosa" />
         </span>
-        <span className="mt-4 w-full"><ResumoCustos custos={receita} /></span>
-        <span className="mt-4 flex w-full items-center gap-2 border-t border-border pt-3 text-[13px]">
+        <CustoGeral total={receita.total} />
+        <span className="mt-4 flex w-full flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[13px]">
           {cookiesPossiveis > 0 ? (
             <span className="text-salvia-text">Base para <strong>{cookiesPossiveis} {cookiesPossiveis === 1 ? "cookie" : "cookies"}</strong></span>
           ) : (
@@ -115,6 +115,7 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
               <AlertCircle className="size-4 shrink-0" />{limite ? "Falta " + limite.nome : "Sem ingredientes disponíveis"}
             </span>
           )}
+          <span className="font-medium text-berinjela group-hover:underline">Ver detalhes</span>
         </span>
       </ReceitaCustoModal>
       {modal === "editar" && <ReceitaModal insumos={insumos} open onOpenChange={() => setModal(null)} receitaExistente={receita} />}

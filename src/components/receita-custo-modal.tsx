@@ -11,6 +11,19 @@ function valor(custo: number | null) {
   return custo == null ? "Pendente" : formatarMoeda(custo);
 }
 
+export function CustoGeral({ total }: { total: CustoReceita["total"] }) {
+  return (
+    <span className="mt-4 grid w-full grid-cols-[1fr_auto] items-baseline gap-x-2 gap-y-1 text-[13px] text-neutro-500 tabular-nums">
+      <span>Custo por cookie</span>
+      <strong className="text-right text-xl font-semibold tracking-tight text-berinjela">{valor(total.custoPorCookie)}</strong>
+      <span>Precificação (+10%)</span>
+      <span className="text-right font-semibold text-berinjela">{valor(calcularCustoPrecificacao(total.custoPorCookie))}</span>
+      <span>Por receita</span>
+      <span className="text-right">{valor(total.custoReceita)}</span>
+    </span>
+  );
+}
+
 export function ResumoCustos({ custos }: { custos: CustoReceita }) {
   const linhas: { nome: string; custo: CustoReceita["total"]; parte?: boolean }[] = [{ nome: "Base", custo: custos }];
   if (custos.recheio) {
