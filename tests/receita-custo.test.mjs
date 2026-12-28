@@ -63,6 +63,32 @@ test("o mesmo insumo pode ser recheio e cobertura sem somar a cobertura à baixa
   assert.equal(formatarMoeda(calcularCustoPrecificacao(ficha.total.custoReceita)), formatarMoeda(55.19));
 });
 
+test("a base separa os 15 g de recheio dos 5 g de top e soma os usos na produção para o gargalo", () => {
+  const nutella = { ...chocolate, nome: "Nutella", categoria: "cremes", estoque_atual: 165 };
+  const farinha = { ...chocolate, id: "farinha", custo_medio_por_unidade: 10, estoque_atual: 1100 };
+  const itens = [
+    { ...item("farinha"), etapa: "producao", quantidade: 550 },
+    { ...item("chocolate"), etapa: "recheio", quantidade: 165 },
+    { ...item("chocolate"), etapa: "finalizacao", quantidade: 55 },
+  ];
+  const ficha = (lista, creme = nutella) => calcularCustoReceita({ ...receita, rendimento_cookies: 11 }, lista, [farinha, creme]);
+  const custos = ficha(itens);
+  assert.equal(custos.cookiesPossiveis, 11);
+  assert.equal(custos.massa.custoReceita, 5.5);
+  assert.equal(custos.recheio.custoReceita, 6.6);
+  assert.equal(custos.recheio.custoPorCookie, 0.6);
+  assert.equal(custos.finalizacao.custoReceita, 2.2);
+  assert.equal(formatarMoeda(custos.custoPorCookie), formatarMoeda(1.1));
+  assert.equal(formatarMoeda(custos.total.custoPorCookie), formatarMoeda(1.3));
+  assert.equal(formatarMoeda(calcularCustoPrecificacao(custos.recheio.custoPorCookie)), formatarMoeda(0.66));
+  assert.equal(ficha([...itens, { ...item("chocolate"), etapa: "producao", quantidade: 55 }]).cookiesPossiveis, 8);
+  const pendente = ficha(itens, { ...nutella, custo_medio_por_unidade: 0 });
+  assert.equal(pendente.massa.custoReceita, 5.5);
+  assert.equal(pendente.recheio.custoReceita, null);
+  assert.equal(pendente.custoReceita, null);
+  assert.equal(pendente.total.custoReceita, null);
+});
+
 test("finalização ausente, pendente ou fracionada é distinta da base", () => {
   const base = item("chocolate");
   const cobertura = { ...item("pacote"), quantidade: 2.75, etapa: "finalizacao" };

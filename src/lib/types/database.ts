@@ -16,7 +16,7 @@ export type ProdutoCanal = "varejo" | "encomenda" | "ambos";
 
 export type UnidadeBase = "g" | "ml" | "un";
 
-export type EtapaReceita = "producao" | "finalizacao";
+export type EtapaReceita = "producao" | "recheio" | "finalizacao";
 
 export type SugestaoFinalizacao = {
   insumo_id: string;

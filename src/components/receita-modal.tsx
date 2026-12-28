@@ -13,11 +13,12 @@ import {
 } from "@/lib/actions/receitas";
 import { agruparPorCategoria } from "@/lib/categoria-insumo";
 import type { DadosOperacionais } from "./operacional";
-import { calcularCustoReceita, etapaPadrao } from "@/lib/receita-custo";
+import { calcularCustoReceita, etapaPadrao, ETAPA_RECEITA } from "@/lib/receita-custo";
 import type { EtapaReceita } from "@/lib/types/database";
 import { ResumoCustos } from "./receita-custo-modal";
 
 type Insumo = DadosOperacionais["insumos"][number];
+const etapas = Object.keys(ETAPA_RECEITA) as EtapaReceita[];
 
 function quantidadeValida(q: number) {
   return Number.isFinite(q) && q > 0 && Number(q.toFixed(3)) === q;
@@ -53,10 +54,13 @@ export function ReceitaModal({
     String(receitaExistente?.rendimento_cookies ?? "")
   );
   const [linhas, setLinhas] = useState(() =>
-    receitaExistente?.itens.map(i => ({ ...i, quantidade: String(i.quantidade) })) ?? []
+    receitaExistente?.itens.map(i => ({
+      ...i, quantidade: String(i.quantidade), etapa: i.etapa ?? etapaPadrao(insumos.find(s => s.id === i.insumo_id)?.categoria),
+    })) ?? []
   );
   const [insumoSelecionado, setInsumoSelecionado] = useState("");
-  const [quantidadeSelecionada, setQuantidadeSelecionada] = useState("");
+  const [aplicacao, setAplicacao] = useState<EtapaReceita | null>(null);
+  const [quantidadeInformada, setQuantidadeInformada] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const toast = useToast();
@@ -66,22 +70,30 @@ export function ReceitaModal({
   const itens = linhas.map(i => ({ ...i, quantidade: Number(i.quantidade) }));
   const custos = calcularCustoReceita({ rendimento_cookies: Number(rendimento) }, itens, insumos);
 
+  function disponivel(insumo: Insumo | undefined, etapa: EtapaReceita) {
+    return insumo && (etapa === "producao" || (!insumo.arquivado && !["embalagens", "custos"].includes(insumo.categoria)))
+      && !itens.some(i => i.insumo_id === insumo.id && i.etapa === etapa);
+  }
+
+  const padrao = itens.some(i => i.insumo_id === insumoSelecionado) ? "finalizacao" : etapaPadrao(selecionado?.categoria);
+  const etapa = aplicacao ?? [padrao, ...etapas].find(e => disponivel(selecionado, e));
+  const sugerirRecheio = etapa === "recheio" && insumoUnidade === "g" && Number(rendimento) > 0;
+  const quantidadeSelecionada = quantidadeInformada ?? (sugerirRecheio ? String(15 * Number(rendimento)) : "");
+
+  function selecionarInsumo(id: string) {
+    setInsumoSelecionado(id);
+    setAplicacao(null);
+    setQuantidadeInformada(null);
+    setErro(null);
+  }
+
   function adicionarItem() {
     if (!selecionado) return setErro("Selecione um insumo.");
+    if (!etapa || !disponivel(selecionado, etapa)) return setErro("Edite a quantidade na linha existente.");
     const quantidade = Number(quantidadeSelecionada);
     if (!quantidadeValida(quantidade)) return setErro("Informe uma quantidade positiva com até três casas decimais.");
-    const padrao = etapaPadrao(selecionado.categoria);
-    const existente = itens.find(i => i.insumo_id === insumoSelecionado);
-    // A segunda linha do mesmo insumo pode ser uma cobertura além do recheio.
-    const etapa = !existente ? padrao : existente.etapa === "producao" ? "finalizacao" : "producao";
-    if (itens.some(i => i.insumo_id === insumoSelecionado && i.etapa === etapa)
-      || (etapa === "finalizacao" && ["embalagens", "custos"].includes(selecionado.categoria))) {
-      return setErro("Este insumo já está na ficha. Edite a quantidade na linha existente.");
-    }
-    setErro(null);
     setLinhas([...linhas, { insumo_id: insumoSelecionado, quantidade: quantidadeSelecionada, etapa }]);
-    setInsumoSelecionado("");
-    setQuantidadeSelecionada("");
+    selecionarInsumo("");
   }
 
   function editarItem(indice: number, dados: Partial<typeof linhas[number]>) {
@@ -104,7 +116,7 @@ export function ReceitaModal({
       setErro("Adicione o insumo selecionado ou limpe a seleção.");
       return;
     }
-    if (!itens.some(i => i.etapa === "producao")) {
+    if (!itens.some(i => i.etapa !== "finalizacao")) {
       setErro("Adicione ao menos um insumo de produção.");
       return;
     }
@@ -150,7 +162,7 @@ export function ReceitaModal({
         open={open}
         onClose={() => setOpen(false)}
         title={receitaExistente ? "Editar receita" : "Nova receita"}
-        description="Informe as quantidades por receita. Massa e recheio entram na produção. A finalização é uma sugestão para o pedido."
+        description="Informe as quantidades por receita. Massa e recheio saem do estoque na produção. O top (finalização) só sai quando confirmado no pedido."
         maxWidth="max-w-xl"
       >
         <FieldGroup className="mb-6">
@@ -178,16 +190,16 @@ export function ReceitaModal({
           <div>
             <Label htmlFor="receita-insumo">Insumos</Label>
             <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_7rem_auto]">
-              <div className="col-span-2 min-w-0 sm:col-span-1">
+              <div className="col-span-full min-w-0">
                 <Select id="receita-insumo"
                   value={insumoSelecionado}
-                  onChange={(e) => { setInsumoSelecionado(e.target.value); if (!e.target.value) setQuantidadeSelecionada(""); }}
+                  onChange={e => selecionarInsumo(e.target.value)}
                 >
                   <option value="">Selecione o insumo</option>
                   {agruparPorCategoria(insumos.filter(i => !i.arquivado)).map((grupo) => (
                     <optgroup key={grupo.categoria} label={grupo.label}>
                       {grupo.itens.map((insumo) => (
-                        <option key={insumo.id} value={insumo.id}>
+                        <option key={insumo.id} value={insumo.id} disabled={!etapas.some(e => disponivel(insumo, e))}>
                           {insumo.nome} ({insumo.unidade_base})
                         </option>
                       ))}
@@ -195,24 +207,29 @@ export function ReceitaModal({
                   ))}
                 </Select>
               </div>
-              <div className="relative min-w-0">
-                <Input
-                  type="number"
-                  step="0.001" inputMode="decimal"
-                  value={quantidadeSelecionada}
-                  onChange={(e) => setQuantidadeSelecionada(e.target.value)}
-                  placeholder="Qtd." aria-label="Quantidade do insumo" min="0.001"
-                  className={insumoUnidade ? "pr-9!" : undefined}
-                />
-                {insumoUnidade && (
+              {selecionado && <>
+                <Select aria-label="Aplicação do insumo" value={etapa ?? ""}
+                  onChange={e => { setAplicacao(e.target.value as EtapaReceita); setQuantidadeInformada(null); }}>
+                  {etapas.map(e => <option key={e} value={e} disabled={!disponivel(selecionado, e)}>{ETAPA_RECEITA[e]}</option>)}
+                </Select>
+                <div className="relative min-w-0">
+                  <Input
+                    type="number"
+                    step="0.001" inputMode="decimal"
+                    value={quantidadeSelecionada}
+                    onChange={e => setQuantidadeInformada(e.target.value)}
+                    placeholder="Qtd." aria-label="Quantidade do insumo" min="0.001"
+                    className="pr-9!"
+                  />
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-neutro-400">
                     {insumoUnidade}
                   </span>
-                )}
-              </div>
-              <Button type="button" variant="secondary" onClick={adicionarItem}>
-                Adicionar
-              </Button>
+                </div>
+                <Button type="button" variant="secondary" className="col-span-full sm:col-span-1" onClick={adicionarItem}>
+                  Adicionar
+                </Button>
+                {sugerirRecheio && <p className="col-span-full text-xs text-neutro-500">Padrão de 15 g de recheio por cookie.</p>}
+              </>}
             </div>
 
             {itens.length > 0 && (
@@ -220,26 +237,30 @@ export function ReceitaModal({
                 {linhas.map((item, indice) => {
                   const insumo = insumos.find((i) => i.id === item.insumo_id);
                   const nome = insumo?.nome ?? "Insumo indisponível";
-                  const duasEtapas = itens.some((i, j) => j !== indice && i.insumo_id === item.insumo_id);
+                  const aplicacao = ETAPA_RECEITA[item.etapa];
                   return (
                     <li key={item.insumo_id + item.etapa}
                       className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-center gap-2 px-2 py-3 text-sm sm:grid-cols-[1fr_6rem_9rem_auto]">
                       <span className="col-span-3 font-medium wrap-anywhere sm:col-span-1">
                         {nome} ({insumo?.unidade_base}){insumo?.arquivado && " · Arquivado"}
+                        {Number(rendimento) > 0 && Number(item.quantidade) > 0 && (
+                          <span className="block text-xs font-normal text-neutro-500">
+                            {(Number(item.quantidade) / Number(rendimento)).toLocaleString("pt-BR", { maximumFractionDigits: 4 })} {insumo?.unidade_base} por cookie
+                          </span>
+                        )}
                       </span>
                       <Input type="number" step="0.001" min="0.001" inputMode="decimal" className="px-2!"
-                        aria-label={`Quantidade de ${nome} na ${item.etapa === "producao" ? "produção" : "finalização"}`}
+                        aria-label={`Quantidade de ${nome} · ${aplicacao}`}
                         value={item.quantidade}
                         onChange={e => editarItem(indice, { quantidade: e.target.value })} />
-                      <Select aria-label={`Etapa de ${nome}`} value={item.etapa} disabled={duasEtapas} className="pl-2! disabled:opacity-100!"
+                      <Select aria-label={`Aplicação de ${nome} · ${aplicacao}`} value={item.etapa} className="pl-2!"
                         onChange={e => editarItem(indice, { etapa: e.target.value as EtapaReceita })}>
-                        <option value="producao">Produção</option>
-                        <option value="finalizacao" disabled={insumo?.arquivado || insumo?.categoria === "embalagens" || insumo?.categoria === "custos"}>Finalização</option>
+                        {etapas.map(e => <option key={e} value={e} disabled={item.etapa !== e && !disponivel(insumo, e)}>{ETAPA_RECEITA[e]}</option>)}
                       </Select>
                       <button
                         type="button"
                         onClick={() => setLinhas(linhas.filter((_, i) => i !== indice))}
-                        aria-label={`Remover ${nome} da ${item.etapa === "producao" ? "produção" : "finalização"}`}
+                        aria-label={`Remover ${nome} · ${aplicacao}`}
                         className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutro-400 transition-colors duration-150 hover:bg-erro-bg hover:text-erro"
                       >
                         <X className="h-3.5 w-3.5" strokeWidth={1.75} />

@@ -3,25 +3,57 @@ lock table public.produtos in share row exclusive mode;
 
 -- A etapa pertence ao uso. Mudar a categoria amanhã não altera a ficha de hoje.
 alter table public.receita_insumos add column etapa text
-  check (etapa in ('producao', 'finalizacao'));
+  check (etapa in ('producao', 'recheio', 'finalizacao'));
 update public.receita_insumos r
   set etapa = case when i.categoria = 'topping' then 'finalizacao' else 'producao' end
   from public.insumos i where i.id = r.insumo_id;
--- Este uso específico é cobertura. O mesmo insumo também serve de recheio em outras fichas.
-update public.receita_insumos ri set etapa = 'finalizacao'
-  from public.receitas r, public.insumos i
-  where ri.receita_id = r.id and ri.insumo_id = i.id
-    and r.nome = 'Nutella (Cobertura)' and r.rendimento_cookies = 11
-    and i.nome = 'Nutella' and i.unidade_base = 'g' and ri.quantidade = 220;
-alter table public.receita_insumos alter column etapa set not null;
 
+-- Apenas as fichas conferidas com a cozinha. Mantém o total e o próprio insumo.
 do $$
+declare
+  uso record;
+  saldos jsonb;
 begin
-  if exists (select from public.produtos p join public.receita_insumos r on r.receita_id = p.receita_id
-    where p.qtd_estoque > 0 and r.etapa = 'finalizacao') then
-    raise exception 'Escoe ou segregue fisicamente o saldo antigo dos produtos com finalização antes da migração.';
+  for uso in
+    select ri.*, r.nome, r.rendimento_cookies, i.unidade_base, ficha.ingrediente, ficha.top_g,
+           count(ri.id) over (partition by r.id) as ocorrencias
+    from (values
+      ('Nutella (Cobertura)', 'Nutella', 5),
+      ('Churros', 'Doce de leite', 5),
+      ('Nutella (Encomenda)', 'Nutella', 0),
+      ('Kinder Bueno', 'Creme de Kinder - Caribe', 0),
+      ('Red Galak', 'Creme de Galak', 0),
+      ('Ovomaltine', 'Creme de ovomaltine', 0)
+    ) ficha(receita, ingrediente, top_g)
+    join public.receitas r on r.nome = ficha.receita
+    left join (public.receita_insumos ri join public.insumos i on i.id = ri.insumo_id)
+      on ri.receita_id = r.id and i.nome = ficha.ingrediente
+  loop
+    if uso.ocorrencias <> 1 then
+      raise exception 'Confira o ingrediente % na ficha %. Esperada uma única linha.', uso.ingrediente, uso.nome;
+    end if;
+    if uso.unidade_base <> 'g' or uso.rendimento_cookies <> 11
+       or uso.quantidade <> (15 + uso.top_g) * uso.rendimento_cookies then
+      raise exception 'Confira as quantidades de recheio e finalização da ficha %.', uso.nome;
+    end if;
+    update public.receita_insumos set etapa = 'recheio', quantidade = 15 * uso.rendimento_cookies
+      where id = uso.id;
+    if uso.top_g > 0 then
+      insert into public.receita_insumos(receita_id, insumo_id, quantidade, etapa)
+        values (uso.receita_id, uso.insumo_id, uso.top_g * uso.rendimento_cookies, 'finalizacao');
+    end if;
+  end loop;
+
+  -- Só aceita saldo antigo conferido sem top. Uma movimentação invalida a conferência.
+  select coalesce(jsonb_object_agg(p.id, jsonb_build_array(p.qtd_estoque, extract(epoch from p.updated_at))), '{}')
+    into saldos from public.produtos p where p.qtd_estoque > 0 and exists (
+      select from public.receita_insumos ri where ri.receita_id = p.receita_id and ri.etapa = 'finalizacao'
+    );
+  if saldos <> coalesce(nullif(current_setting('seucookie.bases_conferidas', true), '')::jsonb, '{}') then
+    raise exception 'Confira o saldo antigo e as coberturas pendentes antes da migração. Consulte FINALIZACOES.md.';
   end if;
 end $$;
+alter table public.receita_insumos alter column etapa set not null;
 
 -- Preserva a leitura autenticada e exige a mesma equipe da RPC nas escritas diretas.
 revoke truncate on public.receitas, public.receita_insumos from public, anon, authenticated;
@@ -50,8 +82,8 @@ begin
   if new.etapa is null then
     new.etapa := case when v_insumo.categoria = 'topping' then 'finalizacao' else 'producao' end;
   end if;
-  if new.etapa = 'finalizacao' and (v_insumo.arquivado or v_insumo.categoria in ('embalagens','custos')) then
-    raise exception 'Escolha um ingrediente ativo para a finalização.';
+  if new.etapa in ('recheio', 'finalizacao') and (v_insumo.arquivado or v_insumo.categoria in ('embalagens','custos')) then
+    raise exception 'Escolha um ingrediente ativo para o recheio ou a finalização.';
   end if;
   return new;
 end $$;
@@ -98,7 +130,7 @@ begin
   insert into public.receita_insumos(receita_id, insumo_id, quantidade, etapa)
     select v_id, x.insumo_id, x.quantidade, coalesce(x.etapa, v_etapas ->> x.insumo_id::text)
     from jsonb_to_recordset(p_itens) x(insumo_id uuid, quantidade numeric, etapa text);
-  if not exists (select from public.receita_insumos where receita_id = v_id and etapa = 'producao') then
+  if not exists (select from public.receita_insumos where receita_id = v_id and etapa <> 'finalizacao') then
     raise exception 'Inclua ao menos um ingrediente na produção.';
   end if;
   if exists (select from public.receita_insumos where receita_id = v_id
@@ -213,7 +245,7 @@ begin
     raise exception 'O produto precisa ser um cookie vinculado à receita informada.';
   end if;
   perform 1 from public.insumos where id in (
-    select insumo_id from public.receita_insumos where receita_id = p_receita_id and etapa = 'producao'
+    select insumo_id from public.receita_insumos where receita_id = p_receita_id and etapa <> 'finalizacao'
     union
     select l.insumo_id from public.producao_consumos c join public.insumo_lotes l on l.id = c.lote_id
       where c.producao_id = v_anterior.id
@@ -237,7 +269,7 @@ begin
   end if;
   for v_item in
     select insumo_id, sum(quantidade) as quantidade from public.receita_insumos
-      where receita_id = p_receita_id and etapa = 'producao' group by insumo_id order by insumo_id
+      where receita_id = p_receita_id and etapa <> 'finalizacao' group by insumo_id order by insumo_id
   loop
     perform public.consumir_insumo_fifo(v_id, v_item.insumo_id, v_item.quantidade * p_quantidade / v_rendimento);
   end loop;

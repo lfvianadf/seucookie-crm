@@ -35,7 +35,7 @@ Em `consultar_financeiro`, `itensVarejo` detalha as quantidades e os valores bru
 
 A consulta de pedidos inclui os custos gravados e as revisões das embalagens. Sem retiradas e sem revisão, a embalagem não foi informada. Uma revisão sem retiradas confirma “Sem embalagem”. Ao criar pedidos, envie embalagens somente se já foram usadas e confirmadas pela equipe. A sugestão é exclusiva do detalhe no CRM.
 
-Em receitas, cada uso do insumo tem uma `etapa`. Preserve-a ao editar. Massa e recheio são `producao`, e a cobertura aplicada na venda é `finalizacao`. O mesmo insumo pode ter uma linha de cada etapa. Em `consultar_custo_receita`, `custoReceita` e `custoPorCookie` representam a base. O campo `finalizacao` é nulo se não houver cobertura na ficha. O campo `total` inclui a sugestão. Um custo pendente aparece como nulo. Os 10% de precificação só aparecem na tela.
+Em receitas, cada uso do insumo tem uma `etapa`. Preserve-a ao editar. Use `producao` para a massa, `recheio` para o interior e `finalizacao` para o top. As duas primeiras saem na produção. Um insumo pode ter uma linha por aplicação, sempre em quantidades por receita. Em `consultar_custo_receita`, `custoReceita` e `custoPorCookie` representam a base e já incluem os subtotais `massa` e `recheio`. O campo `finalizacao` é nulo se não houver cobertura na ficha. O campo `total` inclui a sugestão. Um custo pendente aparece como nulo. Os 10% de precificação só aparecem na tela.
 
 Em pedidos, `sugestoes_finalizacao` não movimenta estoque. A equipe confirma o uso no CRM. Confira as retiradas em `pedido_finalizacoes` e as revisões em `pedido_finalizacoes_historico`. Em `producao_consumos`, use o preço gravado na baixa, pois a compra pode ser corrigida depois.
 

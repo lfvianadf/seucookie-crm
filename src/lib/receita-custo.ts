@@ -1,5 +1,11 @@
 import type { CategoriaInsumo, EtapaReceita, UnidadeBase } from "@/lib/types/database";
 
+export const ETAPA_RECEITA = {
+  producao: "Massa",
+  recheio: "Recheio",
+  finalizacao: "Finalização",
+} satisfies Record<EtapaReceita, string>;
+
 export function etapaPadrao(categoria?: CategoriaInsumo): EtapaReceita {
   return categoria === "topping" ? "finalizacao" : "producao";
 }
@@ -36,10 +42,13 @@ export function calcularCustoReceita(
   insumos: Insumo[]
 ) {
   const rendimento = receita.rendimento_cookies;
+  const consumoBase = new Map<string, number>();
   const itens = receitaInsumos.filter(ri => ri.receita_id === receita.id).map(ri => {
     const insumo = insumos.find(i => i.id === ri.insumo_id);
     const etapa = ri.etapa ?? etapaPadrao(insumo?.categoria);
     const quantidade = Number(ri.quantidade);
+    // Como no FIFO, massa e recheio podem usar o mesmo insumo.
+    if (etapa !== "finalizacao") consumoBase.set(ri.insumo_id, (consumoBase.get(ri.insumo_id) ?? 0) + quantidade);
     // A média é por kg/L/un e a ficha usa g/ml/un.
     const medio = Number(insumo?.custo_medio_por_unidade);
     const custoUnitario = medio > 0 && Number.isFinite(medio) ? medio : null;
@@ -61,8 +70,13 @@ export function calcularCustoReceita(
     return { custoReceita, custoPorCookie };
   }
 
-  const producao = itens.filter(i => i.etapa === "producao");
+  const producao = itens.filter(i => i.etapa !== "finalizacao");
+  const massa = producao.filter(i => i.etapa === "producao");
+  const recheios = producao.filter(i => i.etapa === "recheio");
   const finalizacoes = itens.filter(i => i.etapa === "finalizacao");
+  for (const item of producao) {
+    if (item.receitasPossiveis > 0) item.receitasPossiveis = item.estoqueAtual / consumoBase.get(item.insumoId)!;
+  }
   const base = custos(producao);
   const finalizacao = finalizacoes.length ? custos(finalizacoes) : null;
   const total = producao.length ? custos(itens) : base;
@@ -75,7 +89,8 @@ export function calcularCustoReceita(
   })).sort((a, b) => (b.custoNaReceita ?? 0) - (a.custoNaReceita ?? 0));
 
   return {
-    ...base, finalizacao, total,
+    ...base, massa: massa.length ? custos(massa) : null, recheio: recheios.length ? custos(recheios) : null,
+    finalizacao, total,
     cookiesPossiveis: gargalo ? Math.max(0, Math.floor(gargalo.receitasPossiveis * rendimento)) : 0,
     gargaloInsumoId: gargalo?.insumoId ?? null,
     detalhamento,

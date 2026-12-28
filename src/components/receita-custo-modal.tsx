@@ -5,31 +5,35 @@ import { AlertTriangle, ArrowUpRight } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { formatarMoeda } from "@/lib/formatacao";
 import { UNIDADE_GRANDE } from "@/lib/unidade";
-import { calcularCustoPrecificacao, type CustoReceita } from "@/lib/receita-custo";
+import { calcularCustoPrecificacao, ETAPA_RECEITA, type CustoReceita } from "@/lib/receita-custo";
 
 function valor(custo: number | null) {
   return custo == null ? "Pendente" : formatarMoeda(custo);
 }
 
 export function ResumoCustos({ custos }: { custos: CustoReceita }) {
-  const linhas: { nome: string; custo: CustoReceita["total"] }[] = [{ nome: "Base", custo: custos }];
+  const linhas: { nome: string; custo: CustoReceita["total"]; parte?: boolean }[] = [{ nome: "Base", custo: custos }];
+  if (custos.recheio) {
+    if (custos.massa) linhas.push({ nome: "Massa", custo: custos.massa, parte: true });
+    linhas.push({ nome: "Recheio", custo: custos.recheio, parte: true });
+  }
   if (custos.finalizacao) linhas.push(
     { nome: "Finalização", custo: custos.finalizacao },
     { nome: "Total", custo: custos.total },
   );
   return (
     <span className="grid w-full grid-cols-[1fr_auto_auto] items-baseline gap-x-2 gap-y-1 text-[13px] text-neutro-500 tabular-nums wrap-anywhere">
-      <span>Etapa</span><span className="text-right">Por cookie</span><span className="text-right">Por receita</span>
+      <span>Custo</span><span className="text-right">Por cookie</span><span className="text-right">Por receita</span>
       {[false, true].map(precificar => (
         <span className="contents" key={String(precificar)}>
           {precificar && <span className="col-span-3 mt-1 border-t border-border pt-2 font-medium">Custo de precificação (+10%)</span>}
-          {linhas.map(({ nome, custo }) => (
+          {linhas.map(({ nome, custo, parte }) => (
             <span className="contents" key={nome}>
-              <span>{nome}</span>
+              <span className={parte ? "ml-1 border-l-2 border-berinjela/20 pl-2 text-xs" : "font-medium text-berinjela"}>{nome}</span>
               {[custo.custoPorCookie, custo.custoReceita].map((c, i) => (
-                <strong key={i} className="text-right text-sm font-semibold tracking-tight text-berinjela">
+                <span key={i} className={parte ? "text-right text-xs" : "text-right text-sm font-semibold tracking-tight text-berinjela"}>
                   {valor(precificar ? calcularCustoPrecificacao(c) : c)}
-                </strong>
+                </span>
               ))}
             </span>
           ))}
@@ -74,7 +78,7 @@ export function ReceitaCustoModal({
           {itens.map(item => (
             <li key={item.etapa + item.insumoId} className="py-4">
               <p className="mb-1 text-xs font-medium text-neutro-500">
-                {item.etapa === "finalizacao" ? "Finalização" : "Produção"}
+                {ETAPA_RECEITA[item.etapa]}
                 {" · "}{(item.quantidade / rendimento).toLocaleString("pt-BR", { maximumFractionDigits: 4 })} {item.unidadeBase} por cookie
               </p>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-semibold">

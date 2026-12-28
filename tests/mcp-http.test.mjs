@@ -306,8 +306,8 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal((await call('consultar_okrs', { mes: '2026-11' })).objetivos[0].okr_resultados[0].atual, 10.9);
     assert.equal((await call('consultar_custo_receita', { receitaId })).custoPorCookie, 4);
     const ingredientes = [
-      { insumo_id: insumoId, etapa: 'producao', quantidade: 165 },
-      { insumo_id: insumoId, etapa: 'finalizacao', quantidade: 2.75 },
+      { insumo_id: insumoId, etapa: 'recheio', quantidade: 165 },
+      { insumo_id: insumoId, etapa: 'finalizacao', quantidade: 55 },
     ];
     await call('atualizar_receita', { id: receitaId, nome: 'Massa', rendimento_cookies: 11, itens: ingredientes });
     assert.deepEqual(requests.find(r => r.url.includes('/rpc/salvar_receita_crm')).body.p_itens, ingredientes);

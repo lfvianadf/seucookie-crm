@@ -33,11 +33,21 @@ test("a produção consome apenas a base, inclusive em correções, e conserva o
   const creme = await insumo("Nutella", "cremes");
   const kinder = await insumo("Kinder Bueno", "topping");
   const rocks = await insumo("Rocks", "topping");
+  const papel = await insumo("Papel", "embalagens");
   const item = (insumo_id, quantidade, etapa) => ({ insumo_id, quantidade, etapa });
   const salvar = (id, nome, itens) => scalar("select salvar_receita_crm($1,$2,11,$3)", [id, nome, JSON.stringify(itens)]);
   const base = item(massa, 550);
   const cobertura = await salvar(null, "Nutella (Cobertura)", [base, item(creme, 220)]);
   const encomenda = await salvar(null, "Nutella (Encomenda)", [base, item(creme, 165)]);
+  const doce = await insumo("Doce de leite", "cremes");
+  const churros = await salvar(null, "Churros", [base, item(doce, 220)]);
+  const outras = [];
+  for (const [nome, ingrediente] of [
+    ["Kinder Bueno", "Creme de Kinder - Caribe"], ["Red Galak", "Creme de Galak"], ["Ovomaltine", "Creme de ovomaltine"],
+  ]) {
+    const id = await insumo(ingrediente, "cremes");
+    outras.push([await salvar(null, nome, [base, item(id, 165)]), id]);
+  }
   const receita = await salvar(null, "Cookie", [base, item(kinder, 105), item(rocks, 11)]);
   const produto = await scalar("insert into produtos(nome, preco, receita_id) values ('Cookie',12,$1) returning id", [receita]);
   const comprar = (id, kg, reais, data) => scalar("select registrar_entrada_insumo($1,$2,$3,$4)", [id, kg, reais, data]);
@@ -58,21 +68,38 @@ test("a produção consome apenas a base, inclusive em correções, e conserva o
   await db.exec("rollback;");
   assert.equal(await cookies(), 11);
   await db.exec("update produtos set qtd_estoque=0");
+  await db.exec("begin; update insumos set nome = 'Nutella 3 kg' where nome = 'Nutella'");
+  await assert.rejects(db.exec(sql), /Confira o ingrediente Nutella/);
+  await db.exec("rollback; begin");
+  await db.query("insert into receita_insumos(receita_id, insumo_id, quantidade) values ($1,$2,220)", [churros, doce]);
+  await assert.rejects(db.exec(sql), /Confira o ingrediente Doce de leite/);
+  await db.exec("rollback; begin");
+  await db.query("update receita_insumos set quantidade=200 where receita_id=$1 and insumo_id=$2", [cobertura, creme]);
+  await assert.rejects(db.exec(sql), /Confira as quantidades/);
+  await db.exec("rollback");
   await db.exec(sql);
   await db.exec("set role authenticated");
   assert.equal(await custo(legado), null);
-  assert.equal(await etapa(cobertura, creme), "finalizacao");
-  assert.equal(await etapa(encomenda, creme), "producao");
+  for (const [id, sku] of [[cobertura, creme], [churros, doce]]) {
+    const { rows } = await db.query("select etapa, quantidade::int from receita_insumos where receita_id=$1 and insumo_id=$2 order by etapa", [id, sku]);
+    assert.deepEqual(rows, [{ etapa: "finalizacao", quantidade: 55 }, { etapa: "recheio", quantidade: 165 }]);
+  }
+  for (const [id, sku] of [[encomenda, creme], ...outras]) {
+    assert.equal(await etapa(id, sku), "recheio");
+    assert.equal(await scalar("select sum(quantidade)::int from receita_insumos where receita_id=$1 and insumo_id=$2", [id, sku]), 165);
+  }
   assert.equal(await etapa(receita, kinder), "finalizacao");
   assert.equal(await etapa(receita, rocks), "finalizacao");
   assert.equal(await scalar("select quantidade::float8 from receita_insumos where insumo_id=$1", [kinder]), 105);
   await assert.rejects(editar(legado, 12), /Produção anterior/);
   await assert.rejects(estornar(legado), /Produção anterior/);
 
-  await salvar(cobertura, "Nutella", [base, item(creme, 210)]);
-  assert.equal(await etapa(cobertura, creme), "finalizacao");
+  await assert.rejects(salvar(cobertura, "Nutella", [base, item(creme, 210)]), /etapa de cada uso/);
+  await salvar(encomenda, "Nutella", [base, item(creme, 165)]);
+  assert.equal(await etapa(encomenda, creme), "recheio");
   await assert.rejects(salvar(receita, "Arredondada", [base, item(kinder, 0.0009)]), /três casas/);
   await assert.rejects(salvar(receita, "Fase inválida", [base, item(kinder, 1, "top")]), /check constraint/);
+  await assert.rejects(salvar(receita, "Recheio inválido", [base, item(papel, 165, "recheio")]), /ingrediente ativo para o recheio/);
   await assert.rejects(salvar(receita, "Sem base", [item(rocks, 4)]), /ingrediente na produção/);
   await assert.rejects(salvar(receita, "Duplicada", [base, base]), /uma vez por etapa/);
   const ficha = [base, item(creme, 110, "producao"), item(creme, 220, "finalizacao"), item(kinder, 105)];

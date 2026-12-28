@@ -59,13 +59,43 @@ test("finalizações do pedido, checkout, custos e devoluções", async () => {
     const legado = await criar("varejo",1);
     const custo = id => scalar("select custo_unitario::float from pedido_custos_receita where pedido_id=$1",[id]);
     assert.equal(await custo(legado),3.375);
+    // Sete bases com o recheio já baixado. Nenhuma delas recebeu o top.
+    const massa = await sku("Massa", "secos");
+    const nutella = await scalar("insert into insumos(nome,categoria,unidade_base) values('Nutella','cremes','g') returning id");
+    await entrada(massa,11,11);
+    await entrada(nutella,0.2,20);
+    const ficha = await scalar("select salvar_receita_crm(null,'Nutella (Cobertura)',11,$1)", [JSON.stringify([uso(massa,11),uso(nutella,220)])]);
+    const pronto = await scalar("insert into produtos(nome,preco,receita_id,qtd_estoque,updated_at) values('Nutella',12,$1,7,'2026-01-01') returning id",[ficha]);
+    const conferir = () => scalar("select jsonb_build_object(id, jsonb_build_array(qtd_estoque, extract(epoch from updated_at))) from produtos where id=$1",[pronto]);
+    const declarar = saldos => db.query("select set_config('seucookie.bases_conferidas',$1,true)",[JSON.stringify(saldos)]);
+    const verificacao = await conferir();
+    await db.query("update produtos set updated_at=now() where id=$1",[pronto]);
+    await db.exec("begin");
+    await declarar(verificacao);
+    await assert.rejects(migrar("20261228164522_etapas_receita_producao"),/saldo antigo/);
+    await db.exec("rollback; begin");
+    await declarar(await conferir());
     await migrar("20261228164522_etapas_receita_producao");
     await migrar("20261228164547_finalizacoes_pedido");
+    await db.exec("commit");
 
     const confirmar = (id, lista, rev = 0) => db.query("select definir_finalizacoes_pedido($1,$2,$3)",[id,JSON.stringify(lista),rev]);
     const historico = id => scalar("select count(*)::int from pedido_finalizacoes_historico where pedido_id=$1",[id]);
     const usado = id => scalar("select sum(quantidade*preco_unitario)::float from pedido_finalizacoes where pedido_id=$1",[id]);
     const status = (id,s) => db.query("update pedidos set status=$2 where id=$1",[id,s]);
+    assert.equal(await estoque(nutella),200);
+    assert.equal(await scalar("select qtd_estoque from produtos where id=$1",[pronto]),7);
+    const sete = await scalar("select criar_pedido_crm($1,$2,null,'varejo',null,'manual',null)",
+      [cliente,JSON.stringify([{produto_id:pronto,quantidade:7,preco_unitario:12}])]);
+    assert.equal(await custo(sete),2.5);
+    assert.equal(await scalar("select (sugestoes_finalizacao->0->>'quantidade')::float from pedido_custos_receita where pedido_id=$1",[sete]),5);
+    assert.equal(await estoque(nutella),200);
+    await confirmar(sete,[uso(nutella,35)]);
+    await confirmar(sete,[uso(nutella,35)]);
+    assert.equal(await usado(sete),3.5);
+    assert.equal(await estoque(nutella),165);
+    await db.query("select registrar_producao($1,$2,11)",[ficha,pronto]);
+    assert.equal(await estoque(nutella),0);
     assert.equal(await custo(legado),3.375);
     await assert.rejects(confirmar(legado,[uso(top,1)]),/não separa/);
     await assert.rejects(db.query("update pedido_itens set quantidade=2 where pedido_id=$1",[legado]),/novo pedido/);

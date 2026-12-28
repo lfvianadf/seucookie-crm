@@ -39,7 +39,7 @@ const status = z.enum(["novo", "em_producao", "pronto", "saiu_entrega", "entregu
 const ingrediente = z.object({
   insumo_id: id,
   quantidade: z.number().positive().max(10_000_000).describe("Por receita em g, ml ou un. Até três casas decimais."),
-  etapa: z.enum(["producao", "finalizacao"]).optional().describe("Massa e recheio entram na produção. A finalização é sugerida no pedido. Uma linha por insumo e etapa."),
+  etapa: z.enum(["producao", "recheio", "finalizacao"]).optional().describe("Use producao para a massa, recheio para o interior e finalizacao para o top. Massa e recheio saem na produção. Informe uma linha por insumo e aplicação, em quantidades por receita."),
 }).strict();
 const receita = z.object({ nome, rendimento_cookies: quantidade, itens: z.array(ingrediente).min(1).max(100) }).strict();
 const arquivo = z.object({ nome: nome, tipo: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]), base64: z.string().min(4).max(2_666_668).describe("Base64 puro da imagem, até 2 MB; sem prefixo data: e sem URL externa.") }).strict();
@@ -350,7 +350,7 @@ export function createMcpServer() {
     tool(nomeFerramenta, descricao, z.object({ id }).strict(), false, async (args) => executar(args.id));
   }
 
-  tool("consultar_custo_receita", "Consulta custoReceita e custoPorCookie da base, finalizacao e total previstos, insumos, gargalo e capacidade de produção. Os custos não incluem o acréscimo de precificação.", z.object({ receitaId: id }).strict(), true, async (args) => {
+  tool("consultar_custo_receita", "Consulta custoReceita e custoPorCookie da base, com massa e recheio separados, finalizacao e total previstos, insumos, gargalo e capacidade de produção. Os custos não incluem o acréscimo de precificação.", z.object({ receitaId: id }).strict(), true, async (args) => {
     const client = await createClient();
     const [receita, itens, insumos] = await Promise.all([
       client.from("receitas").select().eq("id", args.receitaId).single().throwOnError(),

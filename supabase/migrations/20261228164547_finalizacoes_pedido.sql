@@ -11,7 +11,7 @@ language sql stable security invoker set search_path = '' as $$
       case when i.unidade_base = 'un' then 1 else 1000 end / nullif(r.rendimento_cookies, 0)) end
   from public.produtos p join public.receitas r on r.id = p.receita_id
   join public.receita_insumos ri on ri.receita_id = r.id join public.insumos i on i.id = ri.insumo_id
-  where p.id = p_produto and ri.etapa = 'producao';
+  where p.id = p_produto and ri.etapa <> 'finalizacao';
 $$;
 
 -- Os dois gatilhos existentes cobrem itens avulsos e sabores das caixas, inclusive no checkout.

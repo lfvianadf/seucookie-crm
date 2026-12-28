@@ -2,29 +2,39 @@
 
 ## Antes da virada
 
-O CRM controla o saldo do cookie por produto. Não há vínculo entre a unidade vendida e a fornada. Por isso, o corte depende de conferência física. **Não aplique a primeira migração com saldo antigo nos produtos afetados.** Ela interrompe a operação se encontrar esse saldo.
+O CRM controla o saldo do cookie por produto. Não há vínculo entre a unidade vendida e a fornada. O corte admite bases que já tiveram massa e recheio baixados e ainda aguardam a cobertura. **Confirme esse estado para todas as unidades do produto.** A primeira migração bloqueia saldos com finalização sem conferência explícita.
 
 1. Confira se a equipe do CRM está em `chat_equipe`. Confira também os vínculos entre receitas e cookies. A produção exige um cookie vinculado à ficha usada.
 2. Consulte os usos candidatos e os saldos na mesma base em que a implantação foi autorizada.
 
 ```sql
 select r.nome as ficha, r.rendimento_cookies, i.nome as ingrediente,
-       i.categoria, ri.quantidade, i.unidade_base, p.nome as produto, p.qtd_estoque
+       i.categoria, ri.quantidade, i.unidade_base, p.nome as produto, p.qtd_estoque,
+       jsonb_build_object(p.id, jsonb_build_array(p.qtd_estoque, extract(epoch from p.updated_at))) as conferencia
 from public.receita_insumos ri
 join public.insumos i on i.id = ri.insumo_id
 join public.receitas r on r.id = ri.receita_id
-left join public.produtos p on p.receita_id = r.id
-where i.categoria = 'topping' or i.nome = 'Nutella'
+join public.produtos p on p.receita_id = r.id
+where i.categoria = 'topping' or i.nome in ('Nutella', 'Doce de leite', 'Creme de Galak', 'Creme de Kinder - Caribe', 'Creme de ovomaltine')
 order by r.nome, p.nome;
 ```
 
-3. Revise a classificação com a cozinha. A categoria `topping` sugere finalização para novos usos e define a etapa inicial de Kinder Bueno e Ovomaltine Rocks. O creme do recheio permanece na produção. A exceção é o uso de Nutella de 220 g na ficha **Nutella (Cobertura)** de 11 cookies. A Nutella de 165 g da encomenda continua como recheio. Se houver divergência, inclusive quantidades repartidas entre as etapas, resolva a classificação antes de liberar vendas e produção. O cadastro permite duas linhas para o mesmo insumo, uma por etapa.
+3. Compare os nomes, unidades e rendimentos com a cozinha. São 15 g de recheio por cookie nas seis fichas de 11. A migração separa os 220 g de Nutella em **Nutella (Cobertura)** e de doce de leite em **Churros** em 165 g de recheio e 55 g de finalização, mantendo o mesmo insumo. A Nutella de encomenda e os cremes de Galak, Kinder e Ovomaltine continuam com 165 g de recheio. A categoria `topping` sugere finalização, inclusive para Kinder Bueno e Ovomaltine Rocks. Confira se os nomes ainda correspondem e resolva divergências antes de liberar vendas.
 4. A ficha Kinder mantém **105 g por 11 cookies**. A referência física é ¼ de pacote por cookie, ou 2,75 pacotes para 11. Confira o peso líquido do pacote utilizado antes de converter essa referência para gramas. A sugestão usa a unidade da ficha. Não arredonde pacotes inteiros nem altere o estoque para ajustar a referência.
-5. Escoe o saldo anterior pelo fluxo normal, confira encomendas, cancelamentos e devoluções em aberto e separe fisicamente os cookies já finalizados. Não zere saldos artificialmente. Para antecipar o corte seria necessário distinguir os lotes de cookies antigos e novos. Este fluxo requer saldo antigo esgotado nos SKUs afetados. Faça a mesma conferência antes de trocar uma etapa ou o vínculo de uma receita no futuro.
+5. Confira encomendas, cancelamentos e devoluções em aberto e separe fisicamente os cookies já finalizados. Se a cobertura de alguma unidade já foi baixada ou há dúvida, escoe ou reconcilie esse saldo pelo fluxo normal antes do corte. Não zere saldos artificialmente. Faça a mesma conferência antes de trocar uma etapa ou o vínculo de uma receita no futuro.
+
+Na contagem de 28/12, os 7 de Nutella tinham os 105 g internos já descontados e o top pendente. Para os 7 juntos, a sugestão é de 35 g. Os 6 Red Galak não têm linha de finalização. Esses números servem de referência para a conferência. A implantação exige consultar o saldo vigente e não lança movimentos retroativos.
 
 ## Implantação coordenada
 
-Em janela sem escritas, inclusive do site, Chat e MCP, guarde uma cópia para recuperação e confirme que a base já tem `20261227161746_confirmar_embalagens_margem.sql`. Aplique **juntas, na mesma transação**, nesta ordem, e registre as versões no controle de migrações do ambiente.
+Em janela sem escritas, inclusive do site, Chat e MCP, guarde uma cópia para recuperação e confirme que a base já tem `20261227161746_confirmar_embalagens_margem.sql`. Inicie uma transação. Quando houver bases conferidas, informe apenas os produtos com finalização e saldo positivo. Use o JSON da coluna `conferencia` acima, juntando as chaves em um único objeto se houver mais de um produto. Omita o comando se não houver saldo afetado.
+
+```sql
+-- Exemplo ilustrativo. Substitua todo o JSON pelo resultado conferido.
+set local seucookie.bases_conferidas = '{"id-do-produto":[7,1234567890.123456]}';
+```
+
+A migração compara os IDs, quantidades e horários de atualização sob bloqueio. Se um produto mudar, refaça a conferência. Aplique as duas migrações **na mesma transação da conferência**, nesta ordem, e registre as versões no controle de migrações do ambiente.
 
 1. [Etapas da receita e produção](supabase/migrations/20261228164522_etapas_receita_producao.sql)
 2. [Finalizações do pedido](supabase/migrations/20261228164547_finalizacoes_pedido.sql)

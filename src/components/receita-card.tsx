@@ -67,6 +67,7 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
   const [duplicando, iniciar] = useTransition();
   const toast = useToast();
   const { id, nome, foto, rendimento_cookies, cookiesPossiveis, detalhamento } = receita;
+  const quantidadeInsumos = new Set(receita.itens.map(i => i.insumo_id)).size;
   const limite = detalhamento.find(i => i.ehGargalo);
 
   function duplicar() {
@@ -101,7 +102,7 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold wrap-anywhere">{nome}</span>
-            <span className="mt-1 block text-[13px] text-neutro-500">{receita.itens.length} {receita.itens.length === 1 ? "insumo" : "insumos"} · Rende {rendimento_cookies} cookies</span>
+            <span className="mt-1 block text-[13px] text-neutro-500">{quantidadeInsumos} {quantidadeInsumos === 1 ? "insumo" : "insumos"} · Rende {rendimento_cookies} cookies</span>
           </span>
           <ArrowUpRight aria-hidden className="size-4 shrink-0 text-neutro-400 transition-colors group-hover:text-rosa" />
         </span>
