@@ -6,7 +6,7 @@ O MCP chama as mesmas actions do CRM, com um cliente Supabase isolado por requis
 
 ## Ferramentas disponíveis
 
-O servidor oferece 59 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
+O servidor oferece 60 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
 
 | Área | Operações |
 | --- | --- |
@@ -15,7 +15,7 @@ O servidor oferece 59 ferramentas e reutiliza as ações e os cálculos das tela
 | Insumos e compras | Criar, editar e excluir insumos; registrar, corrigir e excluir lotes, com recálculo de estoque/custo |
 | Receitas | Criar, editar, duplicar, excluir; consultar custo, gargalo e capacidade de produção |
 | Produções | Registrar, corrigir e estornar fornadas com os movimentos FIFO do banco |
-| Pedidos e encomendas | Criar, editar itens/observações/data, excluir, alternar entre os seis estados, confirmar e corrigir finalizações, registrar e desfazer acertos e destinar sobras |
+| Pedidos e encomendas | Criar, editar itens/observações/data, excluir, alternar entre os seis estados, confirmar e corrigir finalizações e embalagens, registrar e desfazer acertos e destinar sobras |
 | Clientes | Criar, editar, excluir quando não houver histórico e consultar pedidos vinculados |
 | Automações | Consultar regras, números e disparos, salvar uma regra pausada, ativar, pausar e excluir regras inativas |
 | Fidelidade | Consultar saldo, gerar cartão PNG e preparar texto/link de WhatsApp, registrar/desfazer cortesia; não envia mensagens |
@@ -33,8 +33,6 @@ Use `definir_recebimento_pedido` para confirmar o pagamento integral de um pedid
 
 Em `consultar_financeiro`, `itensVarejo` detalha as quantidades e os valores brutos dos itens vendidos. As vendas já incluem esses pedidos pelo valor líquido quando informado. Em `contribuicao`, o valor e o percentual usam apenas pedidos com todos os custos e taxas conhecidos. O denominador é a receita após descontos, antes das taxas. Com `pendentes`, `custoDosVendidos` é um subtotal dos custos registrados e o lucro do período fica pendente, inclusive nas metas.
 
-A consulta de pedidos inclui os custos gravados e as revisões das embalagens. Sem retiradas e sem revisão, a embalagem não foi informada. Uma revisão sem retiradas confirma “Sem embalagem”. Ao criar pedidos, envie embalagens somente se já foram usadas e confirmadas pela equipe. A sugestão é exclusiva do detalhe no CRM.
-
 Em receitas, cada uso do insumo tem uma `etapa`. Preserve-a ao editar. Use `producao` para a massa, `recheio` para o interior e `finalizacao` para o top. As duas primeiras saem na produção. Um insumo pode ter uma linha por aplicação, sempre em quantidades por receita. Em `consultar_custo_receita`, `custoReceita` e `custoPorCookie` representam a base e já incluem os subtotais `massa` e `recheio`. O campo `finalizacao` é nulo se não houver cobertura na ficha. O campo `total` inclui a sugestão. Um custo pendente aparece como nulo. Os 10% de precificação só aparecem na tela.
 
 Em `producao_consumos`, use o preço gravado na baixa, pois a compra pode ser corrigida depois.
@@ -46,6 +44,15 @@ As ferramentas resolvem cadastros por UUID. Consulte nomes antes de gravar. Edi�
 Cancelar devolve os cookies avulsos e os sabores das caixas ao estoque e as embalagens aos lotes. Itens natalinos continuam sob demanda. Editar ou excluir um pedido cancelado não movimenta o estoque. Reabrir exige saldo para todos os itens atuais e volta a consumir as embalagens pelo FIFO. Desfaça o acerto antes de cancelar ou excluir uma encomenda acertada. As exclusões continuam sujeitas aos vínculos e validações do banco.
 
 A aba **Entregas** ainda não possui operações implementadas na interface; o MCP permite apenas consultar sua tabela. Rotinas agendadas ficam a cargo do usuário/cliente MCP.
+
+### Embalagens no pedido
+
+1. Use `consultar` com `entidade: "pedidos"` e identifique uma única venda. Confira `embalagem.estado`, `embalagem.revisao` e `pedido_embalagens`. Ao cadastrar um pedido, envie embalagens apenas se a equipe já confirmou o uso. A baixa é imediata e dispensa nova confirmação.
+2. Em `pendente`, use `embalagem.sugestao` somente se a equipe confirmar o padrão. O varejo sugere um adesivo e uma caixinha por cookie avulso, mais uma sacola P para até dois ou M para três a cinco. Com `sacolaManual: true`, pergunte pelas sacolas. Se faltar um ID, houver um aviso de saldo ou custo ou o uso for diferente, confira o que foi usado. Uma sugestão vazia mantém a escolha em aberto.
+3. Envie `confirmar_embalagens_pedido` com `pedidoId`, `revisao` e `embalagens`. Para “usei dois saquinhos e uma sacola P”, envie dois itens com `insumo_id` e `quantidade` inteira total de 2 e 1. Para “sem embalagem”, envie `embalagens: []` e `semEmbalagem: true`. Confira o pedido após gravar.
+4. Em `confirmada` ou `sem_embalagem`, corrija só a pedido da equipe. Isso vale inclusive para retiradas antigas com revisão zero. Use `corrigir: true`, a revisão consultada e os totais de todos os tipos, somando os lotes do mesmo insumo. O estoque muda pela diferença. Se a revisão mudar, consulte novamente. Em `devolvidas`, o cancelamento já devolveu as embalagens aos lotes.
+
+Entregar o pedido preserva a escolha de embalagens. Confirmá-las preserva a etapa e as finalizações. A versão 1.4.0 usa a operação de estoque já instalada na versão anterior. Publique o app e atualize as ferramentas do cliente MCP.
 
 ### Finalizações no pedido
 

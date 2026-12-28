@@ -1,5 +1,6 @@
-import { Check, ChefHat, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChefHat, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
+import { AcoesConsumo } from "@/components/acoes-consumo";
 import { HistoricoConsumos, ListaConfirmada } from "@/components/consumos-confirmados";
 import type { EncomendaDetalhe } from "@/components/encomenda-detalhe-modal";
 import { Modal } from "@/components/modal";
@@ -137,17 +138,8 @@ export function FinalizacoesDoPedido({ pedido, opcoes, legado, informada, editav
             </ul>
           ) : <p className="text-sm text-neutro-700">Sem sugestão de cobertura para este pedido.</p>}
           {erro && !edicao && <p role="alert" className="text-sm text-erro-text">{erro}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" className="min-h-12 grow" disabled={pendente} onClick={() => alterar(inicial)}>
-              {sugestao.length ? <><SlidersHorizontal aria-hidden className="size-4" />Ajustar</> : <><Plus aria-hidden className="size-4" />Adicionar</>}
-            </Button>
-            <Button type="button" className="min-h-12 grow-[2]" disabled={!podeConfirmar}
-              aria-label={sugestao.length ? "Confirmar finalizações" : "Confirmar sem finalização"}
-              loading={pendente && !edicao} onClick={confirmar}>
-              {!pendente && <Check aria-hidden className="size-[18px]" />}
-              {sugestao.length ? "Confirmar" : "Confirmar sem finalização"}
-            </Button>
-          </div>
+          <AcoesConsumo tipo="finalização" comSugestao={!!sugestao.length} podeConfirmar={podeConfirmar}
+            pendente={pendente && !edicao} ajustar={() => alterar(inicial)} confirmar={confirmar} />
         </>
       )}
       <HistoricoConsumos historico={historico} finalizacao />

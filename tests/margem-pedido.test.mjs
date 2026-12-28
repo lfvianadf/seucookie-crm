@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { preverEmbalagem, preverEmbalagens, sugerirEmbalagens, trocarEmbalagem } from "../src/lib/embalagens.ts";
+import { estadoEmbalagem, preverEmbalagem, preverEmbalagens, sugerirEmbalagens, trocarEmbalagem } from "../src/lib/embalagens.ts";
 import { calcularMargemPedido, resumirMargens } from "../src/lib/margem-pedido.ts";
 
 const lote = (quantidade_restante, preco_unitario) => ({ quantidade_restante, preco_unitario });
@@ -29,6 +29,27 @@ const pedido = {
   pedido_embalagens: [], pedido_embalagens_historico: [],
 };
 const previa = linhas => preverEmbalagens(linhas, opcoes).custo;
+
+test("embalagens distinguem uso sem histórico, ausência confirmada, pendência e devolução", () => {
+  assert.deepEqual(estadoEmbalagem(pedido), { estado: "pendente", revisao: 0 });
+  const usado = { ...pedido, pedido_embalagens: [{ quantidade: 1 }] };
+  assert.deepEqual(estadoEmbalagem(usado), { estado: "confirmada", revisao: 0 });
+  const historico = [{ revisao: 1 }, { revisao: 3 }, { revisao: 2 }];
+  assert.deepEqual(estadoEmbalagem({ ...pedido, pedido_embalagens_historico: historico }), { estado: "sem_embalagem", revisao: 3 });
+  assert.equal(estadoEmbalagem({ ...usado, status: "cancelado" }).estado, "devolvidas");
+  assert.equal(estadoEmbalagem({ ...usado, status: "entregue" }).estado, "confirmada");
+});
+
+test("a falta de um adesivo não aumenta a sugestão de outro sabor", () => {
+  const catalogo = opcoes.filter(o => o.id !== "marca");
+  const itens = [cookie(1), cookie(2, "Churros")];
+  for (const ordem of [itens, [...itens].reverse()]) {
+    const { linhas } = sugerirEmbalagens(ordem, catalogo);
+    assert.equal(linhas.find(l => l.insumo_id === "nutella").quantidade, 1);
+    assert.equal(linhas.find(l => !l.insumo_id).quantidade, 2);
+    assert.equal(preverEmbalagens(linhas, catalogo).pendencia.aviso, "Escolha o item");
+  }
+});
 
 test("limites por avulso, troca de P por M e receita após desconto", () => {
   for (const qtd of [1, 2, 3, 4, 5, 6]) {

@@ -73,7 +73,7 @@ export function sugerirEmbalagens(itens: ItemSugestao[], opcoes: EmbalagemDispon
   const linhas: LinhaEmbalagem[] = [];
   let avulsos = 0;
   function adicionar(opcao: EmbalagemDisponivel | undefined, quantidade: number, sugestao: string) {
-    const anterior = linhas.find(l => opcao ? l.insumo_id === opcao.id : l.sugestao === sugestao);
+    const anterior = linhas.find(l => opcao ? l.insumo_id === opcao.id : !l.insumo_id && l.sugestao === sugestao);
     if (anterior) anterior.quantidade += quantidade;
     else linhas.push({ insumo_id: opcao?.id ?? "", quantidade, sugestao });
   }
@@ -102,6 +102,18 @@ export function agruparEmbalagens(consumos: ConsumoEmbalagem[]) {
   const totais: Record<string, number> = {};
   for (const c of consumos) totais[c.insumo_id] = (totais[c.insumo_id] ?? 0) + c.quantidade;
   return listaEmbalagens(totais);
+}
+
+export function estadoEmbalagem(pedido: {
+  status: string;
+  pedido_embalagens: { quantidade: number }[];
+  pedido_embalagens_historico: { revisao: number }[];
+}) {
+  const revisao = Math.max(0, ...pedido.pedido_embalagens_historico.map(h => h.revisao));
+  // Pode haver retiradas anteriores à criação do histórico.
+  const estado = pedido.pedido_embalagens.length ? pedido.status === "cancelado" ? "devolvidas" : "confirmada"
+    : revisao ? "sem_embalagem" : "pendente";
+  return { estado, revisao };
 }
 
 export function trocarEmbalagem(linhas: LinhaEmbalagem[], indice: number, sku: string) {

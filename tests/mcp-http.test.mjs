@@ -15,6 +15,8 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
   let legado = false, incluirAcerto = false, anoCheio = false, vendaSazonal = false;
   let sugestao = null, historicoTop = [];
+  let embalagemTeste;
+  const pacoteId = randomUUID(), poteId = randomUUID(), sacolaId = randomUUID();
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -91,6 +93,14 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       fidelidade_clientes: [{ cliente_id: clienteId, nome: 'Pedro', telefone: '85999999999', cookies_no_cartao: 12 }],
     };
     let rows = fixtures[table] ?? [];
+    if (table === 'pedidos' && embalagemTeste) {
+      rows = [{ ...rows[0], ...embalagemTeste }];
+    }
+    if (table === 'insumos' && url.searchParams.get('categoria') === 'eq.embalagens') {
+      rows = [[pacoteId, 'Adesivo (nutella)', 10], [poteId, 'Caixinha - 1 cookie', 10], [sacolaId, 'Sacola kraft P', 0]]
+        .map(([id, nome, estoque_atual]) => ({ id, nome, estoque_atual, custo_medio_por_unidade: 0.5,
+          insumo_lotes: [{ quantidade_restante: estoque_atual, preco_unitario: 0.5 }] }));
+    }
     if (vendaSazonal && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
       const item = { produto_id: produtoId, quantidade: 1, preco_unitario: 39.9, pedido_item_composicao: [] };
       rows = [
@@ -165,7 +175,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       clients.push(client); return client;
     };
     const a = await connect(token()), b = await connect(token({ sub: userB }));
-    const { tools } = await a.listTools(); assert.equal(tools.length,59);
+    const { tools } = await a.listTools(); assert.equal(tools.length,60);
     for (const t of tools) assert.equal(t.annotations.destructiveHint, !t.annotations.readOnlyHint, t.name);
     assert.ok(tools.find((t) => t.name === 'consultar').annotations.readOnlyHint);
     const menu = await a.callTool({ name: 'consultar_cardapio', arguments: {} });
@@ -233,6 +243,52 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     await reject(confirmar, uso);
     failTable = '';
     sugestao = null;
+    const embalar = 'confirmar_embalagens_pedido';
+    assert.equal(tools.find(t => t.name === embalar).annotations.readOnlyHint, false);
+    const item = { produto_id: produtoId, quantidade: 2, produtos: { nome: 'Nutella', tipo_produto: 'cookie', canal: 'varejo' }, pedido_item_composicao: [] };
+    const pendente = { pedido_itens: [item], pedido_embalagens: [], pedido_embalagens_historico: [] };
+    const caixa = { insumo_id: poteId, quantidade: 2 };
+    const usoCaixa = { pedidoId, revisao: 0, embalagens: [caixa] };
+    const semUso = { pedidoId, revisao: 0, embalagens: [], semEmbalagem: true };
+    const antesDeEmbalar = requests.length;
+    assert.equal((await consultaPedido()).embalagem.estado, 'confirmada');
+    await reject(embalar, usoCaixa);
+    embalagemTeste = pendente;
+    const sugestaoEmbalagem = (await consultaPedido()).embalagem;
+    assert.equal(sugestaoEmbalagem.estado, 'pendente');
+    assert.deepEqual(sugestaoEmbalagem.sugestao.map(s => [s.insumo_id, s.quantidade]), [[pacoteId, 2], [poteId, 2], [sacolaId, 1]]);
+    assert.match(sugestaoEmbalagem.sugestao[2].aviso, /Saldo insuficiente/);
+    assert.ok(requests.some(r => r.url.includes('categoria=eq.embalagens') && r.url.includes('unidade_base=eq.un') && r.url.includes('arquivado=eq.false')));
+    for (const invalido of [
+      { ...usoCaixa, revisao: 1 }, { ...usoCaixa, corrigir: true }, { ...usoCaixa, revisao: -1 },
+      { ...usoCaixa, embalagens: [] }, { ...usoCaixa, semEmbalagem: true }, { ...usoCaixa, status: 'entregue' },
+      { ...usoCaixa, embalagens: [caixa, caixa] }, { ...usoCaixa, embalagens: [{ ...caixa, quantidade: 1.5 }] },
+      { ...usoCaixa, embalagens: [{ ...caixa, quantidade: 0 }] },
+    ]) await reject(embalar, invalido);
+    assert.ok(requests.slice(antesDeEmbalar).every(r => r.method === 'GET'));
+    await call(embalar, usoCaixa);
+    assert.equal(requests.at(-1).user, userA);
+    assert.equal(requests.at(-1).url, '/rest/v1/rpc/definir_embalagens_pedido');
+    assert.deepEqual(requests.at(-1).body, { p_pedido: pedidoId, p_revisao: 0, p_embalagens: [caixa] });
+    await call(embalar, semUso);
+    assert.deepEqual(requests.at(-1).body, { p_pedido: pedidoId, p_revisao: 0, p_embalagens: [] });
+    embalagemTeste = { ...pendente, pedido_embalagens: [caixa] };
+    await call(embalar, { ...semUso, corrigir: true });
+    embalagemTeste = { ...pendente, pedido_embalagens_historico: [{ revisao: 2 }, { revisao: 1 }] };
+    assert.deepEqual((await consultaPedido()).embalagem, { estado: 'sem_embalagem', revisao: 2, sacolaManual: false, sugestao: [] });
+    await call(embalar, { ...usoCaixa, revisao: 2, corrigir: true });
+    assert.equal(requests.at(-1).body.p_revisao, 2);
+    failTable = 'definir_embalagens_pedido';
+    await reject(embalar, { ...usoCaixa, revisao: 2, corrigir: true });
+    failTable = '';
+    for (const caso of [{ status: 'cancelado' }, { tipo_venda: 'encomenda' },
+      { pedido_itens: [{ ...item, produtos: { ...item.produtos, codigo_natal: 'natal' } }] }]) {
+      embalagemTeste = { ...pendente, ...caso };
+      assert.deepEqual((await consultaPedido()).embalagem.sugestao, []);
+    }
+    embalagemTeste = { ...pendente, pedido_itens: [{ ...item, quantidade: 7 }] };
+    assert.ok((await consultaPedido()).embalagem.sacolaManual);
+    embalagemTeste = undefined;
     const regras = await call('consultar_automacoes', { pedidoId });
     assert.equal(regras.numeros[0].id, clienteId);
     assert.ok(requests.find(r => r.url.includes('/chat_disparos?') && r.url.includes('pedido_id=eq.') && !r.url.includes('chave')));
