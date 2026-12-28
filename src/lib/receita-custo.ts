@@ -40,6 +40,12 @@ function custoPorGramaOuMl(insumo: Insumo) {
   return Number(insumo.custo_medio_por_unidade) / fator;
 }
 
+export function calcularCustoPrecificacao(custoPorCookie: number, detalhamento: ItemCusto[], totalInsumos: number) {
+  if (!Number.isFinite(custoPorCookie) || custoPorCookie <= 0) return null;
+  if (detalhamento.length !== totalInsumos || detalhamento.some(i => i.custoNaReceita <= 0)) return null;
+  return custoPorCookie * 1.10;
+}
+
 export function calcularCustoReceita(
   receita: Receita,
   receitaInsumos: ReceitaInsumo[],

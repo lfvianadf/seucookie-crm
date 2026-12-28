@@ -8,7 +8,7 @@ import { UNIDADE_GRANDE } from "@/lib/unidade";
 import type { ItemCusto } from "@/lib/receita-custo";
 
 export function ReceitaCustoModal({
-  nome, rendimento, custoReceita, custoPorCookie, cookiesPossiveis, itens, acoes, open, onOpenChange, children,
+  nome, rendimento, custoReceita, custoPorCookie, custoPrecificacao, cookiesPossiveis, itens, acoes, open, onOpenChange, children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -16,6 +16,7 @@ export function ReceitaCustoModal({
   rendimento: number;
   custoReceita: number;
   custoPorCookie: number;
+  custoPrecificacao: string;
   cookiesPossiveis: number;
   itens: ItemCusto[];
   acoes: React.ReactNode;
@@ -30,14 +31,17 @@ export function ReceitaCustoModal({
       </button>
       <Modal open={open} onClose={() => onOpenChange(false)} title={nome}
         description={`Rendimento de ${rendimento} cookies por receita`} maxWidth="max-w-2xl">
-        <dl className="mb-6 grid grid-cols-2 gap-4 rounded-2xl bg-berinjela-50 p-4 sm:grid-cols-3">
+        <dl className="mb-6 grid gap-2 rounded-2xl bg-berinjela-50 p-4 max-sm:*:flex max-sm:*:items-center max-sm:*:justify-between max-sm:*:gap-2 sm:grid-cols-[1fr_auto_1fr_1fr] sm:items-end sm:gap-4">
           <div><dt className="text-[13px] text-neutro-500">Por cookie</dt>
             <dd className="mt-1 text-lg font-bold tracking-tight">{formatarMoeda(custoPorCookie)}</dd>
+          </div>
+          <div><dt className="text-[13px] text-neutro-500">Custo de precificação (+10%)</dt>
+            <dd className="mt-1 text-lg font-bold tracking-tight">{custoPrecificacao}</dd>
           </div>
           <div><dt className="text-[13px] text-neutro-500">Por receita</dt>
             <dd className="mt-1 text-lg font-bold tracking-tight">{formatarMoeda(custoReceita)}</dd>
           </div>
-          <div className="max-sm:col-span-2"><dt className="text-[13px] text-neutro-500">Estoque para</dt>
+          <div><dt className="text-[13px] text-neutro-500">Estoque para</dt>
             <dd className={`mt-1 text-lg font-bold tracking-tight ${cookiesPossiveis ? "text-salvia-text" : "text-erro-text"}`}>{cookiesPossiveis} {cookiesPossiveis === 1 ? "cookie" : "cookies"}</dd>
           </div>
         </dl>

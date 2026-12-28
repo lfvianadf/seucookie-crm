@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
-import type { ItemCusto } from "@/lib/receita-custo";
+import { calcularCustoPrecificacao, type ItemCusto } from "@/lib/receita-custo";
 import { duplicarReceita, excluirReceita, type IngredienteReceita } from "@/lib/actions/receitas";
 import type { UnidadeBase, CategoriaInsumo } from "@/lib/types/database";
 import { formatarMoeda, textoParaBusca } from "@/lib/formatacao";
@@ -72,6 +72,8 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
   const toast = useToast();
   const { id, nome, foto, rendimento_cookies, custoReceita, custoPorCookie, cookiesPossiveis, detalhamento } = receita;
   const limite = detalhamento.find(i => i.ehGargalo);
+  const referencia = calcularCustoPrecificacao(custoPorCookie, detalhamento, receita.itens.length);
+  const custoPrecificacao = referencia === null ? "Pendente" : formatarMoeda(referencia);
 
   function duplicar() {
     iniciar(async () => {
@@ -90,7 +92,7 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
     <article className="min-w-0">
       <ReceitaCustoModal open={modal === "ficha"} onOpenChange={aberto => setModal(aberto ? "ficha" : null)}
         nome={nome} rendimento={rendimento_cookies} custoReceita={custoReceita} custoPorCookie={custoPorCookie}
-        cookiesPossiveis={cookiesPossiveis} itens={detalhamento}
+        custoPrecificacao={custoPrecificacao} cookiesPossiveis={cookiesPossiveis} itens={detalhamento}
         acoes={
           <>
             <IconButton aria-label={`Excluir ${nome}`} title="Excluir" tone="destructive" size="toque" className="mr-auto"
@@ -110,9 +112,19 @@ function ReceitaCard({ receita, insumos }: { receita: Receita; insumos: Insumo[]
           </span>
           <ArrowUpRight aria-hidden className="size-4 shrink-0 text-neutro-400 transition-colors group-hover:text-rosa" />
         </span>
-        <span className="mt-5 grid w-full grid-cols-2 divide-x divide-border text-[13px] text-neutro-500">
-          <span className="pr-2">Por cookie<strong className="mt-1 block text-lg font-semibold tracking-tight text-berinjela">{formatarMoeda(custoPorCookie)}</strong></span>
-          <span className="pl-4">Por receita<strong className="mt-1 block text-lg font-semibold tracking-tight text-berinjela">{formatarMoeda(custoReceita)}</strong></span>
+        <span className="mt-5 grid w-full gap-y-2 text-[13px] text-neutro-500 sm:grid-cols-[1fr_2fr] sm:items-end">
+          <span className="flex items-center justify-between gap-2 sm:block sm:pr-3">
+            Por cookie
+            <strong className="block text-lg font-semibold tracking-tight text-berinjela sm:mt-1">{formatarMoeda(custoPorCookie)}</strong>
+          </span>
+          <span className="flex items-center justify-between gap-2 sm:block sm:border-l sm:border-border sm:pl-4">
+            Custo de precificação (+10%)
+            <strong className="block text-lg font-semibold tracking-tight text-berinjela sm:mt-1">{custoPrecificacao}</strong>
+          </span>
+          <span className="flex items-center justify-between gap-2 sm:col-span-2">
+            Por receita
+            <strong className="text-lg font-semibold tracking-tight text-berinjela">{formatarMoeda(custoReceita)}</strong>
+          </span>
         </span>
         <span className="mt-4 flex w-full items-center gap-2 border-t border-border pt-3 text-[13px]">
           {cookiesPossiveis > 0 ? (
