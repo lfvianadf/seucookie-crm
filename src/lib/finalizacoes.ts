@@ -12,12 +12,17 @@ type Item = {
 };
 
 export function sugerirFinalizacoes(itens: Item[], custos: CustosPedido["pedido_custos_receita"]) {
-  const totais = new Map<string, SugestaoFinalizacao>();
+  const totais = new Map<string, SugestaoFinalizacao & { cookies: number; porCookie: number | null }>();
   function somar(produto: string, cookies: number) {
     const ficha = custos.find(c => c.produto_id === produto);
     for (const uso of ficha?.sugestoes_finalizacao ?? []) {
-      const anterior = totais.get(uso.insumo_id)?.quantidade ?? 0;
-      totais.set(uso.insumo_id, { ...uso, quantidade: anterior + uso.quantidade * cookies });
+      const anterior = totais.get(uso.insumo_id);
+      totais.set(uso.insumo_id, {
+        ...uso,
+        quantidade: (anterior?.quantidade ?? 0) + uso.quantidade * cookies,
+        cookies: (anterior?.cookies ?? 0) + cookies,
+        porCookie: anterior && anterior.porCookie !== uso.quantidade ? null : uso.quantidade,
+      });
     }
   }
   for (const item of itens) {
@@ -27,7 +32,10 @@ export function sugerirFinalizacoes(itens: Item[], custos: CustosPedido["pedido_
       for (const sabor of item.pedido_item_composicao) somar(sabor.cookie_produto_id, sabor.quantidade);
     } else somar(item.produto_id, item.quantidade);
   }
-  return Array.from(totais.values());
+  // A baixa aceita milésimos. Arredonde só o total do pedido, como no campo de quantidade.
+  return Array.from(totais.values(), uso => ({
+    ...uso, quantidade: Number(uso.quantidade.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 3 })),
+  }));
 }
 
 export function lerQuantidadeFinalizacao(texto: string) {

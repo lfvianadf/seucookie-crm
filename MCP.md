@@ -6,7 +6,7 @@ O MCP chama as mesmas actions do CRM, com um cliente Supabase isolado por requis
 
 ## Ferramentas disponíveis
 
-O servidor oferece 58 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
+O servidor oferece 59 ferramentas e reutiliza as ações e os cálculos das telas do CRM.
 
 | Área | Operações |
 | --- | --- |
@@ -15,7 +15,7 @@ O servidor oferece 58 ferramentas e reutiliza as ações e os cálculos das tela
 | Insumos e compras | Criar, editar e excluir insumos; registrar, corrigir e excluir lotes, com recálculo de estoque/custo |
 | Receitas | Criar, editar, duplicar, excluir; consultar custo, gargalo e capacidade de produção |
 | Produções | Registrar, corrigir e estornar fornadas com os movimentos FIFO do banco |
-| Pedidos e encomendas | Criar, editar itens/observações/data, excluir e alternar entre os seis estados; registrar e desfazer acertos e destinar sobras |
+| Pedidos e encomendas | Criar, editar itens/observações/data, excluir, alternar entre os seis estados, confirmar e corrigir finalizações, registrar e desfazer acertos e destinar sobras |
 | Clientes | Criar, editar, excluir quando não houver histórico e consultar pedidos vinculados |
 | Automações | Consultar regras, números e disparos, salvar uma regra pausada, ativar, pausar e excluir regras inativas |
 | Fidelidade | Consultar saldo, gerar cartão PNG e preparar texto/link de WhatsApp, registrar/desfazer cortesia; não envia mensagens |
@@ -37,7 +37,7 @@ A consulta de pedidos inclui os custos gravados e as revisões das embalagens. S
 
 Em receitas, cada uso do insumo tem uma `etapa`. Preserve-a ao editar. Use `producao` para a massa, `recheio` para o interior e `finalizacao` para o top. As duas primeiras saem na produção. Um insumo pode ter uma linha por aplicação, sempre em quantidades por receita. Em `consultar_custo_receita`, `custoReceita` e `custoPorCookie` representam a base e já incluem os subtotais `massa` e `recheio`. O campo `finalizacao` é nulo se não houver cobertura na ficha. O campo `total` inclui a sugestão. Um custo pendente aparece como nulo. Os 10% de precificação só aparecem na tela.
 
-Em pedidos, `sugestoes_finalizacao` não movimenta estoque. A equipe confirma o uso no CRM. Confira as retiradas em `pedido_finalizacoes` e as revisões em `pedido_finalizacoes_historico`. Em `producao_consumos`, use o preço gravado na baixa, pois a compra pode ser corrigida depois.
+Em `producao_consumos`, use o preço gravado na baixa, pois a compra pode ser corrigida depois.
 
 Ingredientes e estoque de insumos usam **g/ml/un**. Compras usam **kg/L/un**, com o **valor total pago em reais**. Produção informa número de cookies, não número de receitas. Datas exigem ISO 8601 com fuso. Fotos aceitam JPEG, PNG, WebP ou GIF em base64 puro, até **2 MB**; o conteúdo e o tamanho são validados e não há download de URLs externas.
 
@@ -46,6 +46,15 @@ As ferramentas resolvem cadastros por UUID. Consulte nomes antes de gravar. Edi�
 Cancelar devolve os cookies avulsos e os sabores das caixas ao estoque e as embalagens aos lotes. Itens natalinos continuam sob demanda. Editar ou excluir um pedido cancelado não movimenta o estoque. Reabrir exige saldo para todos os itens atuais e volta a consumir as embalagens pelo FIFO. Desfaça o acerto antes de cancelar ou excluir uma encomenda acertada. As exclusões continuam sujeitas aos vínculos e validações do banco.
 
 A aba **Entregas** ainda não possui operações implementadas na interface; o MCP permite apenas consultar sua tabela. Rotinas agendadas ficam a cargo do usuário/cliente MCP.
+
+### Finalizações no pedido
+
+1. Use `consultar` com `entidade: "pedidos"`. Se acabou de cadastrar a venda, use o ID retornado. Identifique o pedido e o insumo antes de gravar. Se houver dúvida entre dois pedidos de Nutella, peça o nome do cliente ou o número do pedido.
+2. Confira `finalizacao.estado` e `finalizacao.revisao`. Um pedido `legado` não permite outra baixa. Em `pendente`, a receita sugere o total por insumo em `finalizacao.sugestao`. O total já considera os sabores das caixas. Use esses valores apenas quando a equipe confirmar o padrão.
+3. Quando a equipe informar o uso, chame `confirmar_finalizacoes_pedido` com `pedidoId`, `revisao` e a lista completa em `finalizacoes`. Cada item usa `insumo_id`, `unidade_base` e `quantidade` total com até três casas decimais. “Usei 5 g de Nutella” registra 5 g. “Usei 5 g por cookie” em sete cookies de Nutella registra 35 g. O recheio já saiu na produção. Para confirmar que não houve cobertura, envie `semFinalizacao: true` e `finalizacoes: []`.
+4. Confira `pedido_finalizacoes` e `pedido_finalizacoes_historico` após gravar. `confirmada` indica uso e `sem_finalizacao` indica ausência confirmada. Corrija somente um erro informado pela equipe, com `corrigir: true`, a revisão consultada e os totais corrigidos de **todos** os ingredientes, somando lotes do mesmo insumo. Reduzir ou remover devolve a diferença aos lotes. Se a revisão mudar, consulte novamente antes de agir.
+
+Confirmar a cobertura preserva a etapa do pedido. Entregar ou cancelar preserva as finalizações. A confirmação usa a mesma operação atômica do CRM, sem nova despesa de caixa. Em bases que já aplicaram as duas migrações de finalizações, a versão 1.3.0 exige só a publicação do app e a atualização da lista de ferramentas do cliente MCP.
 
 ### Regras do Kanban
 

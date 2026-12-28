@@ -14,6 +14,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
   let legado = false, incluirAcerto = false, anoCheio = false, vendaSazonal = false;
+  let sugestao = null, historicoTop = [];
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
   const secret = 'segredo-exclusivo-dos-testes';
   const base64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -67,7 +68,8 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       receita_insumos: [{ receita_id: receitaId, insumo_id: insumoId, quantidade: 1000 }],
       producoes: [{ id: randomUUID(), quantidade_produzida: 20, data: '2026-11-01T12:00:00Z' }],
       pedidos: [{ id: pedidoId, data_pedido: '2026-11-01T12:00:00Z', status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
-        pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3 }],
+        pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3, sugestoes_finalizacao: sugestao }],
+        pedido_finalizacoes_historico: historicoTop, pedido_finalizacoes: [],
         pedido_embalagens_historico: [], pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
         pedido_itens: [{ id: itemId, produto_id: produtoId, quantidade: 1, preco_unitario: 10.9, produtos: { tipo_produto: 'cookie' }, pedido_item_composicao: [] }] }],
       pedido_custos_receita: legado ? [{ produto_id: produtoId, sugestoes_finalizacao: null }] : [],
@@ -163,7 +165,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       clients.push(client); return client;
     };
     const a = await connect(token()), b = await connect(token({ sub: userB }));
-    const { tools } = await a.listTools(); assert.equal(tools.length,58);
+    const { tools } = await a.listTools(); assert.equal(tools.length,59);
     for (const t of tools) assert.equal(t.annotations.destructiveHint, !t.annotations.readOnlyHint, t.name);
     assert.ok(tools.find((t) => t.name === 'consultar').annotations.readOnlyHint);
     const menu = await a.callTool({ name: 'consultar_cardapio', arguments: {} });
@@ -197,6 +199,40 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       return result.content[0].type === 'text' ? JSON.parse(result.content[0].text) : result.content[0];
     };
     const reject = async (name, args) => assert.equal((await a.callTool({ name, arguments: args })).isError, true, name);
+    const confirmar = 'confirmar_finalizacoes_pedido';
+    assert.equal(tools.find(t => t.name === confirmar).annotations.readOnlyHint, false);
+    const consultaPedido = async () => (await call('consultar', { entidade: 'pedidos', id: pedidoId })).registros[0];
+    assert.equal((await consultaPedido()).finalizacao.estado, 'legado');
+    const top = { insumo_id: insumoId, unidade_base: 'g', quantidade: 5 };
+    sugestao = [{ ...top, nome: 'Nutella' }];
+    assert.deepEqual((await consultaPedido()).finalizacao, {
+      revisao: 0, estado: 'pendente', sugestao: [{ ...sugestao[0], cookies: 1, porCookie: 5 }],
+    });
+    const uso = { pedidoId, revisao: 0, finalizacoes: [top] };
+    const antes = requests.length;
+    for (const invalido of [
+      { ...uso, revisao: -1 }, { ...uso, revisao: 1 }, { ...uso, corrigir: true },
+      { ...uso, finalizacoes: [] }, { ...uso, semFinalizacao: true },
+      { ...uso, finalizacoes: [top, top] }, { ...uso, finalizacoes: [{ ...top, unidade_base: 'ml' }] },
+      { ...uso, finalizacoes: [{ ...top, quantidade: 0.0001 }] }, { ...uso, status: 'entregue' },
+    ]) await reject(confirmar, invalido);
+    assert.ok(requests.slice(antes).every(r => r.method === 'GET'));
+    await call(confirmar, uso);
+    const baixa = requests.at(-1);
+    assert.equal(baixa.user, userA);
+    assert.equal(baixa.url, '/rest/v1/rpc/definir_finalizacoes_pedido');
+    assert.deepEqual(baixa.body, { p_pedido: pedidoId, p_revisao: 0, p_finalizacoes: [{ insumo_id: insumoId, quantidade: 5 }] });
+    await call(confirmar, { ...uso, revisao: 1, corrigir: true, finalizacoes: [{ ...top, quantidade: 2.75 }] });
+    assert.deepEqual(requests.at(-1).body.p_finalizacoes, [{ insumo_id: insumoId, quantidade: 2.75 }]);
+    await call(confirmar, { pedidoId, revisao: 2, corrigir: true, finalizacoes: [], semFinalizacao: true });
+    assert.deepEqual(requests.at(-1).body, { p_pedido: pedidoId, p_revisao: 2, p_finalizacoes: [] });
+    historicoTop = [{ revisao: 2 }, { revisao: 3 }, { revisao: 1 }];
+    assert.deepEqual((await consultaPedido()).finalizacao, { estado: 'sem_finalizacao', revisao: 3, sugestao: [] });
+    historicoTop = [];
+    failTable = 'definir_finalizacoes_pedido';
+    await reject(confirmar, uso);
+    failTable = '';
+    sugestao = null;
     const regras = await call('consultar_automacoes', { pedidoId });
     assert.equal(regras.numeros[0].id, clienteId);
     assert.ok(requests.find(r => r.url.includes('/chat_disparos?') && r.url.includes('pedido_id=eq.') && !r.url.includes('chave')));
