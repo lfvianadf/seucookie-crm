@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./types/database";
+import { camposRecebimento } from "./pagamento";
 import { todas } from "./supabase/todas";
 
 export const camposCustos = "pedido_custos_receita(produto_id, custo_unitario, sugestoes_finalizacao), pedido_embalagens(id, insumo_id, nome, quantidade, preco_unitario), pedido_embalagens_historico(revisao, criado_em, depois), pedido_finalizacoes(id, insumo_id, nome, unidade_base, quantidade, preco_unitario), pedido_finalizacoes_historico(revisao, criado_em, depois)";
-export const camposPedido = `id, status, origem, updated_at, valor_total, valor_liquido_recebido, pagamento_recebido, link_cartao_enviado_em, observacoes, ${camposCustos}, data_pedido, clientes(id, nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto, canal, codigo_natal), pedido_item_composicao(cookie_produto_id, quantidade, produtos(nome)))` as const;
+export const camposPedido = `id, origem, ${camposRecebimento}, observacoes, ${camposCustos}, data_pedido, clientes(id, nome, telefone, endereco), pedido_itens(id, produto_id, quantidade, preco_unitario, produtos(nome, tipo_produto, canal, codigo_natal), pedido_item_composicao(cookie_produto_id, quantidade, produtos(nome)))` as const;
 
 export function catalogoEmbalagens(supabase: SupabaseClient<Database>) {
   return supabase.from("insumos")

@@ -1,4 +1,5 @@
 import type { Abordagem, ChatTabelas, ClienteChat, Conversa, IndicadoresAgente, Oportunidade, Pendencia } from "./chat";
+import type { FormaPagamento } from "../pagamento";
 
 export type PedidoStatus =
   | "novo"
@@ -207,6 +208,8 @@ export interface Database {
           /** o que sobra depois da taxa/comissão — só preenchido pra origem 'ifood' */
           valor_liquido_recebido: number | null;
           pagamento_recebido: boolean | null;
+          forma_pagamento: FormaPagamento | null;
+          desconto: number;
           link_cartao_enviado_em: string | null;
           observacoes: string | null;
           data_pedido: string;
@@ -223,6 +226,8 @@ export interface Database {
           valor_total: number;
           valor_liquido_recebido?: number | null;
           pagamento_recebido?: boolean | null;
+          forma_pagamento?: FormaPagamento | null;
+          desconto?: number;
           link_cartao_enviado_em?: string | null;
           observacoes?: string | null;
           data_pedido?: string;

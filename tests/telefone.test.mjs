@@ -18,6 +18,9 @@ test("mensagem de pedido leva itens, sabores e preços e só pede pagamento na c
   assert.ok(texto.includes("• 2x Nutella — R$ 21,80"));
   assert.ok(texto.includes("• 1x Caixa natalina — R$ 39,90\n   _4x Kinder, 2x Red Galak_"));
   assert.ok(texto.includes("*Total* R$ 61,70"));
+  const comDesconto = mensagemPedidoWhatsApp({ ...pedido, desconto: 5, valor_total: 56.7, pagamento_recebido: true }, "Ana").replaceAll("\u00a0", " ");
+  assert.ok(comDesconto.includes("Desconto: − R$ 5,00\n*Total* R$ 56,70"));
+  assert.doesNotMatch(comDesconto, /combinar o pagamento/);
   assert.ok(texto.includes("pagamento"));
   const combinado = { ...pedido, observacoes: "Site\nWhatsApp · Retirada na loja · Pix" };
   assert.equal(instrucaoChat(combinado), "Retirada na loja · Pix");
@@ -54,5 +57,6 @@ test("Instrução do cartão acompanha o registro do envio e o pagamento", () =>
   assert.equal(instrucaoChat(pedido),"Retirada pelo cliente · Enviar link do cartão");
   assert.equal(instrucaoChat({...pedido,link_cartao_enviado_em:"2026-12-26T01:00:00Z"}),"Retirada pelo cliente · Link enviado");
   assert.equal(instrucaoChat({...pedido,pagamento_recebido:true}),"Retirada pelo cliente · Cartão");
+  assert.equal(instrucaoChat({...pedido,pagamento_recebido:true,forma_pagamento:"pix"}),"Retirada pelo cliente");
   assert.equal(instrucaoChat({...pedido,status:"cancelado"}),"Retirada pelo cliente · Cartão");
 });

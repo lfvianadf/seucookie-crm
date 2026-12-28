@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { catalogoVarejo, camposPedido } from "@/lib/pedido-varejo";
 import { confirmarMudanca, STATUS_LABEL } from "@/lib/pedido-status";
+import { precisaConfirmarEntrega } from "@/lib/pagamento";
 import { ORIGEM_LABEL } from "@/lib/pedido-origem";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
 import { formatarMoeda } from "@/lib/formatacao";
@@ -12,6 +13,7 @@ import { diaChat } from "@/lib/chat";
 import type { PedidoStatus } from "@/lib/types/database";
 import { Modal } from "../modal";
 import { Confirmacao, type Acao } from "../confirmacao";
+import { ConfirmarRecebimento } from "../confirmar-recebimento";
 import { NovoPedidoForm } from "../novo-pedido-form";
 import { PedidoDetalheModal, type Pedido } from "../pedido-detalhe-modal";
 import { Button } from "../ui/button";
@@ -41,6 +43,7 @@ export default function PedidoAtendimento({ cliente, id, abrir, fechar, aoAltera
   const [revisao, revisar] = useState(0);
   const [ocupado, ocupar] = useState(false);
   const [aviso, confirmar] = useState<Acao | null>(null);
+  const [entrega, confirmarEntrega] = useState<Pedido | null>(null);
   const [outra, criarOutra] = useState(false);
   const toast = useToast();
   useEffect(() => {
@@ -62,6 +65,7 @@ export default function PedidoAtendimento({ cliente, id, abrir, fechar, aoAltera
 
   function mover(pedido: Pedido, status: PedidoStatus) {
     if (ocupado || pedido.status === status) return;
+    if (status === "entregue" && precisaConfirmarEntrega(pedido)) return confirmarEntrega(pedido);
     async function salvar() {
       ocupar(true);
       try {
@@ -93,6 +97,7 @@ export default function PedidoAtendimento({ cliente, id, abrir, fechar, aoAltera
     <PedidoDetalheModal pedido={pedido} {...catalogo} emAtendimento atualizando={ocupado}
       onClose={fechar} onStatusChange={(_, status) => mover(pedido, status)} onUpdated={atualizar} />
     {aviso && <Confirmacao acao={aviso} fechar={() => confirmar(null)} />}
+    {entrega && <ConfirmarRecebimento entregar pedido={entrega} atualizar={atualizar} fechar={() => confirmarEntrega(null)} />}
   </>;
 
   if (abertos.length && !outra) return <Modal open onClose={fechar} title="Já existe pedido em andamento"

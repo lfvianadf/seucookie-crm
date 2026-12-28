@@ -69,7 +69,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       receitas: [{ id: receitaId, nome: 'Massa', rendimento_cookies: 10 }],
       receita_insumos: [{ receita_id: receitaId, insumo_id: insumoId, quantidade: 1000 }],
       producoes: [{ id: randomUUID(), quantidade_produzida: 20, data: '2026-11-01T12:00:00Z' }],
-      pedidos: [{ id: pedidoId, data_pedido: '2026-11-01T12:00:00Z', status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
+      pedidos: [{ id: pedidoId, data_pedido: '2026-11-01T12:00:00Z', updated_at: '2026-11-01T12:00:00Z', status: 'novo', tipo_venda: 'varejo', valor_total: 10.9, desconto: 0, valor_liquido_recebido: null, observacoes: 'Preservar', encomenda_acertos: pedidoAcertado ? { id: randomUUID() } : null,
         pedido_custos_receita: [{ produto_id: produtoId, custo_unitario: 3, sugestoes_finalizacao: sugestao }],
         pedido_finalizacoes_historico: historicoTop, pedido_finalizacoes: [],
         pedido_embalagens_historico: [], pedido_embalagens: [{ quantidade: 2, preco_unitario: 0.25 }, { quantidade: 1, preco_unitario: 1 }],
@@ -116,7 +116,11 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     if (url.searchParams.get('validado') === 'eq.true') rows = rows.filter((r) => r.validado);
     if (url.searchParams.has('telefone') || (url.searchParams.has('or') && req.method !== 'PATCH')) rows = [];
     if (req.method === 'POST') rows = [{ id: randomUUID(), ...bodyJson }];
-    if (req.method === 'PATCH') rows = rows.map((r) => ({ ...r, ...bodyJson }));
+    if (req.method === 'PATCH') {
+      const versao = url.searchParams.get('updated_at');
+      if (versao) rows = rows.filter(r => versao === 'eq.' + r.updated_at);
+      rows = rows.map((r) => ({ ...r, ...bodyJson }));
+    }
     if (req.method === 'DELETE' || (req.method === 'PATCH' && !url.searchParams.has('select'))) { res.statusCode = 204; res.end(); return; }
     res.setHeader('content-range', `0-${Math.max(rows.length-1, 0)}/${rows.length}`);
     if (req.method === 'HEAD') { res.end(); return; }
@@ -343,9 +347,37 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     await reject('ajustar_saldo_caixa', { ...conferir, saldo: -100 });
     await reject('ajustar_saldo_caixa', { ...conferir, saldo: 10.911 });
     await reject('ajustar_saldo_caixa', { ...conferir, revisao: 0 });
-    await call('definir_recebimento_pedido', { id: pedidoId, recebido: true, valor: 10.9 });
-    assert.deepEqual(requests.at(-1).body, { pagamento_recebido: true });
+    const receber = { id: pedidoId, recebido: true, valor: 10.9 };
+    const versao = (await consultaPedido()).updated_at;
+    const finalizar = { ...receber, formaPagamento: 'pix', desconto: 1.25, entregar: true, versao };
+    const ferramenta = tools.find(t => t.name === 'definir_recebimento_pedido');
+    assert.ok(ferramenta.annotations.openWorldHint);
+    for (const campo of Object.keys(finalizar)) assert.ok(ferramenta.inputSchema.properties[campo], campo);
+    const antesDeReceber = requests.length;
+    await reject('definir_recebimento_pedido', receber);
+    await reject('definir_recebimento_pedido', { ...receber, formaPagamento: 'na_retirada' });
+    await reject('definir_recebimento_pedido', { ...receber, recebido: false, formaPagamento: 'pix' });
+    for (const desconto of [-1, 1.001, receber.valor, 11]) {
+      await reject('definir_recebimento_pedido', { ...finalizar, desconto });
+    }
+    await reject('definir_recebimento_pedido', { ...finalizar, recebido: false });
+    await reject('definir_recebimento_pedido', { ...finalizar, versao: undefined, entregar: false });
+    await reject('definir_recebimento_pedido', { ...finalizar, versao: undefined, desconto: 0 });
+    assert.ok(requests.slice(antesDeReceber).every(r => r.method === 'GET'));
+    await reject('definir_recebimento_pedido', { ...finalizar, versao: '2026-10-31T11:00:00Z' });
+    const antesDeFinalizar = requests.length;
+    const entregue = await call('definir_recebimento_pedido', finalizar);
+    assert.equal(entregue.status, 'entregue');
+    assert.equal(entregue.desconto, 1.25);
+    const gravacoes = requests.slice(antesDeFinalizar).filter(r => r.method !== 'GET');
+    assert.equal(gravacoes.length, 1);
+    assert.deepEqual(gravacoes[0].body, { pagamento_recebido: true, forma_pagamento: 'pix', desconto: 1.25, status: 'entregue' });
+    assert.equal(new URLSearchParams(gravacoes[0].url.split('?')[1]).get('updated_at'), 'eq.' + versao);
+    await call('definir_recebimento_pedido', { ...receber, formaPagamento: 'pix' });
+    assert.deepEqual(requests.at(-1).body, { pagamento_recebido: true, forma_pagamento: 'pix' });
     assert.match(requests.at(-1).url, /valor_liquido_recebido.eq.10.9/);
+    await call('definir_recebimento_pedido', { ...receber, recebido: false });
+    assert.deepEqual(requests.at(-1).body, { pagamento_recebido: false, forma_pagamento: null });
     const pagar = { custoId: randomUUID(), mes: '2026-11', valor: 80, pago: true };
     await call('definir_pagamento_custo', pagar);
     assert.deepEqual(requests.at(-1).body, { custo_id: pagar.custoId, competencia: '2026-11-01', valor: 80 });

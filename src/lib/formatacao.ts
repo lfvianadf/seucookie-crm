@@ -1,4 +1,5 @@
 import type { PedidoOrigem, PedidoStatus } from "@/lib/types/database";
+import type { FormaPagamento } from "./pagamento";
 
 const MOEDA_BR = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -35,6 +36,7 @@ function linhaWhatsApp(item: ItemPedido) {
 type Instrucao = {
   origem: PedidoOrigem; observacoes?: string | null; status?: PedidoStatus;
   pagamento_recebido?: boolean | null; link_cartao_enviado_em?: string | null;
+  forma_pagamento?: FormaPagamento | null;
 };
 
 export function instrucaoOriginal(pedido: Instrucao) {
@@ -49,6 +51,8 @@ export function observacoesAtendimento(entrega: string, pagamento: string, obser
 
 export function instrucaoChat(pedido: Instrucao) {
   const instrucao = instrucaoOriginal(pedido);
+  if (pedido.pagamento_recebido && pedido.forma_pagamento)
+    return instrucao?.replace(/ · (Pix|Enviar link do cartão|Na retirada)$/, "");
   if (pedido.pagamento_recebido || pedido.status === "cancelado")
     return instrucao?.replace(/ · Enviar link do cartão$/, " · Cartão");
   if (pedido.link_cartao_enviado_em)
@@ -58,6 +62,8 @@ export function instrucaoChat(pedido: Instrucao) {
 
 export type PedidoParaWhatsApp = {
   observacoes?: string | null;
+  desconto?: number;
+  pagamento_recebido?: boolean | null;
   id: string;
   origem: PedidoOrigem;
   status: PedidoStatus;
@@ -79,8 +85,9 @@ export function mensagemPedidoWhatsApp(pedido: PedidoParaWhatsApp, nome: string)
     "",
     ...pedido.pedido_itens.map(linhaWhatsApp),
     "",
+    ...(pedido.desconto ? [`Desconto: − ${formatarMoeda(pedido.desconto)}`] : []),
     `*Total* ${formatarMoeda(pedido.valor_total)}`,
-    ...(recebido ? ["", "Vamos combinar o pagamento e a entrega ou retirada?"] : []),
+    ...(recebido && !pedido.pagamento_recebido ? ["", "Vamos combinar o pagamento e a entrega ou retirada?"] : []),
   ].join("\n");
 }
 

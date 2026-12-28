@@ -15,7 +15,7 @@ O servidor oferece 60 ferramentas e reutiliza as ações e os cálculos das tela
 | Insumos e compras | Criar, editar e excluir insumos; registrar, corrigir e excluir lotes, com recálculo de estoque/custo |
 | Receitas | Criar, editar, duplicar, excluir; consultar custo, gargalo e capacidade de produção |
 | Produções | Registrar, corrigir e estornar fornadas com os movimentos FIFO do banco |
-| Pedidos e encomendas | Criar, editar itens/observações/data, excluir, alternar entre os seis estados, confirmar e corrigir finalizações e embalagens, registrar e desfazer acertos e destinar sobras |
+| Pedidos e encomendas | Criar, editar itens/observações/data, excluir, mudar a etapa, receber e entregar com forma de pagamento e desconto opcional, confirmar e corrigir finalizações e embalagens, registrar e desfazer acertos e destinar sobras |
 | Clientes | Criar, editar, excluir quando não houver histórico e consultar pedidos vinculados |
 | Automações | Consultar regras, números e disparos, salvar uma regra pausada, ativar, pausar e excluir regras inativas |
 | Fidelidade | Consultar saldo, gerar cartão PNG e preparar texto/link de WhatsApp, registrar/desfazer cortesia; não envia mensagens |
@@ -27,7 +27,7 @@ O servidor oferece 60 ferramentas e reutiliza as ações e os cálculos das tela
 
 O campo `caixa.saldo` de `consultar_financeiro` mostra o saldo atual da loja. Entradas, saídas, ajustes e movimentos seguem a data de lançamento no período consultado. Para ver mais de 30 movimentos, passe o último ID em `antesDoMovimento`. O resultado por competência continua separado.
 
-Use `definir_recebimento_pedido` para confirmar o pagamento integral de um pedido de varejo. O crédito exige entrega e recebimento. No iFood, use o líquido informado. A encomenda entra pelo valor do acerto. Compras manuais e itens validados da nota saem uma vez, pelo lote. `definir_pagamento_custo` registra ou desfaz o pagamento de uma competência inteira. Não repita insumos como custos.
+A encomenda entra pelo valor do acerto. Compras manuais e itens validados da nota saem uma vez, pelo lote. `definir_pagamento_custo` registra ou desfaz o pagamento de uma competência inteira. Não repita insumos como custos.
 
 `ajustar_saldo_caixa` recebe o total disponível informado pela loja, o motivo e `caixa.revisao` da consulta. Uma nova movimentação invalida a conferência anterior. Não repita o ajuste sem conferir. A abertura é de R$ 0,00 e os registros antigos não geram lançamentos automáticos.
 
@@ -45,6 +45,13 @@ Cancelar devolve os cookies avulsos e os sabores das caixas ao estoque e as emba
 
 A aba **Entregas** ainda não possui operações implementadas na interface; o MCP permite apenas consultar sua tabela. Rotinas agendadas ficam a cargo do usuário/cliente MCP.
 
+### Recebimento e entrega de varejo
+
+1. Consulte o pedido. Se ele já tem `pagamento_recebido: true` e `forma_pagamento`, use apenas `atualizar_status_pedido` para entregar. Se há cobrança pendente, pergunte se houve desconto extra, quanto foi, como a loja recebeu e se o total final foi recebido. O combinado no WhatsApp e o envio de um link não comprovam pagamento.
+2. Para receber e entregar em uma gravação, use `definir_recebimento_pedido` com `id`, `versao` copiada de `updated_at`, `recebido: true`, `entregar: true`, `valor`, `formaPagamento` e o `desconto` extra em reais, se houver. As formas são `pix`, `dinheiro`, `credito`, `debito`, `link_cartao`, `transferencia` e `ifood`. A entrega pode disparar regras ativas de WhatsApp.
+3. Use em `valor` o `valor_liquido_recebido` ou, se nulo, o `valor_total` **antes** do novo desconto. Para R$ 80,00 com R$ 7,55 de desconto, envie `valor: 80` e `desconto: 7.55`. O caixa recebe R$ 72,45. Confira o valor retornado. Se o pedido mudou, consulte-o de novo antes de prosseguir.
+4. Para pagamento antecipado, omita `entregar`. O valor só entra no caixa na entrega. Para desfazer, reabra primeiro o pedido entregue com autorização da loja e envie `recebido: false` com o valor atual e a versão consultada. Isso remove a forma e o desconto e restaura o valor original.
+
 ### Embalagens no pedido
 
 1. Use `consultar` com `entidade: "pedidos"` e identifique uma única venda. Confira `embalagem.estado`, `embalagem.revisao` e `pedido_embalagens`. Ao cadastrar um pedido, envie embalagens apenas se a equipe já confirmou o uso. A baixa é imediata e dispensa nova confirmação.
@@ -52,7 +59,7 @@ A aba **Entregas** ainda não possui operações implementadas na interface; o M
 3. Envie `confirmar_embalagens_pedido` com `pedidoId`, `revisao` e `embalagens`. Para “usei dois saquinhos e uma sacola P”, envie dois itens com `insumo_id` e `quantidade` inteira total de 2 e 1. Para “sem embalagem”, envie `embalagens: []` e `semEmbalagem: true`. Confira o pedido após gravar.
 4. Em `confirmada` ou `sem_embalagem`, corrija só a pedido da equipe. Isso vale inclusive para retiradas antigas com revisão zero. Use `corrigir: true`, a revisão consultada e os totais de todos os tipos, somando os lotes do mesmo insumo. O estoque muda pela diferença. Se a revisão mudar, consulte novamente. Em `devolvidas`, o cancelamento já devolveu as embalagens aos lotes.
 
-Entregar o pedido preserva a escolha de embalagens. Confirmá-las preserva a etapa e as finalizações. A versão 1.4.0 usa a operação de estoque já instalada na versão anterior. Publique o app e atualize as ferramentas do cliente MCP.
+Entregar o pedido preserva a escolha de embalagens. Confirmá-las preserva a etapa e as finalizações.
 
 ### Finalizações no pedido
 
@@ -72,6 +79,8 @@ Para disparar na criação de uma venda de varejo, informe `ao_criar: true` e `e
 Use `ativar_automacao` com o ID e `ativa: true` apenas com autorização expressa para disparos reais. Para pausar, use `ativa: false`. `excluir_automacao` só remove regras pausadas e preserva o histórico. Criar ou mover um pedido para a etapa de uma regra ativa pode enviar uma mensagem. Veja [configuração do Chat](CHAT.md).
 
 ## Ativação em produção
+
+Para atualizar da versão 1.4.0 para a 1.5.0, aplique [a migração de forma de pagamento](./supabase/migrations/20261228195143_forma_pagamento_entrega.sql) após a do caixa, imediatamente antes de publicar o CRM. Atualize as ferramentas do cliente MCP. A versão anterior não envia a forma exigida pelo banco. O histórico e o saldo de abertura permanecem intactos.
 
 1. No Supabase, aplique `supabase/migrations/20261105221328_crm_mcp_atomic_writes.sql` **antes de publicar o app**. Aplique também a migração `20261121184233_embalagens_pedido.sql` antes de publicar as alterações de embalagens. Ela preserva o custo de receita que o Financeiro calculava para os pedidos existentes. A nova interface também passa a usar essas funções para receitas e criação de pedidos. Se faltar estoque, o pedido é recusado e a transação é desfeita. Aplique `20261226044639_caixa_atual.sql` após inventário, equipe e encomendas e antes da versão com caixa. Para o detalhe de pedidos e a margem, aplique `20261227161746_confirmar_embalagens_margem.sql` após essas migrações e antes de publicar o app. Para separar a base das finalizações, siga a [conferência de estoque e a ordem das duas migrações](./FINALIZACOES.md).
 2. Em **Authentication → OAuth Server**, habilite OAuth. Configure a Site URL como `https://admin.sigaseucookie.com.br` e o Authorization Path como `/oauth/consent`. A tela de consentimento está incluída no código.

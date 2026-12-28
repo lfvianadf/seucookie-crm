@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { competenciaDe, mesValido, type Periodo } from "@/lib/competencia";
+import { camposRecebimento, FORMAS_PAGAMENTO, type FormaPagamento } from "@/lib/pagamento";
 import { createClient } from "@/lib/supabase/server";
 
 const valorMonetario = z.number().nonnegative().max(999_999_999_999.99)
@@ -35,20 +36,53 @@ export async function ajustarSaldoCaixa(saldo: number, motivo: string, revisao: 
   return { saldo: data, erro: null };
 }
 
-export async function definirRecebimentoPedido(id: string, recebido: boolean, valor: number, versao?: string) {
+export async function definirRecebimentoPedido({ id, recebido, valor, versao, formaPagamento, desconto = 0, entregar = false }: {
+  id: string;
+  recebido: boolean;
+  valor: number;
+  versao?: string;
+  formaPagamento?: FormaPagamento;
+  desconto?: number;
+  entregar?: boolean;
+}) {
   if (!z.uuid().safeParse(id).success || typeof recebido !== "boolean" || !valorMonetario.safeParse(valor).success || valor <= 0) {
     return { erro: "Confira o pedido e o valor recebido." };
   }
+  if (recebido && (typeof formaPagamento !== "string" || !Object.hasOwn(FORMAS_PAGAMENTO, formaPagamento))) {
+    return { erro: "Informe a forma de pagamento para confirmar o recebimento." };
+  }
+  if (!valorMonetario.safeParse(desconto).success || desconto >= valor) {
+    return { erro: "Confira o desconto. Ele precisa ser menor que o valor a receber." };
+  }
+  if (!recebido && (formaPagamento !== undefined || desconto || entregar)) {
+    return { erro: "Para desfazer o recebimento, omita a forma de pagamento, o desconto e a entrega." };
+  }
+  if (typeof entregar !== "boolean" || ((entregar || desconto > 0) && !versao) ||
+      (versao !== undefined && !z.iso.datetime({ offset: true }).safeParse(versao).success)) {
+    return { erro: "Consulte o pedido e use a versão atual (updated_at) para registrar a entrega ou o desconto." };
+  }
   const supabase = await createClient();
-  // A confirmação vale somente para o valor que o operador viu na ficha.
-  const consulta = supabase.from("pedidos").update({ pagamento_recebido: recebido })
-    .eq("id", id).eq("tipo_venda", "varejo").neq("status", "cancelado")
+  // Uma única gravação para o valor conferido, inclusive ao receber e entregar juntos.
+  const consulta = supabase.from("pedidos").update({
+    pagamento_recebido: recebido,
+    forma_pagamento: formaPagamento ?? null,
+    ...(desconto > 0 && { desconto }),
+    ...(entregar && { status: "entregue" as const }),
+  }).eq("id", id).eq("tipo_venda", "varejo")
     .or(`valor_liquido_recebido.eq.${valor},and(valor_liquido_recebido.is.null,valor_total.eq.${valor})`);
+  if (!entregar) consulta.neq("status", "cancelado");
   if (versao) consulta.eq("updated_at", versao);
-  const { data, error } = await consulta.select("id,status,pagamento_recebido,updated_at").maybeSingle();
+  const { data, error } = await consulta.select(`id,${camposRecebimento}`).maybeSingle();
   if (error || !data) return { erro: error?.message ?? "O pedido mudou. Confira o valor e a etapa antes de continuar." };
   revalidatePath("/pedidos");
   revalidatePath("/financeiro");
+  if (entregar || desconto > 0 || !recebido) {
+    for (const rota of ["/clientes", "/okrs", "/metricas", "/"]) revalidatePath(rota);
+  }
+  if (entregar) {
+    revalidatePath("/produtos");
+    revalidatePath("/insumos", "layout");
+  }
   return { pedido: data, erro: null };
 }
 

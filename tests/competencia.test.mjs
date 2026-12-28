@@ -2,8 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   dataLocal, datasDoPeriodo, inicioDaSemana, instanteProducao, mesDe, mesesInterceptados, parcelaNoPeriodo, periodoDaMeta, periodoDasDatas,
-  referenciaMeta, rotuloMeta,
+  periodoDosPedidos, referenciaMeta, rotuloMeta,
 } from "../src/lib/competencia.ts";
+
+test("Pedidos abre o dia de Fortaleza e só usa o mês se solicitado", () => {
+  const antes = new Date("2027-01-01T02:59:59.999Z");
+  for (const mes of [undefined, "inválido", "2026-13", ["2026-12"]]) {
+    const periodo = periodoDosPedidos(mes, antes);
+    assert.equal(periodo.mes, undefined);
+    assert.equal(periodo.inicio.toISOString(), "2026-12-31T03:00:00.000Z");
+    assert.equal(periodo.fim.toISOString(), "2027-01-01T03:00:00.000Z");
+  }
+  const meiaNoite = new Date("2027-01-01T03:00:00Z");
+  assert.deepEqual(periodoDosPedidos(undefined, meiaNoite).inicio, meiaNoite);
+  assert.deepEqual(datasDoPeriodo(periodoDosPedidos("2026-12", meiaNoite)), { inicio: "2026-12-01", fim: "2026-12-31" });
+});
 
 test("o ano respeita a meia-noite de Fortaleza e inclui fevereiro bissexto", () => {
   const ano = periodoDaMeta("2028");

@@ -51,6 +51,12 @@ export function intervaloDoMes(mes: string): Periodo {
 
 export const periodoDoMes = intervaloDoMes;
 
+export function periodoDosPedidos(mes: unknown, agora = new Date()) {
+  if (mesValido(mes)) return { mes, ...intervaloDoMes(mes) };
+  const hoje = dataLocal(agora);
+  return { mes: undefined, ...periodoDasDatas(hoje, hoje)! };
+}
+
 // A semana da loja vai da segunda ao domingo, mesmo na virada do ano.
 export function inicioDaSemana(data: unknown, deslocamento = 0) {
   if (typeof data !== "string") return null;

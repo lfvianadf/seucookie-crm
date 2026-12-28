@@ -7,6 +7,7 @@ import { diaChat } from "@/lib/chat";
 import { createClient } from "@/lib/supabase/client";
 import { formatarMoeda, instrucaoChat } from "@/lib/formatacao";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/pedido-status";
+import { FORMAS_PAGAMENTO } from "@/lib/pagamento";
 import { ORIGEM_LABEL } from "@/lib/pedido-origem";
 import { IconButton } from "../ui/icon-button";
 import { Badge } from "../ui/badge";
@@ -21,7 +22,7 @@ export const PedidoAtendimento = dynamic(() => import("./pedido-atendimento"), {
 async function consultar(cliente: string) {
   const db = createClient();
   function vendas() {
-    return db.from("pedidos").select("id,origem,status,valor_total,data_pedido,observacoes,pagamento_recebido,link_cartao_enviado_em,pedido_itens(quantidade,produtos(nome))")
+    return db.from("pedidos").select("id,origem,status,valor_total,data_pedido,observacoes,pagamento_recebido,forma_pagamento,link_cartao_enviado_em,pedido_itens(quantidade,produtos(nome))")
       .eq("cliente_id", cliente).eq("tipo_venda", "varejo").order("data_pedido",{ ascending:false }).order("id",{ ascending:false });
   }
   const [abertos, anteriores] = await Promise.all([
@@ -79,7 +80,7 @@ export function PedidosCliente({ cliente, revisao, aoAlterar }: {
         <span className="flex flex-wrap items-center justify-between gap-1 text-xs text-neutro-500">
           <span>#{p.id.slice(0,8)}</span>
           {cobrar ? <span className="font-semibold text-atencao-text">A receber</span> :
-            p.pagamento_recebido && <span className="font-semibold text-salvia-text">Pago</span>}
+            p.pagamento_recebido && <span className="font-semibold text-salvia-text">Pago{p.forma_pagamento && ` · ${FORMAS_PAGAMENTO[p.forma_pagamento]}`}</span>}
         </span>
       </button>;
     })}

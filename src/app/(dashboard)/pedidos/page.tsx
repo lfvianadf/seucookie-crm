@@ -7,7 +7,7 @@ import { NovoPedidoModal } from "@/components/novo-pedido-modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { camposPedido, catalogoVarejo } from "@/lib/pedido-varejo";
 import { todas } from "@/lib/supabase/todas";
-import { mesAtual, intervaloDoMes, mesValido } from "@/lib/competencia";
+import { periodoDosPedidos } from "@/lib/competencia";
 
 export default async function PedidosPage({
   searchParams,
@@ -17,8 +17,7 @@ export default async function PedidosPage({
   const { mes: mesParam, novo, etapa } = await searchParams;
   const fila = z.enum(["novo", "em_producao", "pronto", "saiu_entrega", "pagamento"]).safeParse(etapa).data;
   const clienteId = z.uuid().safeParse(novo).data;
-  const mes = mesValido(mesParam) ? mesParam : mesAtual();
-  const { inicio, fim } = intervaloDoMes(mes);
+  const { mes, inicio, fim } = periodoDosPedidos(mesParam);
 
   const supabase = await createClient();
 
@@ -54,7 +53,8 @@ export default async function PedidosPage({
         }
       />
 
-      <PedidosKanban key={fila} fila={fila} mes={mes} pedidosIniciais={pedidos} {...catalogo} />
+      <PedidosKanban key={fila} fila={fila} mes={mes} fimDoDia={fila || mes ? undefined : +fim}
+        pedidosIniciais={pedidos} {...catalogo} />
     </div>
   );
 }

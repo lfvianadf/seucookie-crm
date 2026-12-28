@@ -10,6 +10,8 @@ import { pedidoLegado } from "@/lib/margem-pedido";
 import { CustosDoPedido } from "@/components/embalagens-pedido";
 import { WhatsAppPedido } from "@/components/whatsapp-pedido";
 import { definirRecebimentoPedido } from "@/lib/actions/caixa";
+import { FORMAS_PAGAMENTO, totalComDesconto, type FormaPagamento } from "@/lib/pagamento";
+import { ConfirmarRecebimento } from "./confirmar-recebimento";
 import { Confirmacao } from "@/components/confirmacao";
 import { Modal } from "@/components/modal";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +52,8 @@ export type Pedido = CustosPedido & {
   valor_total: number;
   valor_liquido_recebido: number | null;
   pagamento_recebido: boolean | null;
+  forma_pagamento: FormaPagamento | null;
+  desconto: number;
   link_cartao_enviado_em: string | null;
   observacoes: string | null;
   data_pedido: string;
@@ -159,6 +163,8 @@ export function PedidoDetalheModal({
     setProdutoParaAdicionar("");
   }
 
+  const subtotalEdicao = itensEdicao.reduce((soma, i) => soma + i.quantidade * i.preco_unitario, 0);
+
   function salvarEdicao() {
     if (!pedido) return;
     setErro(null);
@@ -178,9 +184,11 @@ export function PedidoDetalheModal({
       return;
     }
 
-    const novoValorTotal = itensEdicao.reduce((soma, i) => soma + i.quantidade * i.preco_unitario, 0);
+    const novoValorTotal = totalComDesconto(subtotalEdicao, pedido.desconto);
     if (pedido.pagamento_recebido && Math.round(novoValorTotal * 100) !== Math.round(pedido.valor_total * 100)) {
-      setErro("Desfaça o recebimento antes de alterar o valor do pedido.");
+      setErro(pedido.status === "entregue"
+        ? "Reabra o pedido e desfaça o recebimento antes de alterar o valor."
+        : "Desfaça o recebimento antes de alterar o valor do pedido.");
       return;
     }
 
@@ -285,7 +293,7 @@ export function PedidoDetalheModal({
             )}
           </div>
 
-          {!modoEdicao && pedido.status !== "cancelado" && <Recebimento pedido={pedido} atualizar={onUpdated} bloqueado={atualizando} />}
+          {!modoEdicao && pedido.status !== "cancelado" && <Recebimento key={pedido.updated_at} pedido={pedido} atualizar={onUpdated} bloqueado={atualizando} />}
 
           {modoEdicao && combinar && <div className="rounded-xl border border-border p-4">
             <CondicoesPedido entrega={entrega} pagamento={pagamento} escolherEntrega={escolherEntrega} escolherPagamento={escolherPagamento} />
@@ -453,18 +461,23 @@ export function PedidoDetalheModal({
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-border pt-4">
-            <span className="text-sm font-medium text-berinjela">
-              {!modoEdicao && pedido.origem === "ifood" && pedido.valor_liquido_recebido != null
-                ? "Valor do pedido"
-                : "Total"}
-            </span>
-            <span className="text-base font-semibold text-berinjela">
-              {formatarMoeda(modoEdicao
-                ? itensEdicao.reduce((s, i) => s + i.quantidade * i.preco_unitario, 0)
-                : Number(pedido.valor_total)
-              )}
-            </span>
+          <div className="space-y-2 border-t border-border pt-4 text-sm">
+            {pedido.desconto > 0 && <>
+              <div className="flex justify-between gap-2 text-neutro-700">
+                <span>Subtotal</span><span>{formatarMoeda(modoEdicao ? subtotalEdicao : pedido.valor_total + pedido.desconto)}</span>
+              </div>
+              <div className="flex justify-between gap-2 text-neutro-700">
+                <span>Desconto</span><span>− {formatarMoeda(pedido.desconto)}</span>
+              </div>
+            </>}
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">
+                {!modoEdicao && pedido.origem === "ifood" && pedido.valor_liquido_recebido != null ? "Valor do pedido" : "Total"}
+              </span>
+              <span className="text-base font-semibold">
+                {formatarMoeda(modoEdicao ? totalComDesconto(subtotalEdicao, pedido.desconto) : pedido.valor_total)}
+              </span>
+            </div>
           </div>
 
           {!modoEdicao && pedido.origem === "ifood" && pedido.valor_liquido_recebido != null && (
@@ -511,20 +524,20 @@ function Recebimento({ pedido, atualizar, bloqueado }: { pedido: Pedido; atualiz
   if (valor <= 0) return null;
   const pago = pedido.pagamento_recebido;
   const entregue = pedido.status === "entregue";
-  const titulo = pago ? "Desfazer recebimento" : "Confirmar recebimento";
+  const forma = pedido.forma_pagamento && FORMAS_PAGAMENTO[pedido.forma_pagamento];
   const detalhe = pago
-    ? entregue ? "Valor incluído no caixa." : "Entra no caixa ao entregar o pedido."
+    ? entregue ? "Valor incluído no caixa. Para desfazer, reabra o pedido." : "Entra no caixa ao entregar o pedido."
     : pago === null ? "Pedido anterior à abertura do caixa."
-    : entregue ? "Aguardando confirmação para entrar no caixa." : "O caixa só muda após a entrega e o pagamento.";
+    : entregue ? "Aguardando confirmação para entrar no caixa." : "Confirme o recebimento antes da entrega ou ao entregar.";
 
-  function salvar() {
+  function desfazer() {
     setErro("");
     iniciar(async () => {
       try {
-        const resposta = await definirRecebimentoPedido(pedido.id, !pago, valor, pedido.updated_at);
+        const resposta = await definirRecebimentoPedido({ id: pedido.id, recebido: false, valor, versao: pedido.updated_at });
         if (resposta.erro) return setErro(resposta.erro);
         if (resposta.pedido) atualizar({ ...pedido, ...resposta.pedido });
-        toast(pago ? "Recebimento desfeito" : "Pagamento confirmado");
+        toast("Recebimento desfeito");
       } catch {
         setErro("Não foi possível confirmar a alteração. Atualize o pedido antes de tentar novamente.");
       }
@@ -549,12 +562,16 @@ function Recebimento({ pedido, atualizar, bloqueado }: { pedido: Pedido; atualiz
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-48">
           <p className={`flex items-center gap-2 text-sm font-semibold ${pago ? "text-salvia-text" : ""}`}>
-            <Wallet className="size-4 shrink-0" />{pago ? "Pago" : "Pagamento"} · {formatarMoeda(valor)}
+            <Wallet className="size-4 shrink-0" />{pago ? "Pago" : "Pagamento"}{forma && ` · ${forma}`} · {formatarMoeda(valor)}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-neutro-500">{detalhe}</p>
+          <p className="mt-1 text-xs leading-relaxed text-neutro-500">
+            {pedido.desconto > 0 && `Desconto de ${formatarMoeda(pedido.desconto)} aplicado. `}{detalhe}
+          </p>
         </div>
-        <Button variant={pago || pago === null ? "ghost" : "secondary"} size="sm" disabled={bloqueado} loading={pendente}
-          className="max-sm:w-full" onClick={() => confirmar(true)}>{titulo}</Button>
+        {(!pago || !entregue || !forma) && <Button variant={pago ? "ghost" : "secondary"} size="sm" disabled={bloqueado} loading={pendente}
+          className="max-sm:w-full" aria-haspopup="dialog" onClick={() => confirmar(true)}>
+          {!pago ? "Confirmar recebimento" : entregue ? "Informar forma de pagamento" : "Desfazer recebimento"}
+        </Button>}
       </div>
       {erro && <p role="alert" className="mt-2 text-sm text-erro-text">{erro}</p>}
       {cartao && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
@@ -571,16 +588,14 @@ function Recebimento({ pedido, atualizar, bloqueado }: { pedido: Pedido; atualiz
           "Marque somente se já enviou o link. O CRM mantém o pagamento em aberto e não envia nenhuma mensagem.",
         botao: enviado ? "Desfazer marcação" : "Já enviei", confirmar: salvarLink,
       }} />}
-      {confirmando && <Confirmacao fechar={() => confirmar(false)} acao={{
-        titulo: titulo + " de " + formatarMoeda(valor) + "?",
-        texto: pago
-          ? entregue ? "O valor será estornado do caixa. O pedido continuará entregue." : "O pedido voltará a aguardar pagamento."
-          : pago === null ? "Este pedido é anterior à abertura. Só confirme se o dinheiro foi recebido agora e ainda não faz parte do saldo."
-          : entregue ? "Confirme apenas se o dinheiro já entrou. O valor será somado ao caixa agora." : "O pagamento ficará registrado e entrará no caixa quando o pedido for entregue.",
-        botao: pago ? "Desfazer recebimento" : "Já recebi",
-        destrutiva: !!pago,
-        confirmar: salvar,
-      }} />}
+      {confirmando && (pago && !entregue
+        ? <Confirmacao fechar={() => confirmar(false)} acao={{
+            titulo: "Desfazer recebimento de " + formatarMoeda(valor) + "?",
+            texto: "O pedido voltará a aguardar pagamento e a forma registrada será removida."
+              + (pedido.desconto > 0 ? ` O desconto de ${formatarMoeda(pedido.desconto)} será retirado.` : ""),
+            botao: "Desfazer recebimento", destrutiva: true, confirmar: desfazer,
+          }} />
+        : <ConfirmarRecebimento pedido={pedido} atualizar={atualizar} fechar={() => confirmar(false)} />)}
     </div>
   );
 }

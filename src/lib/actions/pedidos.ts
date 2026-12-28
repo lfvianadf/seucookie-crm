@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { temAcertoRegistrado } from "@/lib/encomenda";
+import { camposRecebimento, totalComDesconto } from "@/lib/pagamento";
 import { encontrarOuCriarCliente } from "@/lib/actions/clientes";
 import type { PedidoOrigem, PedidoStatus, PedidoTipoVenda } from "@/lib/types/database";
 
@@ -96,7 +97,7 @@ export async function atualizarStatusPedido(id: string, status: PedidoStatus, ve
   const consulta = supabase.from("pedidos").update({ status }).eq("id", id);
   // Evita que uma ficha antiga reverta um pagamento ou uma etapa de outro atendente.
   if (versao) consulta.eq("updated_at",versao);
-  const { data, error } = await consulta.select("tipo_venda,status,pagamento_recebido,updated_at,link_cartao_enviado_em").single();
+  const { data, error } = await consulta.select(`tipo_venda,${camposRecebimento}`).single();
   if (error) throw error;
   revalidatePath("/clientes");
   revalidatePath("/okrs");
@@ -128,22 +129,20 @@ export async function atualizarPedido(params: {
   }
   const supabase = await createClient();
 
-  const { data: itensAtuais, error: itensAtuaisError } = await supabase
-    .from("pedido_itens")
-    .select("id, produto_id, quantidade, preco_unitario")
-    .eq("pedido_id", pedidoId);
-
-  if (itensAtuaisError) throw itensAtuaisError;
+  const { data: pedido } = await supabase.from("pedidos")
+    .select("desconto, updated_at, pedido_itens(id, produto_id, quantidade, preco_unitario)")
+    .eq("id", pedidoId).single().throwOnError();
+  const itensAtuais = pedido.pedido_itens;
 
   const idsRecebidos = itens.flatMap((item) => item.id ? [item.id] : []);
   if (new Set(idsRecebidos).size !== idsRecebidos.length) throw new Error("Um item não pode aparecer duas vezes na edição.");
   for (const item of itens.filter((i) => i.id)) {
-    const atual = itensAtuais?.find((i) => i.id === item.id);
+    const atual = itensAtuais.find((i) => i.id === item.id);
     if (!atual || atual.produto_id !== item.produto_id) throw new Error("O item não pertence ao pedido ou teve seu produto alterado.");
   }
 
   // A edição grava o cabeçalho antes das linhas. Rejeite a mistura antes da primeira escrita.
-  if (itens.some(item => !item.id || item.quantidade > (itensAtuais?.find(i => i.id === item.id)?.quantidade ?? 0))) {
+  if (itens.some(item => !item.id || item.quantidade > (itensAtuais.find(i => i.id === item.id)?.quantidade ?? 0))) {
     const { data: anteriores } = await supabase.from("pedido_custos_receita").select("produto_id")
       .eq("pedido_id", pedidoId).is("sugestoes_finalizacao", null).limit(1).throwOnError();
     if (anteriores.length) throw new Error("Registre as unidades adicionais em um novo pedido.");
@@ -159,7 +158,7 @@ export async function atualizarPedido(params: {
     observacoes: string | null;
     data_entrega_prevista?: string | null;
   } = {
-    valor_total: valorTotal,
+    valor_total: totalComDesconto(valorTotal, pedido.desconto),
     observacoes: observacoes || null,
   };
   // undefined = campo não fazia parte da edição (pedido de varejo não tem
@@ -168,8 +167,8 @@ export async function atualizarPedido(params: {
     dadosAtualizados.data_entrega_prevista = dataEntregaPrevista;
   }
 
-  const consulta = supabase.from("pedidos").update(dadosAtualizados).eq("id", pedidoId);
-  if (params.versao) consulta.eq("updated_at", params.versao);
+  const consulta = supabase.from("pedidos").update(dadosAtualizados).eq("id", pedidoId)
+    .eq("updated_at", params.versao ?? pedido.updated_at);
   const { data: alterado, error: updateError } = await consulta.select("updated_at,link_cartao_enviado_em").maybeSingle();
   if (updateError) throw new Error(updateError.message);
   if (!alterado) throw new Error("O pedido mudou. Confira a ficha antes de editar.");
@@ -179,10 +178,10 @@ export async function atualizarPedido(params: {
   // produto_id não identifica um item de forma única. Boxes não são
   // editáveis aqui (composição fica intocada); só cookies podem ser
   // adicionados/alterados/removidos na edição.
-  const idsAtuais = new Set((itensAtuais ?? []).map((i) => i.id));
+  const idsAtuais = new Set(itensAtuais.map((i) => i.id));
   const idsNovos = new Set(itens.filter((i) => i.id).map((i) => i.id));
 
-  const paraRemover = (itensAtuais ?? []).filter((i) => !idsNovos.has(i.id));
+  const paraRemover = itensAtuais.filter((i) => !idsNovos.has(i.id));
   const paraInserir = itens.filter((i) => !i.id);
   const paraAtualizar = itens.filter((i) => i.id && idsAtuais.has(i.id));
 

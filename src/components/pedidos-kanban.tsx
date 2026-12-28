@@ -9,10 +9,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { ArrowUpRight, ClipboardList, Columns3, List, MapPin } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ClipboardList, Columns3, List, MapPin } from "lucide-react";
 import { atualizarStatusPedido } from "@/lib/actions/pedidos";
 import { useToast } from "@/components/ui/toast";
 import { Confirmacao, type Acao } from "./confirmacao";
+import { ConfirmarRecebimento } from "./confirmar-recebimento";
 import { SeletorMes } from "./seletor-mes";
 import { Avatar } from "./ui/avatar";
 import { Busca } from "./ui/busca";
@@ -32,6 +33,8 @@ import type { PedidoStatus, TipoProduto } from "@/lib/types/database";
 import { formatarItemPedido, formatarMoeda, textoParaBusca, instrucaoChat } from "@/lib/formatacao";
 
 import { normalizarTelefone } from "@/lib/telefone";
+import { dataLocal } from "@/lib/competencia";
+import { FORMAS_PAGAMENTO, precisaConfirmarEntrega } from "@/lib/pagamento";
 
 const PedidoDetalheModal = dynamic(() => import("./pedido-detalhe-modal").then(m => m.PedidoDetalheModal), { ssr: false });
 const dataCurta = new Intl.DateTimeFormat("pt-BR", {
@@ -41,7 +44,9 @@ const dataCurta = new Intl.DateTimeFormat("pt-BR", {
 function SituacaoPagamento({ pedido }: { pedido: Pedido }) {
   if (pedido.status === "cancelado" || pedido.pagamento_recebido == null ||
       (pedido.valor_liquido_recebido ?? pedido.valor_total) <= 0) return null;
-  if (pedido.pagamento_recebido) return <span className="mt-1 block text-xs font-semibold text-salvia-text">Pagamento recebido</span>;
+  if (pedido.pagamento_recebido) return <span className="mt-1 block text-xs font-semibold text-salvia-text">
+    {pedido.forma_pagamento ? `Pago · ${FORMAS_PAGAMENTO[pedido.forma_pagamento]}` : "Pagamento recebido"}
+  </span>;
   if (pedido.status === "entregue") return <span className="mt-1 block text-xs font-semibold text-atencao-text">Pagamento pendente</span>;
   return null;
 }
@@ -50,13 +55,15 @@ type Produto = { id: string; nome: string; preco: number; tipo_produto: TipoProd
 
 export function PedidosKanban({
   mes,
+  fimDoDia,
   fila,
   pedidosIniciais,
   produtos,
   embalagens,
   finalizacoes,
 }: {
-  mes: string;
+  mes?: string;
+  fimDoDia?: number;
   fila?: PedidoStatus | "pagamento";
   pedidosIniciais: Pedido[];
   embalagens: EmbalagemDisponivel[];
@@ -64,9 +71,16 @@ export function PedidosKanban({
   produtos: Produto[];
 }) {
   const router = useRouter();
+  const hoje = fimDoDia ? dataLocal(new Date(fimDoDia - 1)) : undefined;
+  useEffect(() => {
+    if (!fimDoDia) return;
+    const virada = setTimeout(() => router.refresh(), fimDoDia - Date.now());
+    return () => clearTimeout(virada);
+  }, [fimDoDia, router]);
+
   useEffect(() => {
     const supabase = createClient();
-    // Busca a venda completa após o commit, mantendo o mês e o filtro da tela.
+    // Busca a venda completa após o commit, mantendo o período e o filtro da tela.
     let timer: ReturnType<typeof setTimeout>;
     function recarregar() {
       clearTimeout(timer);
@@ -142,10 +156,16 @@ export function PedidosKanban({
   const toast = useToast();
 
   const [confirmacao, confirmar] = useState<Acao | null>(null);
+  const [entrega, confirmarEntrega] = useState<Pedido | null>(null);
+
+  function atualizar(pedido: Pedido) {
+    setPedidos(lista => lista.map(p => p.id === pedido.id ? pedido : p));
+  }
 
   function moverPedido(id: string, status: PedidoStatus) {
     const pedido = pedidos.find(p => p.id === id);
     if (!pedido || pedido.status === status) return;
+    if (status === "entregue" && precisaConfirmarEntrega(pedido)) return confirmarEntrega(pedido);
     const aviso = confirmarMudanca(pedido, status);
     const mudar = () => atualizarEtapa(pedido, status);
     if (aviso) confirmar({ ...aviso, confirmar: mudar });
@@ -182,14 +202,30 @@ export function PedidosKanban({
               <strong className="text-base">{fila === "pagamento" ? "Entregues com pagamento pendente" : STATUS_LABEL[fila]}</strong>
               <span className="text-xs text-neutro-500">Todos os meses</span>
             </div>
-          ) : <SeletorMes mes={mes} />}
+          ) : mes ? (
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+              <SeletorMes mes={mes} />
+              <Link href="/pedidos" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-rosa hover:bg-berinjela-50">Ver hoje</Link>
+            </div>
+          ) : hoje && (
+            <div className="flex items-center justify-between gap-3 max-sm:w-full">
+              <span className="inline-flex items-center gap-2 text-sm font-bold">
+                <CalendarDays aria-hidden className="size-4" />
+                Hoje, {hoje.slice(5).split("-").reverse().join("/")}
+              </span>
+              <Link href={`/pedidos?mes=${hoje.slice(0, 7)}`} prefetch={false}
+                className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-rosa hover:bg-berinjela-50">
+                Ver mês
+              </Link>
+            </div>
+          )}
           <div className="min-w-0 flex-1 basis-60">
             <Busca label="Nome, telefone, produto ou #pedido" placeholder="Buscar pedido ou cliente" valor={busca} onChange={setBusca} />
           </div>
         </div>
         {fila ? (
           <Link href="/pedidos" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-strong bg-white px-4 text-sm font-semibold transition-colors hover:bg-berinjela-50">
-            Ver pedidos do mês
+            Ver pedidos de hoje
           </Link>
         ) : (
           <div role="group" aria-label="Exibição dos pedidos" className="grid grid-cols-2 rounded-xl border border-border bg-white p-1 text-[13px] font-semibold shadow-sm max-sm:w-full">
@@ -205,7 +241,7 @@ export function PedidosKanban({
       </div>
 
       {!filtrados.length ? (
-        <EmptyState icon={ClipboardList} title={termo ? "Nenhum pedido encontrado." : fila === "pagamento" ? "Nenhum pagamento pendente." : fila ? "Nenhum pedido nessa etapa." : "Nenhum pedido neste mês."}
+        <EmptyState icon={ClipboardList} title={termo ? "Nenhum pedido encontrado." : fila === "pagamento" ? "Nenhum pagamento pendente." : fila ? "Nenhum pedido nessa etapa." : mes ? "Nenhum pedido neste mês." : "Nenhum pedido hoje."}
           action={termo ? <Button variant="secondary" onClick={() => setBusca("")}>Limpar busca</Button> : undefined} />
       ) : modo === "lista" ? (
         <section className="overflow-hidden rounded-[1.25rem] border border-border bg-white shadow-sm">
@@ -311,6 +347,7 @@ export function PedidosKanban({
       )}
 
       {confirmacao && <Confirmacao acao={confirmacao} fechar={() => confirmar(null)} />}
+      {entrega && <ConfirmarRecebimento entregar pedido={entrega} atualizar={atualizar} fechar={() => confirmarEntrega(null)} />}
       {selecionado && <PedidoDetalheModal key={selecionado.id}
         embalagens={embalagens}
         finalizacoes={finalizacoes}
@@ -322,11 +359,7 @@ export function PedidosKanban({
           setPedidos((prev) => prev.filter((p) => p.id !== id));
           abrir();
         }}
-        onUpdated={(pedidoAtualizado) => {
-          setPedidos((prev) =>
-            prev.map((p) => (p.id === pedidoAtualizado.id ? pedidoAtualizado : p))
-          );
-        }}
+        onUpdated={atualizar}
       />}
     </>
   );
