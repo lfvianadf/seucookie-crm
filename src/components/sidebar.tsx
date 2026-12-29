@@ -141,7 +141,7 @@ export function Sidebar({
     return (
       <Link key={link.href} href={link.href} onClick={onNavigate}
         aria-current={atual ? "page" : undefined} ref={atual ? selecionado : null}
-        className={`group relative flex min-h-11 shrink-0 items-center gap-3 overflow-hidden rounded-xl px-4 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2 ${
+        className={`group relative flex min-h-11 computador:min-w-13 shrink-0 items-center gap-3 overflow-hidden rounded-xl px-4 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2 ${
           link === CONFIG ? "computador:min-h-10" : "computador:max-h-11 computador:min-h-[34px] computador:flex-1 computador:[@media(max-height:600px)]:min-h-[30px]!"} ${
           atual ? "bg-berinjela text-white shadow-sm" : "text-neutro-700 hover:bg-berinjela-50 hover:text-berinjela"}`}>
         <Icon aria-hidden className="size-5 shrink-0 motion-safe:transition-transform motion-safe:group-hover:scale-105" strokeWidth={1.75} />
@@ -155,11 +155,11 @@ export function Sidebar({
     <aside className="menu-lateral flex h-full w-[min(19rem,88vw)] shrink-0 flex-col overflow-hidden border-r border-border bg-white text-berinjela">
       <div className="flex h-20 shrink-0 items-center gap-2.5 px-[18px] computador:[@media(max-height:740px)]:h-16 computador:[@media(max-height:600px)]:h-12">
         <Image
-          src="/logo-mascote.png"
+          src="/mascote.png"
           alt=""
           width={40}
           height={40}
-          className="shrink-0 rounded-full"
+          className="shrink-0"
         />
         <p className="rotulo-menu min-w-0 flex-1 text-xl font-bold tracking-[-0.05em]">Seu Cookie</p>
         {onClose && (
