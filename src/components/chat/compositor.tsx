@@ -180,7 +180,8 @@ export function Compositor({ conversa, config, enviarMensagem, ultimaId, atalhos
   }
 
   return (
-    <form className={`relative shrink-0 space-y-1.5 border-t border-border px-2 pt-3 pb-1.5 sm:px-4 ${arrastando ? "bg-salvia-bg" : "bg-white"}`}
+    <form data-compositor="" data-rascunho={texto || arquivo || gravando || preparando || gerando ? "" : undefined}
+      className={`relative shrink-0 space-y-1.5 border-t border-border px-2 pt-3 pb-1.5 sm:px-4 ${arrastando ? "bg-salvia-bg" : "bg-white"}`}
       onSubmit={(e) => { e.preventDefault(); enviar(); }}
       onDragOver={(e) => { e.preventDefault(); if (!preparando) setArrastando(true); }}
       onDragLeave={() => setArrastando(false)}

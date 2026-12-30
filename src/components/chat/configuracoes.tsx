@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChartNoAxesCombined, BookOpen, Bot, MessagesSquare, Smartphone } from "lucide-react";
+import { Bell, ChartNoAxesCombined, BookOpen, Bot, MessagesSquare, Smartphone } from "lucide-react";
+import { Notificacoes } from "../notificacoes";
 import { chamarChat, type Integracoes } from "@/lib/chat";
 import type { Atalho, BaseConhecimento, Configuracao, Numero } from "@/lib/types/chat";
 import { NumerosWhatsApp } from "./numeros";
@@ -15,6 +16,7 @@ const abas = [
   { id: "agente", titulo: "Agente", icon: Bot },
   { id: "bases", titulo: "Bases de conhecimento", icon: BookOpen },
   { id: "chat", titulo: "Chat", icon: MessagesSquare },
+  { id: "notificacoes", titulo: "Notificações", icon: Bell },
   { id: "indicadores", titulo: "Indicadores", icon: ChartNoAxesCombined },
 ];
 
@@ -40,7 +42,7 @@ export function Configuracoes({ config, numeros, bases, atalhos }: {
     if (id !== ativa) window.history.pushState(null, "", "?aba=" + id);
   }
   return <>
-    <nav aria-label="Configurações de atendimento" className="mb-5 grid grid-cols-2 gap-1.5 max-md:rounded-2xl max-md:bg-berinjela-100/50 max-md:p-1.5 md:flex md:flex-wrap md:gap-x-4 lg:gap-x-6 md:border-b md:border-border-strong">
+    <nav aria-label="Configurações de atendimento" className="mb-5 grid grid-cols-2 gap-1.5 md:grid-cols-3 max-lg:rounded-2xl max-lg:bg-berinjela-100/50 max-lg:p-1.5 lg:flex lg:flex-wrap lg:gap-x-6 lg:border-b lg:border-border-strong">
       {abas.map(({ id, titulo, icon: Icon }) => (
         <a key={id} href={`?aba=${id}`} aria-current={id === ativa ? "page" : undefined}
           onClick={e => {
@@ -48,7 +50,7 @@ export function Configuracoes({ config, numeros, bases, atalhos }: {
             e.preventDefault();
             mudar(id);
           }}
-          className="inline-flex min-h-12 items-center justify-center gap-2 px-2 py-2 text-center text-[13px] font-medium text-neutro-500 transition-colors hover:text-berinjela aria-[current=page]:font-bold aria-[current=page]:text-berinjela max-md:last:col-span-2 max-md:rounded-xl max-md:aria-[current=page]:bg-white max-md:aria-[current=page]:shadow-sm md:-mb-px md:border-b-[3px] md:border-transparent md:px-1 md:text-[15px] md:aria-[current=page]:border-rosa">
+          className="inline-flex min-h-12 items-center justify-center gap-2 px-2 py-2 text-center text-[13px] font-medium text-neutro-500 transition-colors hover:text-berinjela aria-[current=page]:font-bold aria-[current=page]:text-berinjela max-lg:rounded-xl max-lg:aria-[current=page]:bg-white max-lg:aria-[current=page]:shadow-sm md:text-[15px] lg:-mb-px lg:border-b-[3px] lg:border-transparent lg:px-1 lg:aria-[current=page]:border-rosa">
           <Icon className="size-[18px] shrink-0" /> {titulo}
         </a>
       ))}
@@ -63,6 +65,7 @@ export function Configuracoes({ config, numeros, bases, atalhos }: {
       <ConfigurarAgente config={config} visivel={ativa === "agente"} integracoes={integracoes} atualizarIntegracoes={setIntegracoes}
         bases={() => mudar("bases")} />
     </div>
+    {ativa === "notificacoes" && <Notificacoes />}
     {ativa === "indicadores" && <Indicadores />}
     {ativa === "bases" && <BasesConhecimento bases={bases} />}
     <div hidden={ativa !== "chat"}>

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Menu } from "lucide-react";
 import { DicaAcao } from "@/components/ui/dica-acao";
 import { Sidebar } from "@/components/sidebar";
+import { Pwa } from "@/components/pwa";
 
 export function DashboardShell({
   userEmail,
@@ -97,7 +98,8 @@ export function DashboardShell({
 
       {/* só o conteúdo rola: a sidebar fica fixa no desktop */}
       <main id="conteudo" inert={open} tabIndex={-1} className={`min-w-0 flex-1 scroll-mt-16 focus:outline-none ${chat ?
-        "min-h-0 overflow-hidden bg-white" : "overflow-x-hidden px-4 py-6 computador:overflow-y-auto computador:p-6 lg:p-8 xl:px-10 xl:py-9 2xl:px-12"}`}>
+        "flex min-h-0 flex-col overflow-hidden bg-white" : "overflow-x-hidden px-4 py-6 computador:overflow-y-auto computador:p-6 lg:p-8 xl:px-10 xl:py-9 2xl:px-12"}`}>
+        <Pwa />
         {children}
       </main>
     </div>

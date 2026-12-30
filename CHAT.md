@@ -11,6 +11,18 @@
 4. Revise [Bases de conhecimento](https://admin.sigaseucookie.com.br/configuracoes?aba=bases). As fontes **Cardápio** e **Pedidos** usam dados atuais. A base **Endereço de retirada** contém somente o endereço a exibir no resumo. Edite as orientações sobre entrega, pagamento e horários nas bases de texto.
 5. Em [Preferências do chat](https://admin.sigaseucookie.com.br/configuracoes?aba=chat), ajuste Enter, leitura para a equipe, prévia de links e assinatura manual.
 
+## Notificações no celular
+
+1. Abra o [CRM](https://admin.sigaseucookie.com.br/) em HTTPS. No iPhone ou iPad com [iOS ou iPadOS 16.4 ou posterior](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), use **Compartilhar → Adicionar à Tela de Início** no Safari. No Android, abra o menu do Chrome e escolha **Adicionar à tela inicial → Instalar**.
+2. Abra pelo ícone, entre na conta da equipe e toque em **Configurar avisos de pedidos e mensagens**. Também dá para abrir [Configurações → Notificações](https://admin.sigaseucookie.com.br/configuracoes?aba=notificacoes) pelo menu ou pelo sino.
+3. Toque em **Ativar notificações** e permita os avisos. Use **Enviar teste** para conferir o aparelho. Se o sistema bloqueou a permissão, libere as notificações do Seu Cookie nos ajustes e volte à tela. Confira também o modo Foco ou Não Perturbe.
+
+Cada aparelho tem sua própria inscrição. **Desativar neste aparelho** mantém os demais. A sessão precisa continuar válida. Depois de sair e entrar de novo, ative os avisos novamente.
+
+O aviso abre o pedido de varejo ou a conversa de WhatsApp, inclusive com o CRM fechado. O primeiro nome pode aparecer na tela bloqueada. O texto das mensagens fica no chat. Edições, importações de histórico, mensagens enviadas pela loja e contatos definidos como destinos internos ficam de fora.
+
+O ícone continua valendo após as publicações. O app instalado verifica a versão ao voltar à tela, ao recuperar a conexão e a cada minuto em primeiro plano. Uma edição ou envio em andamento adia a recarga. Salve e toque em **Atualizar** se aparecer o aviso. O CRM precisa de internet.
+
 ## Conversas e pedidos
 
 O Chat reconhece um único cadastro brasileiro pelo DDD e número, com ou sem o DDI 55 e com ou sem o nono dígito dos celulares compatíveis. Preserva os números fixos e o telefone do cadastro. Se houver mais de uma ficha para o mesmo número, a equipe escolhe o vínculo e o agente fica sem acesso aos pedidos até a duplicidade ser resolvida.
@@ -131,6 +143,14 @@ Para reproduzir em outro ambiente, aplique em ordem as migrações `chat_whatsap
 
 A fila de envios manuais usa um identificador único por mensagem. O servidor confere a conta da loja, reserva esse ID e envia com rastreamento à UAZAPI. A confirmação da fila ainda mantém o status **Enviando**. O webhook atualiza a entrega. Se faltar o recibo, o serviço consulta o rastreamento sem reenviar. O agente também usa a fila e confere os recibos. Os disparos do Kanban aguardam a confirmação do provedor.
 
+### Publicação do Web Push
+
+Aplique a migração `notificacoes_web_push` depois das migrações do chat e publique `supabase functions deploy web-push --no-verify-jwt` no mesmo projeto. A função valida o JWT, a sessão e a equipe para as operações de aparelho. Para os eventos, só aceita o identificador aleatório de uso único que o banco entrega por `pg_net` após o commit. A inscrição fica no esquema privado `push_privado`. Nenhum cliente precisa da chave de serviço.
+
+A primeira consulta autorizada cria as chaves VAPID no Vault em `seucookie-push`. Preserve esse registro nas próximas publicações. A troca da chave exige novas inscrições. Ao trocar o domínio, ajuste a origem permitida em `supabase/functions/web-push/notificacoes.ts`. Verifique a entrega com **Enviar teste**. O provedor pode reter um aviso por até 15 minutos. A entrega depende da rede, da permissão do aparelho e do serviço de push.
+
+O [service worker](https://nextjs.org/docs/app/guides/progressive-web-apps) em `/sw.js` é público e não guarda páginas ou dados do CRM. A versão indicada por `X-CRM-Versao` vem de `VERCEL_DEPLOYMENT_ID` ou `NEXT_DEPLOYMENT_ID`, com um identificador gerado no build como alternativa. Mantenha o domínio, o escopo e o identificador do manifesto estáveis.
+
 ## Credenciais e segurança
 
 A administração cadastra credenciais apenas na tela de Configurações do CRM, em HTTPS. No envio, o navegador passa o valor no corpo da requisição autenticada para a função do Supabase. O campo fica vazio depois de enviar. Quem tem acesso ao dispositivo durante o cadastro pode inspecionar a chave digitada. Use um dispositivo confiável. Nunca cole chaves em conversas, instruções do agente ou bases de conhecimento.
@@ -150,6 +170,8 @@ Para validar sem acesso aos provedores, use Node 24 e o PGlite instalado em uma 
 ```sh
 PGLITE_MODULE=/tmp/seucookie-mcp-check/node_modules/@electric-sql/pglite/dist/index.js node --test tests/*.test.mjs
 deno check --no-lock --node-modules-dir=none --config supabase/functions/chat-whatsapp/deno.json supabase/functions/chat-whatsapp/index.ts
+deno check --no-lock --node-modules-dir=none --config supabase/functions/web-push/deno.json supabase/functions/web-push/index.ts
+deno test --no-lock --node-modules-dir=none --config supabase/functions/web-push/deno.json supabase/functions/web-push/notificacoes_test.ts
 npm run lint
 npm run build
 ```

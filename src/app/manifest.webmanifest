@@ -2,6 +2,8 @@
   "name": "Seu Cookie CRM",
   "short_name": "Seu Cookie",
   "lang": "pt-BR",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f7f5",

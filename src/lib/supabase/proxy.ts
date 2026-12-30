@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { destinoNotificacao } from "@/lib/pwa";
 
 const PUBLIC_PATHS = ["/login"];
 
@@ -14,6 +15,7 @@ export async function updateSession(request: NextRequest) {
   const supabaseUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
   const politica = [
     "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
+    "worker-src 'self'",
     ...(!pathname.startsWith("/oauth/") ? ["form-action 'self'"] : []),
     `connect-src 'self' ${supabaseUrl} ${supabaseUrl.replace(/^http/, "ws")}`,
     `img-src 'self' data: blob: ${supabaseUrl}${cadastro ? "" : " https://*.whatsapp.net https://*.fbcdn.net"}`,
@@ -72,6 +74,8 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
+    const voltar = destinoNotificacao(pathname + request.nextUrl.search);
+    if (voltar) url.searchParams.set("voltar", voltar);
     if (pathname === "/oauth/consent") {
       url.searchParams.set("authorization_id", request.nextUrl.searchParams.get("authorization_id") ?? "");
     }
@@ -79,6 +83,9 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && request.nextUrl.pathname === "/login") {
+    const voltar = destinoNotificacao(request.nextUrl.searchParams.get("voltar"));
+    if (voltar && !request.nextUrl.searchParams.has("authorization_id"))
+      return NextResponse.redirect(new URL(voltar, request.url));
     const url = request.nextUrl.clone();
     url.pathname = request.nextUrl.searchParams.has("authorization_id") ? "/oauth/consent" : "/";
     return NextResponse.redirect(url);

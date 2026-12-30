@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { logout } from "@/lib/actions/auth";
+import { desligarPushLocal } from "@/lib/pwa";
 import { AvisosEquipe } from "./avisos-equipe";
 import { LogoutButton } from "@/components/logout-button";
 
@@ -191,7 +192,7 @@ export function Sidebar({
       </nav>
 
       <div className="flex shrink-0 items-center gap-2 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <form action={logout}><LogoutButton /></form>
+        <form action={logout} onSubmit={() => { void desligarPushLocal().catch(() => {}); }}><LogoutButton /></form>
         <p className="rotulo-menu min-w-0 flex-1 truncate text-right text-xs text-neutro-500" title={userEmail}>{userEmail}</p>
       </div>
     </aside>

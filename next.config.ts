@@ -1,6 +1,22 @@
 import type { NextConfig } from "next";
 
+const deploymentId = process.env.VERCEL_DEPLOYMENT_ID || process.env.NEXT_DEPLOYMENT_ID;
+const versao = deploymentId || crypto.randomUUID();
+
 const nextConfig: NextConfig = {
+  deploymentId,
+  env: { NEXT_PUBLIC_CRM_VERSAO: versao },
+  async headers() {
+    return [{
+      source: "/sw.js",
+      headers: [
+        { key: "Cache-Control", value: "no-store, must-revalidate" },
+        { key: "Content-Security-Policy", value: "default-src 'self'" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-CRM-Versao", value: versao },
+      ],
+    }];
+  },
   // Resolva os links antigos antes que o layout faça as consultas do Operacional.
   async redirects() {
     return [

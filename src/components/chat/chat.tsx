@@ -249,7 +249,8 @@ export function Chat({ config, atalhos: atalhosIniciais, numeros: iniciais, conv
     setOpcoes(null);
   }
   return (
-    <div className="flex h-full min-h-0 overflow-hidden bg-white">
+    <div className="flex h-full min-h-0 overflow-hidden bg-white"
+      data-rascunho={saida.envios.some(m => m.emFila !== undefined || m.erro) ? "" : undefined}>
         <section aria-label="Caixa de entrada" className={`w-full shrink-0 flex-col lg:flex lg:w-[300px] lg:border-r lg:border-border xl:w-[324px] 2xl:w-[356px] ${selecao ? "hidden" : "flex"}`}>
           <header className="flex h-[72px] shrink-0 items-center gap-1 px-4">
             <div className="min-w-0 flex-1">
