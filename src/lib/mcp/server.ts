@@ -55,7 +55,8 @@ const dia = z.iso.date();
 const periodoMeta = { semana: dia.describe("Qualquer dia da semana, de segunda a domingo (YYYY-MM-DD).").optional(), mes: mes.optional(), ano: ano.optional() };
 const tipoCusto = z.enum(["unica", "recorrente", "parcelado"]);
 const custo = z.object({ descricao: nome, valor: dinheiro, tipo: tipoCusto.default("unica"), parcelas: z.number().int().min(2).max(600).nullable().optional() }).strict();
-const metrica = z.enum(["manual", "vendas", "cookies", "pedidos", "lucro"]);
+const metrica = z.enum(["manual", "vendas", "cookies", "pedidos", "encomendas", "cookies_encomenda", "lucro"])
+  .describe("pedidos conta só varejo. encomendas e cookies_encomenda contam encomendas e unidades pela data do pedido, sem cancelamentos. cookies mede produção.");
 const resultadoChave = z.object({ descricao: nome, metrica, alvo: z.number().positive().max(1_000_000_000) }).strict();
 const itemPedido = z.object({ produto_id: id, quantidade, preco_unitario: dinheiro,
   composicao: z.array(z.object({ cookieProdutoId: id, quantidade }).strict()).min(1).max(100).optional(),
@@ -368,7 +369,7 @@ export function createMcpServer() {
   });
   tool("encerrar_custo_mensal", "Define o último mês de cobrança de uma despesa recorrente. Preserva o histórico anterior.", z.object({ id, mes }).strict(), false, async (args) => encerrarCustoMensal(args.id, args.mes));
 
-  tool("cadastrar_okr", "Cria uma meta. Informe só um período, semana (YYYY-MM-DD), mes (YYYY-MM) ou ano (YYYY). Vendas, cookies produzidos, pedidos e lucro são automáticos. O progresso manual é informado pelo usuário.", z.object({ objetivo: nome, ...periodoMeta, resultados: z.array(resultadoChave).min(1).max(100) }).strict(), false, criarOkr);
+  tool("cadastrar_okr", "Cria uma meta. Informe só um período, semana (YYYY-MM-DD), mes (YYYY-MM) ou ano (YYYY). O CRM calcula o progresso de todos os indicadores, exceto o manual.", z.object({ objetivo: nome, ...periodoMeta, resultados: z.array(resultadoChave).min(1).max(100) }).strict(), false, criarOkr);
   tool("atualizar_okr", "Edita objetivo e lista completa de resultados-chave, preservando os IDs dos resultados existentes. Resultados omitidos são excluídos; consulte antes de editar.", z.object({ id, objetivo: nome, ...periodoMeta, resultados: z.array(resultadoChave.extend({ id: id.optional() }).strict()).min(1).max(100) }).strict(), false, async (args) => {
     const client = await createClient();
     const { data: atuais } = await client.from("okr_resultados").select("id").eq("okr_id", args.id).throwOnError();

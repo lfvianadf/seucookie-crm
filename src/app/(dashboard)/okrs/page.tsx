@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, ChartNoAxesColumn, Check, Cookie, Pencil, Plus, ReceiptText, TrendingUp, Wallet } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChartNoAxesColumn, Check, Cookie, Package, PackageOpen, Pencil, Plus, ReceiptText, TrendingUp, Wallet } from "lucide-react";
 import { carregarMetas } from "@/lib/metas";
 import { anoValido, dataLocal, datasDoPeriodo, inicioDaSemana, mesAtual, mesValido, rotuloMes, rotuloMeta } from "@/lib/competencia";
 import { excluirOkr } from "@/lib/actions/okrs";
@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 
 const indicadores = [
   ["vendas", Wallet], ["pedidos", ReceiptText], ["lucro", TrendingUp], ["cookies", Cookie],
+  ["encomendas", Package], ["cookies_encomenda", PackageOpen],
 ] as const;
 
 export default async function OkrsPage({ searchParams }: {

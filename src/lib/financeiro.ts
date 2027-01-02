@@ -1,9 +1,10 @@
 import { todas } from "@/lib/supabase/todas";
 import { createClient } from "@/lib/supabase/server";
-import { calcularMargemPedido, custoItem, resumirMargens, type MargemPedido } from "@/lib/margem-pedido";
+import { calcularMargemPedido, custoItem, resumirMargens } from "@/lib/margem-pedido";
 import { instanteProducao, mesDe, mesesInterceptados, parcelaNoPeriodo, type Periodo } from "@/lib/competencia";
 import { calcularCustoReceita } from "@/lib/receita-custo";
 import { temAcertoRegistrado } from "@/lib/encomenda";
+import { totalEscolhido } from "@/lib/preco-box";
 import type { TipoCusto } from "@/lib/types/database";
 
 export type ResumoCanal = ReturnType<typeof resumirMargens>;
@@ -112,7 +113,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
   const custosPedido = "pedido_custos_receita(produto_id, custo_unitario, sugestoes_finalizacao), pedido_finalizacoes(quantidade, preco_unitario), pedido_finalizacoes_historico(revisao), pedido_embalagens(quantidade, preco_unitario), pedido_embalagens_historico(revisao)";
   const itensPedido = "pedido_itens(produto_id, quantidade, preco_unitario, pedido_item_composicao(cookie_produto_id, quantidade))";
   const [
-    pedidos, acertosDoMes, pendentes, producoes, lotes, perdasDoMes,
+    pedidos, acertosDoMes, encomendas, producoes, lotes, perdasDoMes,
     custosMensais, produtos, receitas, receitaInsumos, insumos,
   ] = await Promise.all([
     // varejo continua por data_pedido; encomenda vem das outras duas
@@ -134,13 +135,11 @@ export async function carregarFinanceiro(periodo: Periodo) {
       .neq("pedidos.status", "cancelado")
       .gte("data", inicio.toISOString())
       .lt("data", fim.toISOString()).order("id")),
-    // toda encomenda não cancelada sem acerto ainda — programada, atrasada
-    // ou já entregue —, sem filtro de mês. Usada tanto pro "a receber"
-    // (só entregue) quanto pro "faturamento estimado" (todas)
+    // As metas usam a data do pedido. O saldo em aberto usa todas as datas.
     todas(supabase
       .from("pedidos")
       .select(
-        `id, valor_total, status, encomenda_acertos(id), ${itensPedido}, ${custosPedido}`
+        `id, data_pedido, valor_total, status, encomenda_acertos(id), ${itensPedido}, ${custosPedido}`
       )
       .eq("tipo_venda", "encomenda")
       .neq("status", "cancelado").order("id")),
@@ -165,15 +164,19 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase.from("insumos").select("*").order("id")),
   ]);
   const meses = new Map(mesesInterceptados(periodo).map(({ mes }) =>
-    [mes, { mes, vendas: 0, pedidos: 0, cookiesProduzidos: 0, lucro: 0 as number | null }]
+    [mes, { mes, vendas: 0, pedidos: 0, encomendas: 0, cookies_encomenda: 0, cookiesProduzidos: 0, lucro: 0 as number | null }]
   ));
 
-  function somarVenda(data: string, { vendas, margem }: MargemPedido) {
-    const linha = meses.get(mesDe(data));
-    if (!linha) return;
-    linha.vendas += vendas;
-    linha.pedidos++;
-    linha.lucro = linha.lucro == null || margem == null ? null : linha.lucro + margem;
+  for (const pedido of encomendas) {
+    const data = new Date(pedido.data_pedido);
+    if (data < inicio || data >= fim) continue;
+    const linha = meses.get(mesDe(data))!;
+    linha.encomendas++;
+    for (const item of pedido.pedido_itens) {
+      // A composição já inclui todas as caixas da linha.
+      linha.cookies_encomenda += item.pedido_item_composicao.length
+        ? totalEscolhido(item.pedido_item_composicao) : item.quantidade;
+    }
   }
 
   let cookiesProduzidos = 0;
@@ -212,7 +215,13 @@ export async function carregarFinanceiro(periodo: Periodo) {
     id: a.pedido_id, data: a.data, encomenda: true, ...calcularMargemPedido(a.pedidos, a),
   }]);
   const margens = [...varejoDoMes, ...encomendasDoMes].sort((a, b) => b.data.localeCompare(a.data));
-  for (const pedido of margens) somarVenda(pedido.data, pedido);
+  for (const { data, vendas, margem, encomenda } of margens) {
+    const linha = meses.get(mesDe(data));
+    if (!linha) continue;
+    linha.vendas += vendas;
+    if (!encomenda) linha.pedidos++;
+    linha.lucro = linha.lucro == null || margem == null ? null : linha.lucro + margem;
+  }
   const varejo = resumirMargens(varejoDoMes);
   const encomenda = resumirMargens(encomendasDoMes);
   const total = resumirMargens(margens);
@@ -240,7 +249,7 @@ export async function carregarFinanceiro(periodo: Periodo) {
   // todas as encomendas não canceladas sem acerto ainda — programada,
   // atrasada ou entregue. temAcertoRegistrado trata o embed vindo como
   // objeto, array ou null (ver comentário na função)
-  const encomendasSemAcerto = pendentes.filter(
+  const encomendasSemAcerto = encomendas.filter(
     (p) => !temAcertoRegistrado(p.encomenda_acertos)
   );
 

@@ -14,6 +14,9 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
   let legado = false, incluirAcerto = false, anoCheio = false, vendaSazonal = false;
+  const metasCanal = ['pedidos', 'encomendas', 'cookies_encomenda'].map(metrica => ({
+    metrica, descricao: metrica, alvo: 20,
+  }));
   let sugestao = null, historicoTop = [];
   let embalagemTeste;
   const pacoteId = randomUUID(), poteId = randomUUID(), sacolaId = randomUUID();
@@ -112,7 +115,22 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       const offset = Number(url.searchParams.get('offset'));
       rows = Array.from({ length: Math.min(1001 - offset, Number(url.searchParams.get('limit'))) }, () => ({ ...rows[0], valor_liquido_recebido: 7 }));
     }
-    if (url.searchParams.get('tipo_venda') === 'eq.encomenda') rows = [];
+    if (incluirAcerto && table === 'okrs') rows[0].okr_resultados = metasCanal;
+    if (url.searchParams.get('tipo_venda') === 'eq.encomenda') {
+      const base = { ...rows[0], tipo_venda: 'encomenda' };
+      const item = base.pedido_itens[0];
+      rows = incluirAcerto ? [
+        { ...base, data_pedido: '2026-11-01T02:59:59Z', encomenda_acertos: { id: randomUUID() },
+          pedido_itens: [{ ...item, quantidade: 4 }] },
+        { ...base, data_pedido: '2026-11-02T03:00:00Z', pedido_itens: [
+          { ...item, quantidade: 3 },
+          { ...item, quantidade: 2, pedido_item_composicao: [{ quantidade: 5 }, { quantidade: 3 }] },
+        ] },
+        { ...base, data_pedido: '2026-11-09T03:00:00Z' },
+        { ...base, data_pedido: '2026-11-04T12:00:00Z', status: 'cancelado' },
+      ] : [];
+      if (url.searchParams.get('status') === 'neq.cancelado') rows = rows.filter(r => r.status !== 'cancelado');
+    }
     if (url.searchParams.get('validado') === 'eq.true') rows = rows.filter((r) => r.validado);
     if (url.searchParams.has('telefone') || (url.searchParams.has('or') && req.method !== 'PATCH')) rows = [];
     if (req.method === 'POST') rows = [{ id: randomUUID(), ...bodyJson }];
@@ -404,6 +422,17 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal(comAcerto.encomenda.custoDosVendidos, 10.5);
     assert.equal(comAcerto.encomenda.lucroBruto, 19.5);
     assert.equal(comAcerto.encomenda.margemBruta, 65);
+    assert.equal(comAcerto.pedidos, 2);
+    const porCanal = await call('consultar_okrs', { ano: '2026' });
+    assert.deepEqual(porCanal.objetivos[0].okr_resultados.map(r => r.atual), [1, 3, 16]);
+    assert.equal(porCanal.meses[9].cookies_encomenda, 4);
+    assert.equal(porCanal.meses[10].pedidos, 1);
+    assert.equal(porCanal.meses[10].encomendas, 2);
+    assert.equal(porCanal.meses[10].cookies_encomenda, 12);
+    const semanaCanal = await call('consultar_okrs', { semana: '2026-11-05' });
+    assert.deepEqual(semanaCanal.objetivos[0].okr_resultados.slice(1).map(r => r.atual), [1, 11]);
+    await call('cadastrar_okr', { objetivo: 'Canais', mes: '2026-11', resultados: metasCanal });
+    assert.deepEqual(requests.findLast(r => r.url.includes('/rpc/salvar_meta_crm')).body.p_resultados, metasCanal);
     incluirAcerto = false;
     const anual = await call('consultar_okrs', { ano: '2026' });
     assert.equal(anual.meses.length, 12);

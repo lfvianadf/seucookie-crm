@@ -100,7 +100,7 @@ function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Pr
         <fieldset disabled={pendente} className="min-w-0 space-y-5">
           <PeriodoMeta referencia={periodo} onChange={setPeriodo} />
           {resultados.map((r, i) => {
-            const inteiro = r.metrica === "pedidos" || r.metrica === "cookies";
+            const inteiro = !emReais(r.metrica) && r.metrica !== "manual";
             return (
               <div key={r.id ?? i} className="space-y-3 border-t border-border pt-4">
                 <div className="grid items-end gap-3 sm:grid-cols-[1.5fr_1fr_auto]">

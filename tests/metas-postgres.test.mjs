@@ -16,6 +16,7 @@ test("janeiro e ano independentes, edição atômica e progresso preservado", as
     await db.exec("insert into okrs(objetivo, competencia) values('Legada', '2026-01-01')");
     await migration("20261226010638_metas_anuais.sql");
     await migration("20261226022601_metas_semanais.sql");
+    await migration("20270102005131_metas_encomendas.sql");
     assert.equal(await scalar("select semanal from okrs"), false);
     assert.equal(await scalar("select has_function_privilege('anon', 'salvar_meta_crm(uuid,text,date,boolean,jsonb,boolean)', 'execute')"), false);
     assert.equal(await scalar("select anual from okrs"), false);
@@ -51,6 +52,13 @@ test("janeiro e ano independentes, edição atômica e progresso preservado", as
     assert.equal(Number(await scalar("select progresso_manual from okr_resultados where id=$1", [id])), 2);
     await save(meta, "2027-01-01", true, [{ ...manual, id }]);
     assert.equal(await scalar("select semanal from okrs where id=$1", [meta]), false);
+    const encomendas = { metrica: "encomendas", alvo: 3, descricao: "Encomendas" };
+    const cookies = { metrica: "cookies_encomenda", alvo: 50, descricao: "Cookies de encomenda" };
+    await semana(meta, "2027-02-01", [encomendas, cookies]);
+    for (const indicador of [encomendas, cookies]) {
+      await assert.rejects(save(meta, null, null, [{ ...indicador, alvo: 1.5 }]), /okr_encomendas_alvo_inteiro/);
+    }
+    assert.equal(await scalar("select count(*)::int from okr_resultados where okr_id=$1", [meta]), 2);
   } finally {
     await db.close();
   }
