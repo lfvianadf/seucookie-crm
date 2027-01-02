@@ -20,7 +20,7 @@ O servidor oferece 60 ferramentas e reutiliza as ações e os cálculos das tela
 | Automações | Consultar regras, números e disparos, salvar uma regra pausada, ativar, pausar e excluir regras inativas |
 | Fidelidade | Consultar saldo, gerar cartão PNG e preparar texto/link de WhatsApp, registrar/desfazer cortesia; não envia mensagens |
 | Financeiro | Resumo por mês ou intervalo, custos únicos/recorrentes/parcelados, encerramento de recorrência, perdas e estornos |
-| Metas | Criar, editar e consultar metas por `semana` (qualquer dia em YYYY-MM-DD, de domingo a sábado), `mes` (YYYY-MM) ou `ano` (YYYY). Excluir metas e atualizar progresso manual |
+| Metas | Criar, editar e consultar metas por `semana` (qualquer dia em YYYY-MM-DD, de domingo a sábado), `mes` (YYYY-MM) ou `ano` (YYYY). Excluir metas e atualizar progresso manual. `pedidos` soma cookies de varejo e `encomendas` soma cookies encomendados. Ambos usam a data do pedido, incluem os cookies das caixas e excluem cancelamentos. `cookies` mede a produção. |
 | Notas fiscais | Enviar foto para leitura, consultar/reprocessar, validar itens como compras, excluir itens pendentes e acessar foto por link privado de 5 minutos |
 
 `consultar` lista registros e detalhes de 20 entidades, com UUID, busca, datas, vínculos, tipo de venda, status e paginação. Os resumos `consultar_financeiro`, `consultar_okrs`, `consultar_dashboard` e `consultar_custo_receita` preservam os cálculos atuais do sistema. Não implementam uma nova regra de precificação ou de custo histórico.

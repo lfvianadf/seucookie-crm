@@ -14,7 +14,7 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
   const requests = [];
   let failTable = '', itemValidado = false, automatico = false, pedidoAcertado = false;
   let legado = false, incluirAcerto = false, anoCheio = false, vendaSazonal = false;
-  const metasCanal = ['pedidos', 'encomendas', 'cookies_encomenda'].map(metrica => ({
+  const metasCanal = ['pedidos', 'encomendas'].map(metrica => ({
     metrica, descricao: metrica, alvo: 20,
   }));
   let sugestao = null, historicoTop = [];
@@ -114,6 +114,13 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     if (anoCheio && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
       const offset = Number(url.searchParams.get('offset'));
       rows = Array.from({ length: Math.min(1001 - offset, Number(url.searchParams.get('limit'))) }, () => ({ ...rows[0], valor_liquido_recebido: 7 }));
+    }
+    if (incluirAcerto && table === 'pedidos' && url.searchParams.get('tipo_venda') === 'eq.varejo') {
+      const item = rows[0].pedido_itens[0];
+      rows[0].pedido_itens = [
+        { ...item, quantidade: 2 },
+        { ...item, quantidade: 1, pedido_item_composicao: [{ cookie_produto_id: produtoId, quantidade: 4 }] },
+      ];
     }
     if (incluirAcerto && table === 'okrs') rows[0].okr_resultados = metasCanal;
     if (url.searchParams.get('tipo_venda') === 'eq.encomenda') {
@@ -424,13 +431,12 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     assert.equal(comAcerto.encomenda.margemBruta, 65);
     assert.equal(comAcerto.pedidos, 2);
     const porCanal = await call('consultar_okrs', { ano: '2026' });
-    assert.deepEqual(porCanal.objetivos[0].okr_resultados.map(r => r.atual), [1, 3, 16]);
-    assert.equal(porCanal.meses[9].cookies_encomenda, 4);
-    assert.equal(porCanal.meses[10].pedidos, 1);
-    assert.equal(porCanal.meses[10].encomendas, 2);
-    assert.equal(porCanal.meses[10].cookies_encomenda, 12);
+    assert.deepEqual(porCanal.objetivos[0].okr_resultados.map(r => r.atual), [6, 16]);
+    assert.equal(porCanal.meses[9].encomendas, 4);
+    assert.equal(porCanal.meses[10].pedidos, 6);
+    assert.equal(porCanal.meses[10].encomendas, 12);
     const semanaCanal = await call('consultar_okrs', { semana: '2026-11-05' });
-    assert.deepEqual(semanaCanal.objetivos[0].okr_resultados.slice(1).map(r => r.atual), [1, 11]);
+    assert.deepEqual(semanaCanal.objetivos[0].okr_resultados.map(r => r.atual), [6, 11]);
     await call('cadastrar_okr', { objetivo: 'Canais', mes: '2026-11', resultados: metasCanal });
     assert.deepEqual(requests.findLast(r => r.url.includes('/rpc/salvar_meta_crm')).body.p_resultados, metasCanal);
     incluirAcerto = false;

@@ -45,7 +45,7 @@ export type EntregaStatus = "pendente" | "saiu" | "entregue";
 
 export type TipoProduto = "cookie" | "box";
 
-export type OkrMetrica = "manual" | "vendas" | "cookies" | "pedidos" | "encomendas" | "cookies_encomenda" | "lucro";
+export type OkrMetrica = "manual" | "vendas" | "cookies" | "pedidos" | "encomendas" | "lucro";
 
 export type TipoCusto = "unica" | "recorrente" | "parcelado";
 

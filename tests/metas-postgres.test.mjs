@@ -65,6 +65,18 @@ test("janeiro e ano independentes, edição atômica e progresso preservado", as
       await assert.rejects(save(meta, null, null, [{ ...indicador, alvo: 1.5 }]), /okr_encomendas_alvo_inteiro/);
     }
     assert.equal(await scalar("select count(*)::int from okr_resultados where okr_id=$1", [meta]), 2);
+    const pedido = { metrica: "pedidos", alvo: 30, descricao: "Pedidos de varejo" };
+    await semana(meta, "2027-01-03", [pedido]);
+    const antigo = await save(null, "2027-01-01", false, [cookies]);
+    await db.exec("reset role");
+    await migration("20270102010354_metas_cookies_por_canal.sql");
+    await db.exec("set role authenticated");
+    assert.equal(await scalar("select objetivo from okrs where id=$1 and semanal and competencia='2027-01-03'", [meta]), "Semana");
+    assert.equal(await scalar("select descricao from okr_resultados where okr_id=$1 and metrica='pedidos' and alvo=30", [meta]), "Pedidos");
+    assert.equal(await scalar("select descricao from okr_resultados where okr_id=$1 and metrica='encomendas' and alvo=50", [antigo]), "Encomendas");
+    await assert.rejects(save(antigo, null, null, [cookies]), /okr_canal_unico/);
+    await assert.rejects(save(antigo, null, null, [{ ...encomendas, alvo: 1.5 }]), /okr_cookies_alvo_inteiro/);
+    await semana(meta, "2027-01-03", [pedido, encomendas]);
   } finally {
     await db.close();
   }

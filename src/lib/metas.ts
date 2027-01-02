@@ -22,9 +22,8 @@ export async function carregarMetas(referencia: string) {
     vendas: financeiro.vendas,
     lucro: financeiro.lucro,
     cookiesProduzidos: financeiro.cookiesProduzidos,
-    pedidos: financeiro.varejo.pedidos,
+    pedidos: meses.reduce((s, m) => s + m.pedidos, 0),
     encomendas: meses.reduce((s, m) => s + m.encomendas, 0),
-    cookies_encomenda: meses.reduce((s, m) => s + m.cookies_encomenda, 0),
   };
   const objetivos = data.map((okr) => {
     const resultados = okr.okr_resultados.map((r) => {

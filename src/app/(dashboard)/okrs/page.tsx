@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, ChartNoAxesColumn, Check, Cookie, Package, PackageOpen, Pencil, Plus, ReceiptText, TrendingUp, Wallet } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChartNoAxesColumn, Check, Cookie, Package, Pencil, Plus, ReceiptText, TrendingUp, Wallet } from "lucide-react";
 import { carregarMetas } from "@/lib/metas";
 import { anoValido, dataLocal, datasDoPeriodo, inicioDaSemana, mesAtual, mesValido, rotuloMes, rotuloMeta } from "@/lib/competencia";
 import { excluirOkr } from "@/lib/actions/okrs";
@@ -13,8 +13,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 
 const indicadores = [
-  ["vendas", Wallet], ["pedidos", ReceiptText], ["lucro", TrendingUp], ["cookies", Cookie],
-  ["encomendas", Package], ["cookies_encomenda", PackageOpen],
+  ["vendas", Wallet],
+  ["pedidos", ReceiptText], ["encomendas", Package],
+  ["lucro", TrendingUp], ["cookies", Cookie],
 ] as const;
 
 export default async function OkrsPage({ searchParams }: {
@@ -60,7 +61,7 @@ export default async function OkrsPage({ searchParams }: {
           <p className="mb-5 mt-1 text-sm text-neutro-500">
             Os valores mostram o resultado atual do período.
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 sm:[&>span:first-child]:col-span-2">
             {indicadores.map(([metrica, Icon]) => (
               <OkrModal key={metrica} referencia={referencia} inicial={metrica} trigger={
                 <button type="button" aria-haspopup="dialog"
@@ -97,6 +98,8 @@ export default async function OkrsPage({ searchParams }: {
               {okr.okr_resultados.map(r => {
                 const nome = METRICA_LABEL[r.metrica];
                 const atingiu = r.atual != null && r.atual >= r.alvo;
+                const faltaUm = r.atual != null && r.alvo - r.atual === 1;
+                const falta = restantes <= 0 ? (faltaUm ? "Faltou" : "Faltaram") : (faltaUm ? "Falta" : "Faltam");
                 const valores = anual && r.metrica !== "manual" ? meses.map(m => progressoDoResultado(r, m)) : [];
                 const maximo = Math.max(1, ...valores.filter(v => v != null).map(Math.abs));
                 return (
@@ -106,7 +109,7 @@ export default async function OkrsPage({ searchParams }: {
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 wrap-anywhere">
                         {r.metrica === "manual"
                           ? <ProgressoManual id={r.id} valor={Number(r.progresso_manual)} />
-                          : <strong className="text-[28px] font-bold tracking-[-0.04em] sm:text-[32px]">{formatarValor(r.atual, r.metrica)}</strong>}
+                          : <strong className="text-[28px] font-bold tracking-[-0.04em] sm:text-[32px]">{formatarValor(r.atual, r.metrica, false)}</strong>}
                         <span className="text-sm text-neutro-500">de {formatarValor(r.alvo, r.metrica)}</span>
                       </div>
                       {r.percentual != null && <span className={atingiu ? "font-bold text-salvia-text" : "font-bold text-rosa"}>{Math.floor(r.percentual)}%</span>}
@@ -116,7 +119,7 @@ export default async function OkrsPage({ searchParams }: {
                     </div>}
                     <div className="flex flex-wrap justify-between gap-2 text-sm">
                       {r.atual == null ? <Link href={financeiro} className="font-semibold text-rosa hover:underline">Conferir pedidos pendentes no Financeiro</Link>
-                        : <p className="font-semibold">{atingiu ? "Alvo alcançado" : (restantes <= 0 ? "Faltaram " : "Faltam ") + formatarValor(r.alvo - r.atual, r.metrica)}</p>}
+                        : <p className="font-semibold">{atingiu ? "Alvo alcançado" : falta + " " + formatarValor(r.alvo - r.atual, r.metrica)}</p>}
                       <span className="text-neutro-500">{r.metrica === "manual" ? nome : "Vínculo automático · " + nome}</span>
                     </div>
                     <details className="mt-2 text-[13px] leading-relaxed text-neutro-500">

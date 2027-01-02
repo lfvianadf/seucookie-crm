@@ -111,7 +111,7 @@ function Formulario({ referencia, inicial = "vendas", okrExistente, fechar }: Pr
                     </Select>
                   </div>
                   <div>
-                    <Label htmlFor={"alvo-" + i}>{emReais(r.metrica) ? "Valor da meta (R$)" : "Quantidade"}</Label>
+                    <Label htmlFor={"alvo-" + i}>{emReais(r.metrica) ? "Valor da meta (R$)" : inteiro ? "Quantidade de cookies" : "Quantidade"}</Label>
                     <Input id={"alvo-" + i} type={emReais(r.metrica) ? "text" : "number"} required step={inteiro ? 1 : 0.01}
                       min={inteiro ? 1 : 0.01} max={9999999999.99} inputMode={inteiro ? "numeric" : "decimal"}
                       value={r.alvo} onChange={e => alterar(i, "alvo", e.target.value)}

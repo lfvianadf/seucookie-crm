@@ -55,8 +55,8 @@ const dia = z.iso.date();
 const periodoMeta = { semana: dia.describe("Qualquer dia da semana, de domingo a sábado (YYYY-MM-DD).").optional(), mes: mes.optional(), ano: ano.optional() };
 const tipoCusto = z.enum(["unica", "recorrente", "parcelado"]);
 const custo = z.object({ descricao: nome, valor: dinheiro, tipo: tipoCusto.default("unica"), parcelas: z.number().int().min(2).max(600).nullable().optional() }).strict();
-const metrica = z.enum(["manual", "vendas", "cookies", "pedidos", "encomendas", "cookies_encomenda", "lucro"])
-  .describe("pedidos conta só varejo. encomendas e cookies_encomenda contam encomendas e unidades pela data do pedido, sem cancelamentos. cookies mede produção.");
+const metrica = z.enum(["manual", "vendas", "cookies", "pedidos", "encomendas", "lucro"])
+  .describe("pedidos e encomendas medem cookies de varejo e de encomenda, respectivamente, pela data do pedido. Incluem os cookies das caixas e excluem cancelamentos. cookies mede produção.");
 const resultadoChave = z.object({ descricao: nome, metrica, alvo: z.number().positive().max(1_000_000_000) }).strict();
 const itemPedido = z.object({ produto_id: id, quantidade, preco_unitario: dinheiro,
   composicao: z.array(z.object({ cookieProdutoId: id, quantidade }).strict()).min(1).max(100).optional(),

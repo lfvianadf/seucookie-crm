@@ -164,18 +164,20 @@ export async function carregarFinanceiro(periodo: Periodo) {
     todas(supabase.from("insumos").select("*").order("id")),
   ]);
   const meses = new Map(mesesInterceptados(periodo).map(({ mes }) =>
-    [mes, { mes, vendas: 0, pedidos: 0, encomendas: 0, cookies_encomenda: 0, cookiesProduzidos: 0, lucro: 0 as number | null }]
+    [mes, { mes, vendas: 0, pedidos: 0, encomendas: 0, cookiesProduzidos: 0, lucro: 0 as number | null }]
   ));
 
-  for (const pedido of encomendas) {
-    const data = new Date(pedido.data_pedido);
-    if (data < inicio || data >= fim) continue;
-    const linha = meses.get(mesDe(data))!;
-    linha.encomendas++;
-    for (const item of pedido.pedido_itens) {
-      // A composição já inclui todas as caixas da linha.
-      linha.cookies_encomenda += item.pedido_item_composicao.length
-        ? totalEscolhido(item.pedido_item_composicao) : item.quantidade;
+  // Nas metas, os dois canais medem cookies pela data do pedido.
+  for (const [canal, lista] of [["pedidos", pedidos], ["encomendas", encomendas]] as const) {
+    for (const pedido of lista) {
+      const data = new Date(pedido.data_pedido);
+      if (data < inicio || data >= fim) continue;
+      const linha = meses.get(mesDe(data))!;
+      for (const item of pedido.pedido_itens) {
+        // A composição já inclui todas as caixas da linha.
+        linha[canal] += item.pedido_item_composicao.length
+          ? totalEscolhido(item.pedido_item_composicao) : item.quantidade;
+      }
     }
   }
 
@@ -215,11 +217,10 @@ export async function carregarFinanceiro(periodo: Periodo) {
     id: a.pedido_id, data: a.data, encomenda: true, ...calcularMargemPedido(a.pedidos, a),
   }]);
   const margens = [...varejoDoMes, ...encomendasDoMes].sort((a, b) => b.data.localeCompare(a.data));
-  for (const { data, vendas, margem, encomenda } of margens) {
+  for (const { data, vendas, margem } of margens) {
     const linha = meses.get(mesDe(data));
     if (!linha) continue;
     linha.vendas += vendas;
-    if (!encomenda) linha.pedidos++;
     linha.lucro = linha.lucro == null || margem == null ? null : linha.lucro + margem;
   }
   const varejo = resumirMargens(varejoDoMes);
