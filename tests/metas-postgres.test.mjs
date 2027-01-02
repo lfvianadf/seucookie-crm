@@ -47,14 +47,20 @@ test("janeiro e ano independentes, edição atômica e progresso preservado", as
     assert.equal(await scalar("select count(*)::int from okrs where competencia='2027-02-01'"), 2);
     assert.equal(await scalar("select count(*)::int from okrs where semanal"), 1);
     await semana(meta, "2026-12-28", [{ ...manual, id }]);
+    await db.exec("reset role");
+    await migration("20270102005658_metas_domingo.sql");
+    await db.exec("set role authenticated");
     await save(meta, null, null, [{ ...manual, id }]);
-    assert.equal(await scalar("select competencia::text from okrs where id=$1 and semanal", [meta]), "2026-12-28");
+    assert.equal(await scalar("select competencia::text from okrs where id=$1 and semanal", [meta]), "2026-12-27");
+    assert.equal(await scalar("select competencia::text from okrs where not semanal"), "2026-01-01");
+    await assert.rejects(semana(null, "2027-02-01", [venda]), /okrs_inicio_periodo/);
+    await assert.rejects(semana(null, "2027-02-06", [venda]), /okrs_inicio_periodo/);
     assert.equal(Number(await scalar("select progresso_manual from okr_resultados where id=$1", [id])), 2);
     await save(meta, "2027-01-01", true, [{ ...manual, id }]);
     assert.equal(await scalar("select semanal from okrs where id=$1", [meta]), false);
     const encomendas = { metrica: "encomendas", alvo: 3, descricao: "Encomendas" };
     const cookies = { metrica: "cookies_encomenda", alvo: 50, descricao: "Cookies de encomenda" };
-    await semana(meta, "2027-02-01", [encomendas, cookies]);
+    await semana(meta, "2027-01-31", [encomendas, cookies]);
     for (const indicador of [encomendas, cookies]) {
       await assert.rejects(save(meta, null, null, [{ ...indicador, alvo: 1.5 }]), /okr_encomendas_alvo_inteiro/);
     }

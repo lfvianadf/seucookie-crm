@@ -29,17 +29,18 @@ test("o ano respeita a meia-noite de Fortaleza e inclui fevereiro bissexto", () 
   assert.throws(() => periodoDaMeta("2028-13"));
 });
 
-test("a semana acompanha segunda a domingo no calendário da loja e rateia os dois meses", () => {
-  for (const data of ["2026-12-28", "2026-12-31", "2027-01-01", "2027-01-03"]) {
-    assert.equal(referenciaMeta({ semana: data }), "2026-12-28");
-    assert.equal(rotuloMeta(data), "28/12/2026 a 03/01/2027");
+test("a semana vai de domingo a sábado no calendário da loja e rateia os dois meses", () => {
+  for (const data of ["2026-12-27", "2026-12-28", "2026-12-31", "2027-01-01", "2027-01-02"]) {
+    assert.equal(referenciaMeta({ semana: data }), "2026-12-27");
+    assert.equal(rotuloMeta(data), "27/12/2026 a 02/01/2027");
   }
-  assert.equal(inicioDaSemana("2026-12-28", 1), "2027-01-04");
-  assert.equal(inicioDaSemana("2027-01-04", -1), "2026-12-28");
-  const semana = periodoDaMeta("2027-01-03");
-  assert.equal(semana.inicio.toISOString(), "2026-12-28T03:00:00.000Z");
-  assert.equal(semana.fim.toISOString(), "2027-01-04T03:00:00.000Z");
-  assert.deepEqual(mesesInterceptados(semana).map(m => m.dias), [4, 3]);
+  assert.equal(inicioDaSemana("2026-12-28", 1), "2027-01-03");
+  assert.equal(inicioDaSemana("2027-01-03", -1), "2026-12-27");
+  assert.equal(rotuloMeta("2027-01-03"), "03/01/2027 a 09/01/2027");
+  const semana = periodoDaMeta("2027-01-02");
+  assert.equal(semana.inicio.toISOString(), "2026-12-27T03:00:00.000Z");
+  assert.equal(semana.fim.toISOString(), "2027-01-03T03:00:00.000Z");
+  assert.deepEqual(mesesInterceptados(semana).map(m => m.dias), [5, 2]);
   assert.equal(inicioDaSemana("2027-02-29"), null);
   assert.throws(() => referenciaMeta({ semana: "2027-02-29" }));
   assert.throws(() => referenciaMeta({ semana: "2027-02-01", mes: "2027-02" }));
@@ -69,10 +70,10 @@ test("a meta aceita reais com milhar e centavos sem transformar cinco mil em cin
   for (const texto of ["", "-2", "3e5", "15,123", "50.00,01"]) assert.ok(Number.isNaN(lerMoeda(texto)));
 });
 
-test("a fornada antiga de segunda não passa para domingo e horários explícitos mantêm o fuso", () => {
-  const segunda = instanteProducao("2026-08-10T00:00:00+00:00");
-  assert.equal(+segunda, +periodoDaMeta("2026-08-10").inicio);
-  assert.equal(+segunda, +periodoDaMeta("2026-08-09").fim);
+test("a fornada antiga de domingo não passa para sábado e horários explícitos mantêm o fuso", () => {
+  const domingo = instanteProducao("2026-08-09T00:00:00+00:00");
+  assert.equal(+domingo, +periodoDaMeta("2026-08-09").inicio);
+  assert.equal(+domingo, +periodoDaMeta("2026-08-08").fim);
   assert.equal(dataLocal(instanteProducao("2026-08-10T02:59:59Z")), "2026-08-09");
   assert.equal(dataLocal(instanteProducao("2027-01-04T00:00:00Z")), "2027-01-03");
   assert.equal(dataLocal(instanteProducao("2027-01-04T03:00:00Z")), "2027-01-04");

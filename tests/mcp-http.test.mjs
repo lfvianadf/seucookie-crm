@@ -122,11 +122,11 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
       rows = incluirAcerto ? [
         { ...base, data_pedido: '2026-11-01T02:59:59Z', encomenda_acertos: { id: randomUUID() },
           pedido_itens: [{ ...item, quantidade: 4 }] },
-        { ...base, data_pedido: '2026-11-02T03:00:00Z', pedido_itens: [
+        { ...base, data_pedido: '2026-11-01T03:00:00Z', pedido_itens: [
           { ...item, quantidade: 3 },
           { ...item, quantidade: 2, pedido_item_composicao: [{ quantidade: 5 }, { quantidade: 3 }] },
         ] },
-        { ...base, data_pedido: '2026-11-09T03:00:00Z' },
+        { ...base, data_pedido: '2026-11-08T03:00:00Z' },
         { ...base, data_pedido: '2026-11-04T12:00:00Z', status: 'cancelado' },
       ] : [];
       if (url.searchParams.get('status') === 'neq.cancelado') rows = rows.filter(r => r.status !== 'cancelado');
@@ -449,11 +449,11 @@ test('MCP: autenticação, isolamento, protocolo, consultas e validação de gra
     await reject('consultar_okrs', { mes: '2026-11', ano: '2026' });
     await reject('consultar_okrs', { mes: '2026-11', semana: '2026-11-05' });
     const semanal = await call('consultar_okrs', { semana: '2026-11-05' });
-    assert.equal(semanal.inicio, '2026-11-02');
-    assert.equal(semanal.fim, '2026-11-08');
-    assert.ok(requests.some(r => r.url.includes('semanal=eq.true') && r.url.includes('anual=eq.false') && r.url.includes('competencia=eq.2026-11-02')));
+    assert.equal(semanal.inicio, '2026-11-01');
+    assert.equal(semanal.fim, '2026-11-07');
+    assert.ok(requests.some(r => r.url.includes('semanal=eq.true') && r.url.includes('anual=eq.false') && r.url.includes('competencia=eq.2026-11-01')));
     await call('cadastrar_okr', { objetivo: 'Crescer', semana: '2027-01-02', resultados: [{ descricao: 'Vendas', metrica: 'vendas', alvo: 500 }] });
-    assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_semanal && !r.body.p_anual && r.body.p_competencia === '2026-12-28'));
+    assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_semanal && !r.body.p_anual && r.body.p_competencia === '2026-12-27'));
     await call('cadastrar_okr', { objetivo: 'Crescer', ano: '2027', resultados: [{ descricao: 'Vendas', metrica: 'vendas', alvo: 5000 }] });
     assert.ok(requests.some(r => r.url.includes('/rpc/salvar_meta_crm') && r.body.p_anual && r.body.p_competencia === '2027-01-01'));
     assert.equal((await call('consultar_okrs', { mes: '2026-11' })).objetivos[0].okr_resultados[0].atual, 10.9);

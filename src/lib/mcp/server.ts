@@ -52,7 +52,7 @@ const telefone = z.string().max(30).transform(normalizarTelefone).refine((s) => 
 const ano = z.string().regex(/^[1-9]\d{3}$/, "Use YYYY.");
 const mes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use YYYY-MM.");
 const dia = z.iso.date();
-const periodoMeta = { semana: dia.describe("Qualquer dia da semana, de segunda a domingo (YYYY-MM-DD).").optional(), mes: mes.optional(), ano: ano.optional() };
+const periodoMeta = { semana: dia.describe("Qualquer dia da semana, de domingo a sábado (YYYY-MM-DD).").optional(), mes: mes.optional(), ano: ano.optional() };
 const tipoCusto = z.enum(["unica", "recorrente", "parcelado"]);
 const custo = z.object({ descricao: nome, valor: dinheiro, tipo: tipoCusto.default("unica"), parcelas: z.number().int().min(2).max(600).nullable().optional() }).strict();
 const metrica = z.enum(["manual", "vendas", "cookies", "pedidos", "encomendas", "cookies_encomenda", "lucro"])

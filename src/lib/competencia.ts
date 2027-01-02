@@ -57,25 +57,25 @@ export function periodoDosPedidos(mes: unknown, agora = new Date()) {
   return { mes: undefined, ...periodoDasDatas(hoje, hoje)! };
 }
 
-// A semana da loja vai da segunda ao domingo, mesmo na virada do ano.
+// A semana da loja vai de domingo a sábado, mesmo na virada do ano.
 export function inicioDaSemana(data: unknown, deslocamento = 0) {
   if (typeof data !== "string") return null;
   const periodo = periodoDasDatas(data, data);
   if (!periodo) return null;
-  const dias = (periodo.inicio.getUTCDay() + 6) % 7;
+  const dias = periodo.inicio.getUTCDay();
   const inicio = new Date(+periodo.inicio + (7 * deslocamento - dias) * dia);
   if (inicio.getUTCFullYear() < 1000 || new Date(+inicio + 6 * dia).getUTCFullYear() > 9999) return null;
   return dataLocal(inicio);
 }
 
 export function referenciaMeta({ semana, mes, ano }: { semana?: string; mes?: string; ano?: string }) {
-  const segunda = inicioDaSemana(semana);
+  const domingo = inicioDaSemana(semana);
   if ([semana, mes, ano].filter(v => v !== undefined).length > 1 ||
-      (semana !== undefined && !segunda) || (mes !== undefined && !mesValido(mes)) ||
+      (semana !== undefined && !domingo) || (mes !== undefined && !mesValido(mes)) ||
       (ano !== undefined && !anoValido(ano))) {
     throw new Error("Escolha uma semana, um mês ou um ano válido.");
   }
-  return segunda ?? mes ?? ano;
+  return domingo ?? mes ?? ano;
 }
 
 export function periodoDaMeta(referencia: string): Periodo {
@@ -83,9 +83,9 @@ export function periodoDaMeta(referencia: string): Periodo {
     return { inicio: periodoDoMes(referencia + "-01").inicio, fim: periodoDoMes(referencia + "-12").fim };
   }
   if (mesValido(referencia)) return periodoDoMes(referencia);
-  const segunda = inicioDaSemana(referencia);
-  if (!segunda) throw new Error("Escolha uma semana, um mês ou um ano válido.");
-  const inicio = new Date(segunda + "T00:00:00-03:00");
+  const domingo = inicioDaSemana(referencia);
+  if (!domingo) throw new Error("Escolha uma semana, um mês ou um ano válido.");
+  const inicio = new Date(domingo + "T00:00:00-03:00");
   return { inicio, fim: new Date(+inicio + 7 * dia) };
 }
 

@@ -60,7 +60,7 @@ export function PeriodoMeta({ referencia, onChange }: {
         <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
           <IconButton size="toque" aria-label="Semana anterior" disabled={!inicioDaSemana(referencia, -1)}
             onClick={() => mudar(inicioDaSemana(referencia, -1))}><ChevronLeft className="size-4" /></IconButton>
-          <Input type="date" aria-label="Escolha um dia da semana da meta" min="1000-01-06" max="9999-12-26"
+          <Input type="date" aria-label="Escolha um dia da semana da meta" min="1000-01-05" max="9999-12-25"
             value={referencia} onChange={e => mudar(inicioDaSemana(e.target.value))} className="sm:w-40" />
           <IconButton size="toque" aria-label="Semana seguinte" disabled={!inicioDaSemana(referencia, 1)}
             onClick={() => mudar(inicioDaSemana(referencia, 1))}><ChevronRight className="size-4" /></IconButton>
@@ -85,7 +85,7 @@ export function PeriodoMeta({ referencia, onChange }: {
       )}
       {pendente && <Loader2 aria-label="Carregando" className="size-4 animate-spin" />}
       {tipo === "semana" && onChange && (
-        <p className="w-full text-xs text-neutro-500">Escolha qualquer dia. A semana vai de segunda a domingo.</p>
+        <p className="w-full text-xs text-neutro-500">Escolha qualquer dia. A semana vai de domingo a sábado.</p>
       )}
     </fieldset>
   );
